@@ -19,6 +19,15 @@ function Save-Screen($name) {
     }
 }
 
+Write-Host "== Virenpruefung mit Microsoft Defender"
+$scanner = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+if (-not $scanner) { $scanner = Get-Item "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+& $scanner.FullName -SignatureUpdate | Out-Host
+foreach ($target in "dist\Allokations-Navigator-Setup.exe", "dist\Allokations-Navigator") {
+    & $scanner.FullName -Scan -ScanType 3 -File (Resolve-Path $target).Path -DisableRemediation | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Defender meldet einen Fund oder Fehler bei $target ($LASTEXITCODE)" }
+}
+
 Write-Host "== Installation"
 $p = Start-Process "dist\Allokations-Navigator-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Setup: $($p.ExitCode)" }

@@ -26,6 +26,7 @@ from navigator.backtest.run import BASE, MAIN
 from navigator.config import QUADRANTS
 from navigator.dashboard.control import (
     START,
+    allowed_request,
     job_banner,
     needs_setup,
     setup_screen,
@@ -579,6 +580,9 @@ def tab_data(ctx: Context) -> None:
 def main() -> None:
     st.set_page_config(page_title="Allokations-Navigator", layout="wide")
     st.html("<style>.stMainBlockContainer{padding-top:2.5rem}</style>")
+    if not allowed_request(st.context.headers.get("Host"), st.query_params.get("t")):
+        st.error("Kein Zugriff. Bitte das Programm über sein Symbol starten.")
+        return
     ctx = context_from_env()
     st.title("Allokations-Navigator")
     if ctx.demo:

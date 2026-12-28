@@ -156,6 +156,15 @@ Körbe der Basis, Steuern und Produktauswahl (ISIN).
 | E-102 | Rechenläufe starten aus dem Dashboard als eigener Prozess der Kommandozeile (`jobs.py`), höchstens einer zugleich, Fortschritt je Schritt in `data/runs/progress.json`. Das Dashboard ist nur unter 127.0.0.1 erreichbar. | Rechnung im Dashboard-Prozess. | Das Fenster bleibt bedienbar, Terminal und Anwendung rechnen identisch. |
 | E-103 | Der Workflow „Windows-App“ installiert die Datei auf Windows und prüft Monatslauf, Fenster, zweiten Start und sauberes Beenden, bevor er ein Release anlegt. Die Datei ist nicht signiert. | Signatur (kostenpflichtiges Zertifikat). | Prüfbar ohne eigenen Windows-Rechner; Kosten vermeiden. |
 
+## Sicherheit (28.12.2026)
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-104 | Schlüssel werden im HTTP-Client aus allen Meldungen und gespeicherten URLs entfernt (`http.redact`). | Einzeln je Quelle. | Bei Verbindungsabbruch stand der FRED-Schlüssel mit der URL in Protokoll und Monatsbericht. In den Protokollen der bisherigen GitHub-Läufe kam das nicht vor. |
+| E-105 | Das lokale Dashboard antwortet nur auf `localhost`/`127.0.0.1`; in der Windows-Anwendung zusätzlich nur mit einem bei jedem Start neuen Kennwort. | Nur Bindung an 127.0.0.1. | Schutz vor fremden Webseiten (DNS-Rebinding) und anderen Benutzern desselben Rechners. |
+| E-106 | CI prüft Bibliotheken (`pip-audit`) und Code (`bandit`); GitHub-Aktionen sind auf feste Fassungen gesetzt, Rechte auf Lesen begrenzt. Der Windows-Bau scannt die Dateien mit Microsoft Defender. Ausnahme: CVE-2026-137940 (Pillow, mittel, Absturz in ImageMath), weil es noch keine korrigierte Fassung gibt und der Teil nicht benutzt wird. | – | Regelmäßige statt einmaliger Prüfung. |
+| E-107 | Keine Signatur. | Zertifikat (150–300 USD im Jahr); Microsoft Store. | Auch signierte neue Programme lösen die SmartScreen-Warnung zunächst aus; nur der Store vermeidet sie sicher. Kostenpflichtig oder öffentlich, Entscheidung bei Tobias. |
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

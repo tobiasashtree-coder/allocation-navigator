@@ -12,7 +12,9 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from navigator import jobs
+from navigator.dashboard.control import allowed_request
 from navigator.desktop import dashboard_flags, free_port, job_running
+from navigator.http import HttpClient, HttpError
 from navigator.monthly import STEPS, MonthlyRun
 from navigator.paths import ProjectPaths
 from navigator.setup_app import (
@@ -159,3 +161,38 @@ def test_dashboard_is_local_only() -> None:
     flags = dashboard_flags(free_port())
     assert flags["server.address"] == "127.0.0.1"
     assert flags["browser.gatherUsageStats"] is False
+    assert flags["server.enableXsrfProtection"] is True
+
+
+def test_only_the_own_window_gets_access(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fremde Hostnamen (DNS-Rebinding) und Aufrufe ohne Kennwort sehen keine Daten."""
+    monkeypatch.delenv("NAVIGATOR_TOKEN", raising=False)
+    assert allowed_request("localhost:8501", None) and allowed_request("127.0.0.1:5000", None)
+    assert allowed_request("[::1]:8501", None)
+    for host in ("evil.example:8501", "127.0.0.1.evil.example:80", "192.168.1.5:8501"):
+        assert not allowed_request(host, None)
+    monkeypatch.setenv("NAVIGATOR_TOKEN", "richtig")
+    assert allowed_request("127.0.0.1:1", "richtig")
+    assert not allowed_request("127.0.0.1:1", None)
+    assert not allowed_request("127.0.0.1:1", "falsch")
+    assert not allowed_request("evil.example", "richtig")
+
+
+def test_wrong_token_shows_no_data(
+    demo_project: ProjectPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NAVIGATOR_ROOT", str(demo_project.root))
+    monkeypatch.setenv("NAVIGATOR_DEMO", "1")
+    monkeypatch.setenv("NAVIGATOR_TOKEN", "richtig")
+    at = AppTest.from_file(str(APP), default_timeout=60).run()
+    assert "Kein Zugriff" in at.error[0].value and not at.tabs and not at.button
+
+
+def test_network_errors_never_contain_keys() -> None:
+    """Regression: Bei Verbindungsabbruch stand der FRED-Schlüssel in Meldung und Bericht."""
+    client = HttpClient(timeout=1, retries=0)
+    url = f"https://127.0.0.1:{free_port()}/fred/series"
+    for name in ("api_key", "api_token", "token"):
+        with pytest.raises(HttpError) as error:
+            client.get(url, params={name: FAKE_FRED, "series_id": "GDP"})
+        assert FAKE_FRED not in str(error.value) and "series_id=GDP" in str(error.value)

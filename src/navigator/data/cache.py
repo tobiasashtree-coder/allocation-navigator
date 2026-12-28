@@ -54,7 +54,7 @@ class CacheMeta:
 def safe_name(symbol: str) -> str:
     """Dateiname für ein Symbol (lesbar und eindeutig)."""
     readable = re.sub(r"[^A-Za-z0-9._-]+", "_", symbol).strip("_")[:60]
-    digest = hashlib.sha1(symbol.encode()).hexdigest()[:8]
+    digest = hashlib.sha1(symbol.encode(), usedforsecurity=False).hexdigest()[:8]
     return f"{readable}_{digest}"
 
 

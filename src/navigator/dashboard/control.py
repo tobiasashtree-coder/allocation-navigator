@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -26,6 +27,20 @@ START = "Neue Daten laden"
 ICONS = {"ok": "✓", "Warnung": "✓", "Fehler": "✗", "übersprungen": "–"}
 FRED_URL = "https://fredaccount.stlouisfed.org/apikeys"
 TIINGO_URL = "https://www.tiingo.com/account/api/token"
+
+
+def allowed_request(host: str | None, token: str | None) -> bool:
+    """Lässt nur Aufrufe von diesem Rechner und, in der Anwendung, nur das eigene Fenster zu.
+
+    Die Prüfung des Hostnamens verhindert, dass eine fremde Webseite über umgelenkte
+    Namensauflösung (DNS-Rebinding) an das lokale Dashboard kommt. Das Kennwort erzeugt die
+    Windows-Anwendung bei jedem Start neu.
+    """
+    name = (host or "localhost").rsplit(":", 1)[0].strip("[]").lower()
+    if name not in ("localhost", "127.0.0.1", "::1"):
+        return False
+    expected = os.environ.get("NAVIGATOR_TOKEN", "")
+    return not expected or secrets.compare_digest(expected.encode(), (token or "").encode())
 
 
 def open_path(path: Path) -> None:

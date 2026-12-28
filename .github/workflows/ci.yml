@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -14,8 +17,8 @@ jobs:
     env:
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
         with:
           python-version: "3.12"
       - name: Abhaengigkeiten installieren
@@ -26,6 +29,14 @@ jobs:
         run: uv run ruff format --check .
       - name: Mypy
         run: uv run mypy
+      - name: Sicherheitspruefung (bekannte Luecken, unsicherer Code)
+        if: runner.os == 'Linux'
+        run: |
+          uv export -q --no-dev --group desktop --no-emit-project --format requirements-txt > req.txt
+          # CVE-2026-137940 (Pillow): noch keine korrigierte Fassung auf PyPI; der betroffene Teil
+          # (ImageMath) wird hier nicht benutzt. Ausnahme streichen, sobald 13.1.0 erscheint.
+          uvx pip-audit -r req.txt --disable-pip --require-hashes --ignore-vuln CVE-2026-137940
+          uvx bandit -q -r src packaging -ll --skip B310
       - name: Tests (ohne Live-Daten)
         run: uv run pytest -m "not live"
       - name: CLI-Rauchtest

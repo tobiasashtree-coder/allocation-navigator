@@ -12,6 +12,7 @@ import ctypes
 import importlib
 import logging
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -35,6 +36,8 @@ def dashboard_flags(port: int) -> dict[str, Any]:
         "server.port": port,
         "server.address": "127.0.0.1",
         "server.headless": True,
+        "server.enableCORS": True,  # nur Anfragen der eigenen Seite
+        "server.enableXsrfProtection": True,
         "server.fileWatcherType": "none",
         "browser.gatherUsageStats": False,
         "client.toolbarMode": "viewer",
@@ -163,6 +166,7 @@ def run_window(demo: bool = False) -> int:
     command = [*cli_command(), "serve", "--port", str(port), "--root", str(home)]
     if demo:
         command.append("--demo")
+    token = secrets.token_urlsafe(32)  # nur dieses Fenster darf das Dashboard öffnen
     server_log = paths.runs / "server.log"
     with server_log.open("wb") as handle:
         server = subprocess.Popen(
@@ -170,17 +174,28 @@ def run_window(demo: bool = False) -> int:
             stdin=subprocess.DEVNULL,
             stdout=handle,
             stderr=subprocess.STDOUT,
-            env={**os.environ, "NAVIGATOR_DESKTOP": "1", "PYTHONUTF8": "1"},
+            env={
+                **os.environ,
+                "NAVIGATOR_DESKTOP": "1",
+                "NAVIGATOR_TOKEN": token,
+                "PYTHONUTF8": "1",
+            },
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     try:
-        return _show(server, port, paths, server_log)
+        return _show(server, port, paths, server_log, token)
     finally:
         stop_tree(server)
 
 
-def _show(server: subprocess.Popen[bytes], port: int, paths: ProjectPaths, server_log: Path) -> int:
-    url = f"http://127.0.0.1:{port}"
+def _show(
+    server: subprocess.Popen[bytes],
+    port: int,
+    paths: ProjectPaths,
+    server_log: Path,
+    token: str,
+) -> int:
+    url = f"http://127.0.0.1:{port}/?t={token}"
     failure = f"Das Programm konnte nicht starten. Einzelheiten stehen in:\n{server_log}"
     webview: Any = None
     with contextlib.suppress(ImportError):
@@ -192,13 +207,14 @@ def _show(server: subprocess.Popen[bytes], port: int, paths: ProjectPaths, serve
         webbrowser.open(url)
         server.wait()
         return 0
-    width, height = 1360, 900
-    with contextlib.suppress(Exception):  # auf kleinen Bildschirmen nicht über den Rand
-        screen = webview.screens[0]
-        width = min(width, int(screen.width * 0.95))
-        height = min(height, int(screen.height * 0.88))
     window: Any = webview.create_window(
-        APP_NAME, html=LOADING, width=width, height=height, min_size=(800, 560), text_select=True
+        APP_NAME,
+        html=LOADING,
+        width=1280,
+        height=800,
+        min_size=(800, 560),
+        maximized=True,  # passt auf jeden Bildschirm, auch mit Skalierung
+        text_select=True,
     )
     state = {"ok": False}
 

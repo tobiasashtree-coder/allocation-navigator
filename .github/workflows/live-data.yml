@@ -20,6 +20,9 @@ on:
         required: false
         default: "nein"
 
+permissions:
+  contents: read
+
 jobs:
   live:
     runs-on: ubuntu-latest
@@ -29,13 +32,13 @@ jobs:
       FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
       TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
         with:
           python-version: "3.12"
       - run: uv sync --all-groups
       - name: Datencache wiederherstellen
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: data
           key: live-data-${{ github.run_id }}
@@ -58,7 +61,7 @@ jobs:
           for f in reports/monthly_latest.md reports/backtest_latest.md reports/recommend_latest.md reports/debt_latest.md reports/regime_b_latest.md reports/regime_a_latest.md reports/validation_latest.md reports/sources_latest.md; do
             if [ -f "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::group::$f"; cat "$f"; echo "::endgroup::"; fi
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with:
           name: live-daten-bericht

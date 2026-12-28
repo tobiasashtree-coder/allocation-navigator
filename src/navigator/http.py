@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -21,13 +22,21 @@ log = logging.getLogger(__name__)
 USER_AGENT = "allocation-navigator/0.1 (private, nicht-kommerzielle Nutzung)"
 
 
+_SECRET = re.compile(r"(?i)\b(api_?key|api_?token|token|key)=[^&\s'\")]+")
+
+
+def redact(text: str) -> str:
+    """Entfernt Schlüssel aus URLs, bevor Text in Meldungen, Protokolle oder Berichte gelangt."""
+    return _SECRET.sub(r"\1=***", text)
+
+
 class HttpError(RuntimeError):
     """Fehler beim Abruf einer URL."""
 
     def __init__(self, message: str, status: int | None = None, body: str = "") -> None:
-        super().__init__(message)
+        super().__init__(redact(message))
         self.status = status
-        self.body = body
+        self.body = redact(body)
 
 
 @dataclass
@@ -100,7 +109,7 @@ class HttpClient:
                     return HttpResponse(
                         status_code=200,
                         content=resp.content,
-                        url=resp.url,
+                        url=redact(resp.url),
                         headers=dict(resp.headers),
                     )
                 body = resp.text[:2000]
