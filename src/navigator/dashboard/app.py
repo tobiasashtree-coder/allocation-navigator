@@ -593,8 +593,8 @@ def main() -> None:
     busy = (job := jobs.current()) is not None and job.running
     if rec is None and not busy:
         st.info(
-            f"Noch keine Empfehlung. Links auf „{START}“ klicken; der erste Lauf dauert etwa "
-            "zehn Minuten."
+            f"Noch keine Empfehlung. Links auf „{START}“ klicken; der erste Lauf dauert zehn "
+            "bis fünfzehn Minuten."
         )
     elif rec is not None and not rec.current:
         st.warning(OUTDATED.format(START))

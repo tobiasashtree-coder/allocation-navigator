@@ -156,7 +156,7 @@ def _progress(ctx: Context) -> None:
             text=f"{STEPS.get(current, current)} (Schritt {len(done) + 1} von {len(STEPS)})",
         )
         st.caption(
-            "Das Laden der Daten dauert beim ersten Mal etwa zehn Minuten. Du kannst das "
+            "Das Laden der Daten dauert beim ersten Mal zehn bis fünfzehn Minuten. Du kannst das "
             "Programm solange weiter benutzen."
         )
 

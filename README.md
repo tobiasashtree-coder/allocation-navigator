@@ -17,7 +17,25 @@ Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlagebera
 **Im Backtest brachte die Regime-Steuerung keinen Mehrwert gegenüber der Basis** (Placebo-p-Wert
 0,68, siehe [`docs/checkpoints/Umbau-2026-12-28.md`](docs/checkpoints/Umbau-2026-12-28.md)).
 
-## Kurzanleitung: der Monatslauf
+## Windows-Anwendung (empfohlen)
+
+1. Unter [Releases](https://github.com/tobiasashtree-coder/allocation-navigator/releases) die
+   Datei `Allokations-Navigator-Setup.exe` herunterladen und doppelklicken. Meldet Windows „Der
+   Computer wurde durch Windows geschützt“: *Weitere Informationen* → *Trotzdem ausführen* (das
+   Programm ist nicht digital signiert).
+2. Das Programm öffnet sich in einem eigenen Fenster. Beim ersten Start den bisherigen
+   Projektordner übernehmen (Schlüssel, Portfolio, Daten) oder den FRED-Schlüssel eintragen.
+3. Einmal im Monat auf **Neue Daten laden** klicken. Der Fortschritt steht oben im Fenster.
+
+Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen
+unter `%LOCALAPPDATA%\Allokations-Navigator` und bleiben bei Updates und bei der Deinstallation
+erhalten. Ein Update ist einfach die neue Installationsdatei. Geänderte Dateien in `config`
+bleiben bestehen; bringt ein Update dort eine neue Fassung, wird die eigene daneben gesichert.
+
+Neue Installationsdatei bauen: Versionsnummer in `pyproject.toml` und
+`src/navigator/__init__.py` erhöhen, dann *Actions → Windows-App → Run workflow*.
+
+## Kurzanleitung: der Monatslauf (Terminal)
 
 Einmal im Monat, nach dem Monatsende:
 

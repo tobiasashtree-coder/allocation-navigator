@@ -147,6 +147,15 @@ danach nicht verändert.
 Bewusst nicht enthalten: Anlegerprofil (Renditeziel, Verlusttoleranz), Neuzuschnitt der
 Körbe der Basis, Steuern und Produktauswahl (ISIN).
 
+## Windows-Anwendung (28.12.2026)
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-100 | Bedienung als installierte Windows-Anwendung (`navigator app`, PyInstaller und Inno Setup): eigenes Fenster (WebView2) um das vorhandene Dashboard, ohne Terminal und Administratorrechte. | Website mit Anmeldung; neue native Oberfläche. | Wunsch von Tobias („exe oder Website“). Eine Website bräuchte Hosting, und Portfolio und Schlüssel lägen auf einem Server; Yahoo, Tiingo und AQR erlauben nur private Nutzung. Das Dashboard bleibt die einzige Oberfläche (Regel 5). |
+| E-101 | Nutzerdaten getrennt vom Programm unter `%LOCALAPPDATA%\Allokations-Navigator`. Updates ersetzen unveränderte Konfigurationsdateien; eigene Änderungen bleiben, solange die mitgelieferte Fassung gleich bleibt, sonst werden sie gesichert. | Daten im Programmordner. | Updates dürfen Portfolio, Schlüssel und Daten nie anfassen. |
+| E-102 | Rechenläufe starten aus dem Dashboard als eigener Prozess der Kommandozeile (`jobs.py`), höchstens einer zugleich, Fortschritt je Schritt in `data/runs/progress.json`. Das Dashboard ist nur unter 127.0.0.1 erreichbar. | Rechnung im Dashboard-Prozess. | Das Fenster bleibt bedienbar, Terminal und Anwendung rechnen identisch. |
+| E-103 | Der Workflow „Windows-App“ installiert die Datei auf Windows und prüft Monatslauf, Fenster, zweiten Start und sauberes Beenden, bevor er ein Release anlegt. Die Datei ist nicht signiert. | Signatur (kostenpflichtiges Zertifikat). | Prüfbar ohne eigenen Windows-Rechner; Kosten vermeiden. |
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

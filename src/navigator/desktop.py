@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import importlib
 import logging
 import os
 import socket
@@ -181,10 +182,9 @@ def run_window(demo: bool = False) -> int:
 def _show(server: subprocess.Popen[bytes], port: int, paths: ProjectPaths, server_log: Path) -> int:
     url = f"http://127.0.0.1:{port}"
     failure = f"Das Programm konnte nicht starten. Einzelheiten stehen in:\n{server_log}"
-    try:
-        import webview
-    except ImportError:
-        webview = None
+    webview: Any = None
+    with contextlib.suppress(ImportError):
+        webview = importlib.import_module("webview")
     if webview is None:  # ohne Fensterbibliothek (Entwicklung unter Linux): Browser
         if not wait_until_ready(port, server):
             _message(failure)
@@ -192,8 +192,13 @@ def _show(server: subprocess.Popen[bytes], port: int, paths: ProjectPaths, serve
         webbrowser.open(url)
         server.wait()
         return 0
-    window = webview.create_window(
-        APP_NAME, html=LOADING, width=1360, height=900, min_size=(900, 600), text_select=True
+    width, height = 1360, 900
+    with contextlib.suppress(Exception):  # auf kleinen Bildschirmen nicht über den Rand
+        screen = webview.screens[0]
+        width = min(width, int(screen.width * 0.95))
+        height = min(height, int(screen.height * 0.88))
+    window: Any = webview.create_window(
+        APP_NAME, html=LOADING, width=width, height=height, min_size=(800, 560), text_select=True
     )
     state = {"ok": False}
 

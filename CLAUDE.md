@@ -18,6 +18,9 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
 - Fertig: **Umbau der Empfehlungskette** (28.12.2026, E-90 bis E-97,
   `docs/checkpoints/Umbau-2026-12-28.md`): additive Kette, Ampel nach tatsächlichem Gewicht,
   Hauptvariante ohne Overlay. Offen und nicht beauftragt: Anlegerprofil, Neuzuschnitt der Basis.
+- Fertig: **Windows-Anwendung** (28.12.2026, E-100 bis E-103): Bau, Prüfung und Release über den
+  Workflow „Windows-App“ (`packaging/`). Vor einem Release die Versionsnummer in
+  `pyproject.toml` und `src/navigator/__init__.py` erhöhen.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -101,4 +104,6 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `formatting.py`, `reporting/html.py` | Deutsche Zahlenformate; Markdown-Berichte als HTML |
 | `reporting/views.py` | Gemeinsame Tabellen für CLI und Dashboard, Schnappschüsse (`reports/snapshot/`) |
 | `dashboard/` | Streamlit-Dashboard (`navigator dashboard`), liest nur Schnappschüsse oder rechnet Szenarien |
+| `dashboard/control.py`, `jobs.py` | Bedienung ohne Terminal: Einrichtung, Rechenläufe als Hintergrundprozess, Fortschritt |
+| `desktop.py`, `setup_app.py` | Windows-Anwendung: Fenster, Datenordner, Schlüssel, Übernahme alter Ordner |
 | `monthly.py` | Monatslauf aller Schritte, Monatsbericht und Archiv (`navigator monthly`, `navigator report`) |
