@@ -152,10 +152,10 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
         lines += [
             f"## Stand {when:%Y-%m-%d}",
             "",
-            f"- Methode A (weltweit): **{LABELS.get(regime_a, '–')}**",
+            f"- Methode A (USA und Eurozone): **{LABELS.get(regime_a, '–')}**",
             f"- Methode B (HMM): **{STATE_LABELS.get(cmp.b.label[when], '–')}**",
             f"- Überzeugung (1 − Totalvariationsdistanz): **{cmp.conviction[when]:.2f}**. "
-            "Methode B kennt nur US-Daten; läuft der Rest der Welt anders, sinkt der Wert "
+            "Methode B kennt nur US-Daten; läuft die Eurozone anders, sinkt der Wert "
             "auch ohne echten Widerspruch.",
             f"- Begründung: {cmp.explanations.get(when, '')}",
             "",

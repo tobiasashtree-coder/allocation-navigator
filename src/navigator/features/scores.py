@@ -178,7 +178,7 @@ def derived_series(store: PitStore, a: str, b: str, frequency: str) -> PitSeries
 
 
 GLOBAL = "GLOBAL"
-"""Alle Regionen zusammen. Methode A weltweit gibt die Richtung der Empfehlung vor."""
+"""Alle Regionen zusammen (zurzeit USA und Eurozone). Gibt die Richtung der Empfehlung vor."""
 
 
 @dataclass

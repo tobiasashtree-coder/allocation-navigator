@@ -12,6 +12,7 @@ from pathlib import Path
 import streamlit as st
 
 from navigator import jobs
+from navigator.dashboard import ui
 from navigator.dashboard.data import Context
 from navigator.monthly import STEPS
 from navigator.setup_app import (
@@ -125,6 +126,8 @@ def setup_screen(ctx: Context) -> None:
         st.markdown("**Neu einrichten**")
         if key_form(ctx, "setup_keys"):
             st.rerun()
+    st.markdown("### Worum geht es?")
+    ui.explain_video()
 
 
 # --------------------------------------------------------------------- Rechenläufe

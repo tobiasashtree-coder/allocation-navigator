@@ -22,7 +22,10 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Workflow „Windows-App“ (`packaging/`). Vor einem Release die Versionsnummer in
   `pyproject.toml` und `src/navigator/__init__.py` erhöhen.
 - Fertig: **Bezug der Überzeugung** (28.12.2026, E-108,
-  `docs/checkpoints/Ueberzeugung-2026-12-28.md`): B wird mit A weltweit verglichen.
+  `docs/checkpoints/Ueberzeugung-2026-12-28.md`): B wird mit A insgesamt verglichen (seit E-110 „USA und Eurozone“ genannt, vorher „weltweit“).
+- Fertig: **Makro-Einfluss, Oberfläche, Erklärvideo** (29.12.2026, E-109 bis E-113,
+  `docs/checkpoints/Makro-Einfluss-2026-12-28.md`): drei Stufen, Standard „zurückhaltend“; den
+  Standard ändert nur Tobias.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -97,6 +100,8 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `reporting/debt.py` | Bericht Schuldenzyklus (`navigator debt run`) |
 | `allocation/base.py` | Risikoparitäts-Basis (Ledoit-Wolf, ERC je Korb und zwischen Körben) |
 | `allocation/chain.py` | **Empfehlungskette**: Regime-Tilt, Zielgewichte, Zerlegung, Ampel, Begründung, Umschichtung |
+| `allocation/influence.py` | Stufen des Makro-Einflusses (`ab@ausgewogen`, `ab@stark`), E-109 |
+| `settings.py` | Einstellungen des Nutzers (`einstellungen.json`), getrennt von `config/` |
 | `allocation/portfolio.py` | Eigenes Portfolio (`portfolio.csv`) lesen, Umschichtungsliste |
 | `allocation/engine.py` | Nur Gegenprobe: Regime-Renditen (James-Stein), Black-Litterman, Resampling |
 | `allocation/recommend.py` | Empfehlung je Variante, Währungssicht, Bericht (`navigator recommend`) |
@@ -106,6 +111,7 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `formatting.py`, `reporting/html.py` | Deutsche Zahlenformate; Markdown-Berichte als HTML |
 | `reporting/views.py` | Gemeinsame Tabellen für CLI und Dashboard, Schnappschüsse (`reports/snapshot/`) |
 | `dashboard/` | Streamlit-Dashboard (`navigator dashboard`), liest nur Schnappschüsse oder rechnet Szenarien |
+| `dashboard/ui.py`, `dashboard/assets/` | Gestaltung: Farben, Schrift, CSS, HTML-Bausteine, Erklärvideo |
 | `dashboard/control.py`, `jobs.py` | Bedienung ohne Terminal: Einrichtung, Rechenläufe als Hintergrundprozess, Fortschritt |
 | `desktop.py`, `setup_app.py` | Windows-Anwendung: Fenster, Datenordner, Schlüssel, Übernahme alter Ordner |
 | `monthly.py` | Monatslauf aller Schritte, Monatsbericht und Archiv (`navigator monthly`, `navigator report`) |

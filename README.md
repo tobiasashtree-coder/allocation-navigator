@@ -5,8 +5,8 @@ makroökonomische Regime und leitet daraus Empfehlungen für 18 Assetklassen ab.
 EUR, umstellbar auf USD, CHF, GBP. Spezifikation: [`docs/SPEC.md`](docs/SPEC.md).
 
 **So entsteht ein Gewicht:** Basis (Risikoparität) plus Abweichung nach dem Regime. Methode A
-(Makrodaten weltweit) gibt die Richtung vor, die Übereinstimmung mit Methode B (statistisches
-Modell, USA) die Stärke. Jedes Zielgewicht lässt sich ohne Rest auf Basis und Umfelder
+(Makrodaten der USA und der Eurozone) gibt die Richtung vor, die Übereinstimmung mit Methode B
+(statistisches Modell, USA) die Stärke. Wie stark das Umfeld wirkt, ist in drei Stufen wählbar. Jedes Zielgewicht lässt sich ohne Rest auf Basis und Umfelder
 zurückführen. Der langfristige Schuldenzyklus läuft als Vergleichsvariante mit.
 
 **Stand:** Meilensteine M0 bis M8 gebaut und getestet, Empfehlungskette am 28.12.2026 nach
@@ -14,8 +14,9 @@ unabhängiger Prüfung umgebaut. Abnahmen, Prüfpunkte und Backtest:
 [`docs/checkpoints/`](docs/checkpoints/).
 
 Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlageberatung.
-**Im Backtest brachte die Regime-Steuerung keinen Mehrwert gegenüber der Basis** (Placebo-p-Wert
-0,63, siehe [`docs/checkpoints/Ueberzeugung-2026-12-28.md`](docs/checkpoints/Ueberzeugung-2026-12-28.md)).
+**Im Backtest brachte die Regime-Steuerung auf keiner Stufe einen belegten Mehrwert gegenüber der
+Basis** (Placebo-p-Wert 0,45 bis 0,63, siehe
+[`docs/checkpoints/Makro-Einfluss-2026-12-28.md`](docs/checkpoints/Makro-Einfluss-2026-12-28.md)).
 
 ## Windows-Anwendung (empfohlen)
 
@@ -26,6 +27,7 @@ Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlagebera
 2. Das Programm öffnet sich in einem eigenen Fenster. Beim ersten Start den bisherigen
    Projektordner übernehmen (Schlüssel, Portfolio, Daten) oder den FRED-Schlüssel eintragen.
 3. Einmal im Monat auf **Neue Daten laden** klicken. Der Fortschritt steht oben im Fenster.
+4. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 
 Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen
 unter `%LOCALAPPDATA%\Allokations-Navigator` und bleiben bei Updates und bei der Deinstallation
@@ -90,7 +92,7 @@ uv run navigator regime run --method both         # Regime nach Methode A und B
 uv run navigator debt run                         # langfristiger Schuldenzyklus
 uv run navigator recommend [--portfolio ist.csv]  # Empfehlung; Portfolio sonst aus portfolio.csv
 uv run navigator backtest                         # Backtest aller Vergleichsstrategien (einige Minuten)
-uv run navigator dashboard                        # Dashboard mit sechs Reitern
+uv run navigator dashboard                        # Dashboard mit sieben Seiten und Erklärvideo
 ```
 
 Die Portfolio-Datei hat die Spalten `Klasse;Betrag` (oder `Gewicht`), mit Klassennamen wie im

@@ -84,7 +84,10 @@ LIGHT_STYLE = {
     "grün": "color:#0a8a1c;font-weight:600",
     "rot": "color:#dc3c3d;font-weight:600",
 }
-METHOD_NAMES = {"a": "Makrodaten, weltweit (Methode A)", "b": "Statistikmodell, USA (Methode B)"}
+METHOD_NAMES = {
+    "a": "Makrodaten, USA und Eurozone (Methode A)",
+    "b": "Statistikmodell, USA (Methode B)",
+}
 BACKTEST = "Backtest rechnen (einige Minuten)"
 OUTDATED = "Dieses Ergebnis stammt aus einer früheren Programmfassung. Bitte neu rechnen: „{}“."
 
@@ -400,14 +403,14 @@ def page_title(title: str, lead: str) -> None:
     st.html(f'<p class="nv-lead">{escape(lead)}</p>')
 
 
-def page_regime(ctx: Context, rec: View | None) -> None:
+def page_regime(ctx: Context, rec: View | None, variant: str) -> None:
     page_title(
         "Wirtschaftliches Umfeld",
         "Vier Umfelder, je nachdem ob Wachstum und Inflation steigen oder fallen. Methode A liest "
-        "Makrodaten aus aller Welt, Methode B ist ein Statistikmodell für die USA.",
+        "Makrodaten aus den USA und der Eurozone, Methode B ist ein Statistikmodell für die USA.",
     )
     if rec is not None:
-        st.write(str(rec.values["situation"]))
+        st.write(str(rec.values["situations"][variant]))
         ui.chart(probability_chart(rec.tables["probs"] * 100))
     st.caption(f"Überzeugung = Übereinstimmung beider Methoden. {CONVICTION_NOTE}")
     a, b = regime_history(ctx)
@@ -629,7 +632,7 @@ def level_display(table: pd.DataFrame) -> pd.DataFrame:
 def page_backtest(ctx: Context) -> None:
     page_title(
         "Backtest",
-        "Was die Methode seit den 1980er Jahren gebracht hätte, Monat für Monat nur mit den damals "
+        "Was die Methode in der Vergangenheit gebracht hätte, Monat für Monat nur mit den damals "
         "bekannten Daten gerechnet und nach Kosten.",
     )
     bt = ctx.view("backtest")
@@ -750,13 +753,7 @@ def page_explain() -> None:
         "Das Video erklärt in wenigen Minuten Methode, Zielgewichte und Umsetzung. Vorkenntnisse "
         "sind nicht nötig.",
     )
-    video = ui.ASSETS / "erklaervideo.mp4"
-    if video.exists():
-        st.video(str(video), subtitles={"Deutsch": str(ui.ASSETS / "erklaervideo.vtt")})
-        st.caption(
-            "Untertitel lassen sich im Abspielfeld ein- und ausschalten. Die Zahlen im Video sind "
-            "als Beispiel gekennzeichnet; aktuell ist die Übersicht."
-        )
+    ui.explain_video()
     st.markdown("### Kurz gefasst")
     ui.steps(
         [
@@ -812,7 +809,14 @@ def main() -> None:
     if needs_setup(ctx):
         setup_screen(ctx)
         return
-    page = st.sidebar.radio("Seiten", PAGES, key="page", label_visibility="collapsed")
+    first = os.environ.get("NAVIGATOR_PAGE", OVERVIEW)  # Startseite, für Prüfungen
+    page = st.sidebar.radio(
+        "Seiten",
+        PAGES,
+        index=PAGES.index(first) if first in PAGES else 0,
+        key="page",
+        label_visibility="collapsed",
+    )
     if ctx.demo:
         st.error(
             "DEMO-DATEN: synthetische Reihen, keine Aussage über Märkte, Regime oder Backtests."
@@ -851,7 +855,7 @@ def main() -> None:
     if page == OVERVIEW:
         page_overview(ctx, rec, variant)
     elif page == "Umfeld":
-        page_regime(ctx, rec)
+        page_regime(ctx, rec, variant)
     elif page == "Wie die Gewichte entstehen":
         page_derivation(ctx, rec, variant)
     elif page == "Schuldenzyklus":

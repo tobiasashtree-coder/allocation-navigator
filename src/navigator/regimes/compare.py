@@ -6,7 +6,7 @@
   der Log-Likelihood-Differenz zwischen den beiden wahrscheinlichsten Zuständen je Merkmal
   (bei diagonaler Kovarianz exakt summierbar). Daraus entsteht ein Satz nach fester Vorlage.
 - **Überzeugung:** 1 minus Totalvariationsdistanz der beiden Wahrscheinlichkeitsvektoren.
-  Verglichen wird B mit Methode A weltweit, die auch die Richtung vorgibt (E-108).
+  Verglichen wird B mit Methode A insgesamt, die auch die Richtung vorgibt (E-108).
   Je ähnlicher A und B, desto größer die später zulässigen aktiven Abweichungen.
 """
 

@@ -268,8 +268,9 @@ def explain(
 
 
 CONVICTION_NOTE = (
-    "Verglichen wird Methode A weltweit mit Methode B, die nur US-Daten kennt. Entwickelt sich "
-    "der Rest der Welt anders als die USA, sinkt der Wert auch ohne echten Widerspruch. "
+    "Verglichen wird Methode A (USA und Eurozone) mit Methode B, die nur US-Daten kennt. "
+    "Entwickelt sich die Eurozone anders als die USA, sinkt der Wert auch ohne echten "
+    "Widerspruch. "
     "Ein hoher Wert heißt Einigkeit, nicht Treffsicherheit."
 )
 
@@ -292,12 +293,12 @@ def situation_text(
         value = float(prob_a[top])
         if value < 0.4:
             parts.append(
-                "Methode A (Makrodaten weltweit) sieht kein klares Regime; am ehesten "
+                "Methode A (Makrodaten USA und Eurozone) sieht kein klares Regime; am ehesten "
                 f"„{QUADRANT_LABELS.get(top, top)}“ ({pct(value, 0)}, neutral wären 25 %)."
             )
         else:
             parts.append(
-                "Methode A (Makrodaten weltweit) sieht vor allem "
+                "Methode A (Makrodaten USA und Eurozone) sieht vor allem "
                 f"„{QUADRANT_LABELS.get(top, top)}“ ({pct(value, 0)})."
             )
     if prob_b is not None and prob_b.notna().any():

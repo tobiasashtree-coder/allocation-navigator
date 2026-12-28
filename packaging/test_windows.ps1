@@ -65,4 +65,7 @@ function Test-Window($name, $arguments) {
 Remove-Item Env:FRED_API_KEY, Env:TIINGO_API_KEY -ErrorAction SilentlyContinue
 if ($Live) { Test-Window "echt" "" } else { Test-Window "ersteinrichtung" "" }
 Test-Window "demo" "--demo"
+$env:NAVIGATOR_PAGE = "So funktioniert es"
+Test-Window "video" "--demo"
+Remove-Item Env:NAVIGATOR_PAGE
 Write-Output "Alle Pruefungen bestanden."

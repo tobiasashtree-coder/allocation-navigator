@@ -100,6 +100,17 @@ def hero(date: str, headline: str, lead: str, note: str) -> None:
     )
 
 
+def explain_video() -> None:
+    """Erklärvideo aus dem Paket, mit Untertiteln."""
+    video = ASSETS / "erklaervideo.mp4"
+    if video.exists():
+        st.video(str(video), subtitles={"Deutsch": str(ASSETS / "erklaervideo.vtt")})
+        st.caption(
+            "Untertitel lassen sich im Abspielfeld ein- und ausschalten. Das Video zeigt den Stand "
+            "vom 30. November 2026; aktuelle Zahlen stehen in der Übersicht."
+        )
+
+
 def facts(items: Mapping[str, str]) -> None:
     """Zeile mit Kennzahlen."""
     cells = "".join(

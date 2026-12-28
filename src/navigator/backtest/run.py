@@ -581,7 +581,7 @@ def load_inputs(config: AppConfig, paths: ProjectPaths, end: pd.Timestamp) -> In
     dispersion = {
         "einzelner Indikator": float(a.z.std().mean()),
         "Score einer Region (USA)": float(a.region_scores["US"].std().mean()),
-        "Score weltweit": float(a.global_scores.std().mean()),
+        "Score insgesamt": float(a.global_scores.std().mean()),
     }
     table = result_a.regimes[method_b.COMPARE_REGION]
     return Inputs(

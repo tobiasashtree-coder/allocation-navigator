@@ -259,6 +259,7 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 
 - **Signal je Klasse:** Summe über die vier Umfelder aus (Wahrscheinlichkeit − 25 %) mal ökonomischer Erwartung aus 4.4 (−2 bis +2). Sind alle Umfelder gleich wahrscheinlich, ist das Signal null und das Ziel gleich der Basis.
 - **Tilt:** Skalierung × Überzeugung (5.4) × Signal/2 × Grenze je Klasse (Standard ±10 Pp., kleine Klassen ±5 Pp.). Kein Gewicht unter null oder über der Obergrenze; Summe null; Tracking Error zur Basis höchstens 3 % p. a.
+- **Makro-Einfluss** *(ergänzt am 28.12.2026, E-109)*: drei Stufen für die Hauptvariante. „Zurückhaltend“ rechnet wie oben und ist voreingestellt. „Ausgewogen“ teilt die Scores durch ihren üblichen Ausschlag und misst die Übereinstimmung an den bevorzugten Anlagen statt an den Wahrscheinlichkeiten. „Stark“ verdoppelt zusätzlich den Maßstab. Alle Grenzen gelten unverändert.
 - **Vorzeichen:** Keine Begrenzung kehrt die Richtung um. Eine Klasse mit positivem Signal wird nie untergewichtet.
 - **Gegenprobe ohne Einfluss auf die Gewichte:** Black-Litterman mit denselben Sichten, Michaud-Resampling und die historischen Regime-Renditen (James-Stein) zeigen, wo Annahme und Historie auseinanderliegen und wie unsicher ein Optimierer wäre.
 
@@ -427,9 +428,11 @@ allocation-navigator/
 - `navigator report --month 2026-10`
 - `navigator dashboard`
 
-### 9.4 Dashboard-Reiter
+### 9.4 Dashboard-Seiten
 
-1. **Übersicht:** aktuelles Regime nach A und B, Überzeugung, Schuldenzyklus-Phase, Ampel.
+*Geändert am 29.12.2026 (E-112):* Seitenmenü statt Reiter; „Regime“ heißt „Umfeld“, „Empfehlungen“ heißt „Wie die Gewichte entstehen“ und zeigt den Rechenweg je Klasse; neu ist „So funktioniert es“ mit Erklärvideo.
+
+1. **Übersicht:** Empfehlung in einem Satz, Umfeld-Karte mit A und B, Wahl des Makro-Einflusses, Umschichtung, Zielgewichte mit Ampel.
 2. **Regime:** Zeitsträhle beider Methoden, Wahrscheinlichkeiten, Kreuztabelle, automatische Begründung der Abweichungen.
 3. **Schuldenzyklus:** Score je Land, gemessene vs. manuelle Phase, Gegenposition.
 4. **Empfehlungen:** alle drei Formen, mit und ohne Overlay, Zerlegung als Wasserfall, Währungsbeiträge und Wechsel der Basiswährung.
