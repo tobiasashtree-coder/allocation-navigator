@@ -526,6 +526,10 @@ def tab_backtest(ctx: Context) -> None:
         )
         st.plotly_chart(hist, width="stretch")
     st.markdown(f"**Deflated Sharpe** {de(v['deflated'], 3)} bei {v['n_trials']} Varianten.")
+    st.caption(
+        "Prüft nur, ob die Strategie eine Überrendite gegenüber Cash hatte, nicht ob sie besser "
+        "als die Basis war. Dafür steht der Zufallstest."
+    )
     st.markdown("**Sensitivität (Parameter ±50 %)**")
     show(metrics_display(bt.tables["sensitivity"]))
 

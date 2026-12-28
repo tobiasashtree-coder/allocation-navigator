@@ -393,7 +393,9 @@ def write_report(
         "Varianten",
         "",
         "Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander ähnlich, "
-        "der Wert fällt deshalb eher zu hoch aus.",
+        "der Wert fällt deshalb eher zu hoch aus. Er prüft nur, ob die Strategie überhaupt eine "
+        "Überrendite gegenüber Cash hatte, nicht ob sie besser als die Basis war; dafür steht der "
+        "Placebo-Test.",
         "",
         "## Rendite je Regime (Methode A, Monatsmittel in %)",
         "",
