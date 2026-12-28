@@ -11,8 +11,10 @@ from typer.testing import CliRunner
 from navigator.allocation.portfolio import write_portfolio
 from navigator.cli import app
 from navigator.config import load_config
-from navigator.monthly import MonthlyRun, Step, previous_snapshot, write_monthly_report
+from navigator.data.pipeline import FetchResult
+from navigator.monthly import MonthlyRun, Step, data_notes, previous_snapshot, write_monthly_report
 from navigator.paths import ProjectPaths
+from navigator.reporting.views import latest_debt
 
 runner = CliRunner()
 
@@ -87,3 +89,23 @@ def test_failed_step_is_reported_and_dependents_skipped() -> None:
     assert "kaputt" in run.steps[0].message
     assert not run.ok
     assert pd.notna(run.steps[0].seconds)
+
+
+def test_missing_and_stale_series_are_named() -> None:
+    failed = [FetchResult("debt.US.x", "macro", "fehlgeschlagen", message="imf: HTTP 403")]
+    stale = [FetchResult("indicator.y", "macro", "veraltet", last_obs="2026-09-30")]
+    text = data_notes(failed, stale)
+    assert "imf 1" in text and "indicator.y (bis 2026-09-30)" in text
+
+
+def test_latest_debt_never_shows_old_values() -> None:
+    """Regression: ``groupby().last()`` zeigte bei fehlenden Daten Jahre alte Werte."""
+    history = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2020-12-31", "2026-11-30"] * 2),
+            "country": ["DE", "DE", "US", "US"],
+            "score": [55.0, None, 40.0, 45.0],
+        }
+    )
+    last = latest_debt(history)
+    assert pd.isna(last.loc["DE", "score"]) and last.loc["US", "score"] == 45.0

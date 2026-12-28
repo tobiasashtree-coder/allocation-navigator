@@ -85,6 +85,7 @@ score:
   start: "1960-01"
   panel_start_year: 1870
   min_components: 3             # weniger verfügbare Bestandteile: kein Score
+  required_components: [debt_gdp]  # ohne Staatsverschuldung kein Score (E-99)
   min_reference: 30             # Mindestzahl Referenzwerte je Bestandteil
   warn_if_phases_apart: 1
 

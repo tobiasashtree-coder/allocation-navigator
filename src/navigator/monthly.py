@@ -12,6 +12,7 @@ from __future__ import annotations
 import shutil
 import time
 import traceback
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,11 +27,18 @@ from navigator.allocation.recommend import (
     variant_label,
 )
 from navigator.config import AppConfig
+from navigator.data.pipeline import FetchResult
 from navigator.data.validate import markdown_table
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
 from navigator.reporting.html import render_html
-from navigator.reporting.views import View, allocation_table, evidence_text, snapshot_path
+from navigator.reporting.views import (
+    View,
+    allocation_table,
+    evidence_text,
+    latest_debt,
+    snapshot_path,
+)
 from navigator.runlog import utc_now, write_run
 
 
@@ -105,14 +113,14 @@ def run_monthly(
     def step_update() -> str:
         results = update_data(config, paths)
         missing = [r.key for r in results if r.status == "fehlgeschlagen" and not r.optional]
-        optional = [r.key for r in results if r.status == "fehlgeschlagen" and r.optional]
-        stale = [r.key for r in results if r.status == "stale"]
+        optional = [r for r in results if r.status == "fehlgeschlagen" and r.optional]
+        stale = [r for r in results if r.status == "veraltet"]
         if missing:
             raise RuntimeError(f"Pflichtreihen fehlen: {', '.join(missing[:10])}")
         parts = [f"{len(results)} Reihen"]
         if optional or stale:
             parts.append(f"{len(optional)} optionale fehlgeschlagen, {len(stale)} aus dem Cache")
-            run.notes["failed_optional"] = ", ".join(optional[:40])
+            run.notes["data"] = data_notes(optional, stale)
             return "Warnung: " + "; ".join(parts)
         return "; ".join(parts)
 
@@ -191,6 +199,23 @@ def run_monthly(
         {"demo": paths.demo, "steps": {s.name: s.status for s in run.steps}},
     )
     return run
+
+
+def data_notes(failed: list[FetchResult], stale: list[FetchResult]) -> str:
+    """Ausgefallene und veraltete Reihen als Aufzählung, gezählt je Quelle."""
+    lines = []
+    if failed:
+        # Meldung beginnt mit dem Namen der ersten versuchten Quelle („imf: …“)
+        counts = Counter(r.message.split(":")[0].split("#")[0] for r in failed)
+        by_source = ", ".join(f"{name} {n}" for name, n in counts.most_common())
+        lines.append(
+            f"- Ohne Daten, für die Hauptempfehlung nicht nötig: {len(failed)} Reihen ({by_source})"
+        )
+    if stale:
+        shown = ", ".join(f"{r.key} (bis {r.last_obs})" for r in stale[:15])
+        more = f" und {len(stale) - 15} weitere" if len(stale) > 15 else ""
+        lines.append(f"- Abruf gescheitert, letzter gespeicherter Stand verwendet: {shown}{more}")
+    return "\n".join(lines)
 
 
 def _load_view(reports: Path, name: str) -> View | None:
@@ -287,20 +312,16 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
     debt = paths.reports / "debt_history.csv"
     if debt.exists() and debt.stat().st_size > 0:
         frame = pd.read_csv(debt, parse_dates=["date"])
-        last = frame.sort_values("date").groupby("country").last()[["score", "phase"]]
+        last = latest_debt(frame)[["score", "phase"]]
         manual = {c: e.get("phase", "") for c, e in config.debt_cycle.assessments.items()}
+        last["phase"] = last["phase"].where(last["phase"].notna(), "keine aktuellen Daten")
         last["manuell"] = [manual.get(str(c)) or "" for c in last.index]
         last = last.rename(columns={"score": "Score", "phase": "gemessen"})
         lines += ["## Schuldenzyklus", "", markdown_table(last.rename_axis("Land"), "{:.1f}")]
     if run is not None and run.notes.get("debt_warnings"):
         lines += [f"- {w}" for w in run.notes["debt_warnings"].splitlines()] + [""]
-    if run is not None and run.notes.get("failed_optional"):
-        lines += [
-            "## Datenqualität",
-            "",
-            f"Optionale Reihen ohne frische Daten: {run.notes['failed_optional']}",
-            "",
-        ]
+    if run is not None and run.notes.get("data"):
+        lines += ["## Datenqualität", "", run.notes["data"], ""]
     if run is not None:
         rows = [
             {

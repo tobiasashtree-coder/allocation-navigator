@@ -393,7 +393,10 @@ def score_frame(values: pd.DataFrame, pool: ReferencePool, score: DebtScoreConfi
         (pcts[f"p:{n}"].fillna(0.0) * weights[n] for n in weights.columns),
         start=pd.Series(0.0, index=values.index),
     )
-    out["score"] = (weighted / total.where(total > 0) * 100.0).where(count >= score.min_components)
+    enough = count >= score.min_components
+    for name in score.required_components:
+        enough &= weights[name] > 0 if name in weights.columns else False
+    out["score"] = (weighted / total.where(total > 0) * 100.0).where(enough)
     out["components"] = count
     return out
 

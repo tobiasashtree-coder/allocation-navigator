@@ -124,6 +124,14 @@ def run_debt(
                 f"„{row['gemessene Phase']}“ weicht um {int(distance)} Phasen von der manuellen "
                 f"Einschätzung „{row['manuelle Phase']}“ ab."
             )
+    empty = [str(c) for c, r in table.iterrows() if pd.isna(r["Score"])]
+    if empty:
+        warnings.append(
+            "Kein aktueller Score für "
+            + ", ".join(COUNTRY_NAMES.get(c, c) for c in empty)
+            + ": Es fehlen Daten, vor allem zur Staatsverschuldung (Quelle IMF). Einzelheiten "
+            "stehen in der Tabelle der Bestandteile."
+        )
     warnings += [f"Daten: {issue}" for issue in result.issues]
     if not result.thresholds_fixed:
         warnings.append(

@@ -23,6 +23,8 @@ from navigator.config import AppConfig
 from navigator.formatting import de
 
 SNAPSHOT_DIR = "snapshot"
+REFERENCE_BACKTEST = ("28.12.2026", 0.68)
+"""Ergebnis mit echten Daten, siehe ``docs/checkpoints/Umbau-2026-12-28.md``."""
 CHAIN_VERSION = 2
 """Version der Empfehlungskette; ältere Schnappschüsse sind nicht vergleichbar (E-90)."""
 
@@ -176,12 +178,23 @@ def allocation_table(view: View, variant: str, amount: float | None = None) -> p
     return frame
 
 
+def latest_debt(history: pd.DataFrame) -> pd.DataFrame:
+    """Score und Phase je Land zum jüngsten Stichtag.
+
+    Bewusst die letzte Zeile und nicht ``groupby().last()``: Letzteres würde bei fehlenden
+    Daten still den letzten vorhandenen, womöglich Jahre alten Wert zeigen (Regel 10).
+    """
+    return history.sort_values("date").groupby("country").tail(1).set_index("country").sort_index()
+
+
 def evidence_text(backtest: View | None) -> str:
     """Ein Satz dazu, ob der Mehrwert der Regime-Steuerung belegt ist."""
     if backtest is None or not backtest.current:
+        date, p_value = REFERENCE_BACKTEST
         return (
-            "Ob die Regime-Steuerung Mehrwert bringt, ist hier noch nicht geprüft: erst "
-            "`navigator backtest` ausführen."
+            "Backtest: Ein Mehrwert der Regime-Steuerung gegenüber der Basis ist statistisch "
+            f"nicht belegt (Referenzlauf vom {date}, p-Wert {de(p_value, 2)}; belegt wäre unter "
+            "0,05). Eigene Berechnung: `navigator backtest`."
         )
     p = float(backtest.values["placebo_p"])
     if p < 0.05:

@@ -255,3 +255,21 @@ def test_identical_country_series_are_reported(config: AppConfig) -> None:
     }
     issues = identical_inputs(inputs, config.debt_cycle.score)
     assert len(issues) == 1 and "eer_broad" in issues[0]
+
+
+def test_no_score_without_government_debt(config: AppConfig) -> None:
+    from navigator.features.debt_stress import score_frame
+
+    score = config.debt_cycle.score
+    assert score.required_components == ["debt_gdp"]
+    index = pd.date_range("2000-12-31", periods=40, freq="YE")
+    rng = np.random.default_rng(1)
+    names = ["debt_gdp", "interest_revenue", "primary_deficit", "r_minus_g"]
+    values = pd.DataFrame(rng.normal(size=(40, 4)), index=index, columns=names)
+    pool = ReferencePool(
+        {n: pd.DataFrame({"date": index, "value": values[n].to_numpy()}) for n in names}
+    )
+    values.loc[index[-1], "debt_gdp"] = np.nan
+    result = score_frame(values, pool, score)
+    assert pd.notna(result["score"].iloc[-2]) and pd.isna(result["score"].iloc[-1])
+    assert result["components"].iloc[-1] == 3

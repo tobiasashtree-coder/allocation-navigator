@@ -457,6 +457,7 @@ class DebtScoreConfig(StrictModel):
     start: str = "1960-01"
     panel_start_year: int = 1870
     min_components: int = 3
+    required_components: list[str] = Field(default_factory=list)
     min_reference: int = 30
     warn_if_phases_apart: int = 1
     inputs: dict[str, DebtInput]

@@ -14,7 +14,8 @@ unabhängiger Prüfung umgebaut. Abnahmen, Prüfpunkte und Backtest:
 [`docs/checkpoints/`](docs/checkpoints/).
 
 Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlageberatung.
-Der Mehrwert der Regime-Steuerung ist im Backtest nicht belegt (siehe unten).
+**Im Backtest brachte die Regime-Steuerung keinen Mehrwert gegenüber der Basis** (Placebo-p-Wert
+0,68, siehe [`docs/checkpoints/Umbau-2026-12-28.md`](docs/checkpoints/Umbau-2026-12-28.md)).
 
 ## Kurzanleitung: der Monatslauf
 

@@ -35,7 +35,7 @@ from navigator.dashboard.data import (
     scenario,
 )
 from navigator.formatting import de, pct
-from navigator.reporting.views import View, allocation_table, evidence_text
+from navigator.reporting.views import View, allocation_table, evidence_text, latest_debt
 
 BLUE, ORANGE, AQUA, YELLOW, GREY = "#257de0", "#f47230", "#00b894", "#f2a600", "#8a8a8a"
 COLORS = {
@@ -358,7 +358,7 @@ def tab_debt(ctx: Context) -> None:
         separators=",.",
     )
     st.plotly_chart(fig, width="stretch")
-    last = debt.sort_values("date").groupby("country").last()
+    last = latest_debt(debt)
     rows = []
     for country in ctx.config.debt_cycle.score.countries:
         entry = ctx.config.debt_cycle.assessments.get(country, {})
