@@ -73,6 +73,8 @@ PERCENT = (
     "Schlechteste 12 M.",
     "CVaR 5 % (Monat)",
     "Tracking Error",
+    "Abweichung Ø",
+    "Rendite p. a. ab 2008",
     "Mehrrendite risikogleich",
     "Umschlag p. a.",
     "Kosten p. a.",

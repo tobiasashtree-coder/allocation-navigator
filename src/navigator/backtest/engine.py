@@ -23,6 +23,12 @@ from navigator.allocation.chain import (
     tilt_core,
     tilt_limits,
 )
+from navigator.allocation.influence import (
+    Level,
+    as_vector,
+    direction_agreement,
+    level_probabilities,
+)
 from navigator.allocation.overlay import apply_overlay, enforce_caps
 from navigator.allocation.recommend import conviction_at, probabilities_at
 from navigator.config import QUADRANTS, AppConfig
@@ -40,6 +46,8 @@ class Inputs:
     regimes: pd.Series  # Methode A, führender Quadrant (Placebo, Voraussicht, Bericht)
     debt_phase: pd.Series = field(default_factory=pd.Series)  # US, gemessen, je Monatsende
     debt_scores: pd.DataFrame = field(default_factory=pd.DataFrame)  # Länder je Monatsende
+    scores: pd.DataFrame = field(default_factory=pd.DataFrame)  # A weltweit: growth, inflation
+    dispersion: dict[str, float] = field(default_factory=dict)  # üblicher Ausschlag je Ebene
 
 
 @dataclass
@@ -153,6 +161,7 @@ class Decider:
         self.te_max = float(out["target_weights"].get("tracking_error_max", 0.03))
         self._base: dict[pd.Timestamp, BaseAllocation] = {}
         self._frames: dict[pd.Timestamp, _Frame] = {}
+        self._level_probs: dict[bool, pd.DataFrame] = {}
         # E-80: die manuelle Einschätzung stammt von 2026 und wäre früher Look-ahead
         self._measured = config.model_copy(deep=True)
         self._measured.debt_cycle.phase_source = "measured"
@@ -200,7 +209,12 @@ class Decider:
         return np.asarray(weights / weights.sum())
 
     def tilted(
-        self, t: pd.Timestamp, probs: np.ndarray | None, strength: float, overlay: bool = False
+        self,
+        t: pd.Timestamp,
+        probs: np.ndarray | None,
+        strength: float,
+        overlay: bool = False,
+        scale_factor: float = 1.0,
     ) -> pd.Series:
         """Ziel = Basis + Overlay + Regime-Tilt (``allocation/chain.py``)."""
         f = self.frame(t)
@@ -211,7 +225,7 @@ class Decider:
                 f.expectations,
                 probs,
                 strength,
-                self.scale,
+                self.scale * scale_factor,
                 f.limits,
                 start,
                 f.caps,
@@ -235,14 +249,39 @@ class Decider:
 
         return decide
 
+    def level_signal(self, level: Level, t: pd.Timestamp) -> tuple[np.ndarray, float] | None:
+        """Wahrscheinlichkeiten und Stärke der Hauptvariante auf einer Stufe (E-109)."""
+        key = level.standardize
+        if key not in self._level_probs:
+            k = self.config.regime_map.rules.logistic_k
+            self._level_probs[key] = level_probabilities(self.inputs.scores, k, key)
+        a = as_vector(probabilities_at(self._level_probs[key], t))
+        if a is None:
+            return None
+        b = self.probs("b", t)
+        if b is None:
+            return a, 0.0
+        if level.agreement == "direction":
+            f = self.frame(t)
+            return a, direction_agreement(f.expectations, f.limits, a, b)
+        return a, 1.0 - 0.5 * float(np.abs(a - b).sum())
+
+    def level_strategy(self, level: Level) -> WeightFn:
+        """Hauptvariante mit der Stufe ``level`` des Makro-Einflusses."""
+        return self.signal_strategy(lambda t: self.level_signal(level, t), level.scale)
+
     def signal_strategy(
-        self, signal: Callable[[pd.Timestamp], tuple[np.ndarray, float] | None]
+        self,
+        signal: Callable[[pd.Timestamp], tuple[np.ndarray, float] | None],
+        scale_factor: float = 1.0,
     ) -> WeightFn:
         """Basis plus Tilt aus einem vorgegebenen Signal (Placebo, Voraussicht)."""
 
         def decide(t: pd.Timestamp) -> pd.Series:
             value = signal(t)
-            return self.static_base(t) if value is None else self.tilted(t, *value)
+            if value is None:
+                return self.static_base(t)
+            return self.tilted(t, *value, scale_factor=scale_factor)
 
         return decide
 

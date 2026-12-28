@@ -174,6 +174,15 @@ festgelegt**; die Umstellung gilt unabhängig vom Ergebnis, weil sie einen Logik
 | --- | --- | --- | --- |
 | E-108 | Die Überzeugung vergleicht Methode B mit Methode A **weltweit**, also mit dem Stand, der die Richtung vorgibt. Dasselbe gilt für Übereinstimmungsquote, Kreuztabelle und Begründung; deren Beiträge sind mit den Regionengewichten gerechnet. Ersetzt den Vergleich aus E-50. Die neuen Läufe zählen als weitere Varianten (`prior_trials` 33). | B mit A für die USA (bisher); B weltweit schätzen (Eurozone erst ab 2000, zu kurz); Richtung nur aus US-Daten (passt nicht zum weltweiten Portfolio); Übereinstimmung je Anlageklasse. | Bisher bestätigte B eine andere Größe als die verwendete. Bleibende Grenze: B kennt nur US-Daten. Vor 2000 ist wenig Änderung zu erwarten, weil viele Eurozone-Reihen erst dann beginnen. |
 
+## Makro-Einfluss (29.12.2026)
+
+Auftrag von Tobias: verstehen, warum die Makrodaten die Zielgewichte kaum bewegen, und eine
+sinnvolle Verstärkung prüfen. **Stufen und Bausteine vor dem Backtest festgelegt.**
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-109 | Drei Stufen des Makro-Einflusses für die Hauptvariante (`allocation/influence.py`). *Zurückhaltend* = bisherige Fassung und weiterhin Standard. *Ausgewogen*: Achsen-Scores durch ihren üblichen Ausschlag geteilt (Effektivwert, expandierend, ab 60 Monaten); Stärke = (1 + Kosinus der Anpassungen von A und B) / 2 statt Vergleich der Wahrscheinlichkeiten. *Stark*: zusätzlich doppelter Maßstab. Grenzen je Klasse und 3 % Tracking Error gelten immer. Der Backtest prüft jede Stufe und beide Bausteine einzeln mit eigenem Placebo-Test. | Nur den Maßstab erhöhen; Grenzen je Klasse lockern; Steilheit k der Wahrscheinlichkeiten erhöhen. | Behebt zwei logische Dämpfungen: Ein Mittel vieler z-Werte schwankt weniger als 1, obwohl k = 1,5 davon ausgeht; und die Unsicherheit von A zählte doppelt. Der reine Maßstab wäre eine freie Wahl ohne Begründung und ist deshalb eine eigene Stufe. Den Standard ändert nur Tobias. |
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

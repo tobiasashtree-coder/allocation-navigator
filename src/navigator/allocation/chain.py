@@ -158,6 +158,7 @@ def build_target(
     probs: pd.Series,
     conviction: float,
     overlay: OverlayResult | None = None,
+    scale_factor: float = 1.0,
 ) -> Target:
     """Ziel = Basis + Overlay-Verschiebung + Regime-Tilt."""
     assets = list(base.cov.index)
@@ -170,7 +171,7 @@ def build_target(
     expectations = expectation_matrix(config, assets)
     limits, caps = tilt_limits(config, assets), caps_array(config, assets)
     te_max = float(config.base.outputs["target_weights"].get("tracking_error_max", 0.03))
-    scale = float(config.base.outputs["tilts"].get("scale", 1.0))
+    scale = float(config.base.outputs["tilts"].get("scale", 1.0)) * scale_factor
     cov = base.cov.to_numpy()
     by_quadrant = tilt_core(
         expectations, p, float(np.clip(conviction, 0, 1)), scale, limits, start, caps, cov, te_max

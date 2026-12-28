@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from navigator.allocation.chain import QUADRANT_LABELS
+from navigator.allocation.influence import Level, levels
 from navigator.allocation.overlay import asset_cap
 from navigator.backtest.engine import (
     Decider,
@@ -57,6 +58,9 @@ class BacktestResult:
     deflated: float = float("nan")
     n_trials: int = 0
     regimes: pd.Series = field(default_factory=pd.Series)
+    influence: pd.DataFrame = field(default_factory=pd.DataFrame)  # Verlust je Rechenschritt
+    level_tests: pd.DataFrame = field(default_factory=pd.DataFrame)  # Stufen mit Placebo
+    dispersion: dict[str, float] = field(default_factory=dict)
 
     def p_value(self, column: str) -> float:
         """Anteil der Placebo-Folgen mit mindestens so gutem Wert wie die echte Strategie."""
@@ -159,7 +163,9 @@ def run_backtest(
             note="nutzt das Regime sechs Monate später; nur als Obergrenze",
         )
     cash = returns["cash"] if "cash" in returns.columns else pd.Series(0.0, index=returns.index)
-    result = BacktestResult(strategies, cash, start, regimes=inputs.regimes)
+    result = BacktestResult(
+        strategies, cash, start, regimes=inputs.regimes, dispersion=inputs.dispersion
+    )
     base_returns = strategies[BASE].returns
     test_start = pd.Timestamp(str(bt.periods.get("test_start", "2008-01")))
 
@@ -181,7 +187,45 @@ def run_backtest(
             for signal in _placebo_signals(decider, dates, n_placebo, int(bt.placebo["seed"]))
         ]
     )
+    extra: list[pd.Series] = []
+    if not inputs.scores.empty:
+        result.influence = influence_table(decider, dates)
+        level_rows: dict[str, dict[str, float | None]] = {}
+        for level in _tested_levels(config):
+            name = f"Einfluss: {level.label}"
+            strategy = run(name, decider.level_strategy(level))
+            extra.append(strategy.returns)
+            real = statistics(strategy.returns)
+            random = pd.DataFrame(
+                [
+                    statistics(run("placebo", decider.signal_strategy(s, level.scale)).returns)
+                    for s in _placebo_signals(
+                        decider, dates, n_placebo, int(bt.placebo["seed"]), level
+                    )
+                ]
+            )
+            m = metrics(strategy.returns, cash, base_returns, strategy.turnover, strategy.costs)
+            t = strategy.returns[strategy.returns.index >= test_start]
+            m_test = metrics(t, cash, base_returns)
+            level_rows[level.label] = {
+                "Abweichung Ø": _mean_active_share(decider, dates, level),
+                "Tracking Error": m.get("Tracking Error"),
+                "Rendite p. a.": m.get("Rendite p. a."),
+                "Sharpe": m.get("Sharpe"),
+                "Max. Drawdown": m.get("Max. Drawdown"),
+                "Information Ratio": real["IR"],
+                "p-Wert": np.nan
+                if random.empty
+                else float((np.sum(random["IR"] >= real["IR"]) + 1) / (len(random) + 1)),
+                "Rendite p. a. ab 2008": m_test.get("Rendite p. a."),
+                "Sharpe ab 2008": m_test.get("Sharpe"),
+                "Information Ratio ab 2008": real["IR_test"],
+            }
+            if level.key in levels(config) and level != next(iter(levels(config).values())):
+                strategies[name] = strategy
+        result.level_tests = pd.DataFrame.from_dict(level_rows, orient="index").rename_axis("Stufe")
     trials = [s.returns for s in strategies.values() if s.implementable]
+    trials += [r for r in extra if not any(r is t for t in trials)]
     if sensitivity:
         rows = []
         span = float(bt.robustness.get("sensitivity_range", 0.5))
@@ -221,8 +265,60 @@ def run_backtest(
     return result
 
 
+def _tested_levels(config: AppConfig) -> list[Level]:
+    """Stufen der Anwendung und beide Bausteine einzeln (vor dem Lauf festgelegt, E-109)."""
+    known = list(levels(config).values())
+    parts = [
+        Level("nur_score", "nur Score vereinheitlicht", standardize=True),
+        Level("nur_richtung", "nur Vergleich der Richtung", agreement="direction"),
+    ]
+    return [*known[:1], *parts, *known[1:]]
+
+
+def _mean_active_share(decider: Decider, dates: list[pd.Timestamp], level: Level) -> float:
+    strategy = decider.level_strategy(level)
+    values = [
+        0.5 * float((strategy(t) - decider.static_base(t)).abs().sum())
+        for t in dates
+        if decider.probs("b", t) is not None and decider.level_signal(level, t) is not None
+    ]
+    return float(np.mean(values)) if values else float("nan")
+
+
+def influence_table(decider: Decider, dates: list[pd.Timestamp]) -> pd.DataFrame:
+    """Durchschnittlich umgeschichteter Anteil je Rechenschritt: Wo bleibt der Makro-Einfluss?"""
+    level = Level("", "", standardize=True)
+    names = [
+        "Ein Umfeld sicher, beide Methoden einig",
+        "mit vereinheitlichtem Score",
+        "mit den tatsächlichen Wahrscheinlichkeiten",
+        "mit der Übereinstimmung von A und B",
+    ]
+    rows: dict[str, list[float]] = {n: [] for n in names}
+    for t in dates:
+        a, b, sure = decider.probs("a", t), decider.probs("b", t), decider.level_signal(level, t)
+        if a is None or b is None or sure is None:
+            continue
+        base = decider.static_base(t)
+        certain = np.eye(len(a))[int(np.argmax(a))]
+        for name, probs, strength in (
+            (names[0], certain, 1.0),
+            (names[1], sure[0], 1.0),
+            (names[2], a, 1.0),
+            (names[3], a, decider.conviction(t)),
+        ):
+            moved = 0.5 * float((decider.tilted(t, probs, strength) - base).abs().sum())
+            rows[name].append(moved)
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return pd.DataFrame()
+    return pd.DataFrame(
+        {"Durchschnitt %": frame.mean() * 100, "zuletzt %": frame.iloc[-1] * 100}
+    ).rename_axis("Umgeschichteter Anteil des Portfolios")
+
+
 def _placebo_signals(
-    decider: Decider, dates: list[pd.Timestamp], n: int, seed: int
+    decider: Decider, dates: list[pd.Timestamp], n: int, seed: int, level: Level | None = None
 ) -> Iterator[Callable[[pd.Timestamp], tuple[np.ndarray, float] | None]]:
     """Signale der Hauptstrategie (Wahrscheinlichkeiten, Überzeugung) in zufälliger Reihenfolge."""
     index = decider.inputs.returns.index
@@ -231,7 +327,12 @@ def _placebo_signals(
         for t in index[index >= dates[0]]
         if decider.probs("a", t) is not None and pd.notna(decider.inputs.conviction.get(t))
     ]
-    signals = [(decider.probs("a", t), decider.conviction(t)) for t in months]
+    signals = [
+        (decider.probs("a", t), decider.conviction(t))
+        if level is None
+        else decider.level_signal(level, t)
+        for t in months
+    ]
     regimes = decider.inputs.regimes.reindex(pd.DatetimeIndex(months))
     for order in placebo_orders(regimes, n, seed):
         shuffled = {t: signals[k] for t, k in zip(months, order, strict=True)}
@@ -239,6 +340,32 @@ def _placebo_signals(
 
 
 # --------------------------------------------------------------------- Bericht
+def _influence_lines(result: BacktestResult) -> list[str]:
+    if result.influence.empty:
+        return []
+    lines = [
+        "## Makro-Einfluss: Wo er verloren geht",
+        "",
+        markdown_table(result.influence, "{:.1f}"),
+    ]
+    if result.dispersion:
+        lines += [
+            "Üblicher Ausschlag (Standardabweichung): "
+            + ", ".join(f"{k} {de(v, 2)}" for k, v in result.dispersion.items())
+            + ". Die Umrechnung in Wahrscheinlichkeiten ist auf 1 ausgelegt.",
+            "",
+        ]
+    lines += [
+        "## Makro-Einfluss: Stufen im Vergleich",
+        "",
+        "Stufen und Bausteine standen vor dem Lauf fest (E-109). Jede Stufe hat ihren eigenen "
+        "Placebo-Test. „Abweichung Ø“ ist der durchschnittlich umgeschichtete Anteil.",
+        "",
+        markdown_table(metrics_display(result.level_tests)),
+    ]
+    return lines
+
+
 def _period_table(result: BacktestResult, start: str | None, end: str | None) -> pd.DataFrame:
     base = result.strategies[BASE].returns
     rows = {}
@@ -386,6 +513,7 @@ def write_report(
         "p-Wert unter 0,05 hieße: Das Timing ist besser als Zufall.",
         "",
         markdown_table(placebo, "{:.3f}"),
+        *_influence_lines(result),
         f"## Sensitivität (Parameter ±50 %, „{MAIN}“)",
         "",
         markdown_table(metrics_display(result.sensitivity)),
@@ -449,6 +577,13 @@ def load_inputs(config: AppConfig, paths: ProjectPaths, end: pd.Timestamp) -> In
     debt = run_debt_stress(config, store, end)
     us = debt.monthly.get("US", pd.DataFrame())
     scores = pd.DataFrame({c: f["score"] for c, f in debt.monthly.items() if "score" in f})
+    a = result_a.scores
+    dispersion = {
+        "einzelner Indikator": float(a.z.std().mean()),
+        "Score einer Region (USA)": float(a.region_scores["US"].std().mean()),
+        "Score weltweit": float(a.global_scores.std().mean()),
+    }
+    table = result_a.regimes[method_b.COMPARE_REGION]
     return Inputs(
         returns=universe.returns[universe.returns.index <= end],
         probs={
@@ -459,4 +594,6 @@ def load_inputs(config: AppConfig, paths: ProjectPaths, end: pd.Timestamp) -> In
         regimes=result_a.regimes[method_b.COMPARE_REGION]["regime"],
         debt_phase=us["phase"] if "phase" in us else pd.Series(dtype=object),
         debt_scores=scores,
+        scores=table[["growth", "inflation"]],
+        dispersion=dispersion,
     )
