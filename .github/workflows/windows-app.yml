@@ -1,0 +1,66 @@
+name: Windows-App
+
+# Baut die Installationsdatei, prueft sie auf einem Windows-Rechner und legt sie als Release ab.
+# Start: GitHub -> Actions -> "Windows-App" -> Run workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Auch mit echten Daten pruefen (ja/nein, rund 10 Minuten laenger)"
+        required: false
+        default: "nein"
+      release:
+        description: "Als Release veroeffentlichen (ja/nein)"
+        required: false
+        default: "ja"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Abhaengigkeiten installieren
+        run: uv sync --group desktop
+      - name: Programm bauen
+        run: uv run pyinstaller --noconfirm --clean --log-level WARN packaging/navigator.spec
+      - name: Installationsdatei bauen
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          $version = uv run python -c "import navigator; print(navigator.__version__)"
+          & $iscc /Q "/DVersion=$version" packaging\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup: $LASTEXITCODE" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          Get-Item dist\*.exe | Select-Object Name, Length
+      - name: Installierte Anwendung pruefen
+        shell: pwsh
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
+        run: ./packaging/test_windows.ps1 -Live:$${{ inputs.live == 'ja' }}
+      - name: Protokolle bei Fehler
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem "$env:LOCALAPPDATA\Allokations-Navigator\data*\runs\*.log" -ErrorAction SilentlyContinue | ForEach-Object { "== $_"; Get-Content $_ -Tail 60 }
+      - name: Release
+        if: ${{ inputs.release == 'ja' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { gh release delete $tag --yes --cleanup-tag }
+          gh release create $tag dist/Allokations-Navigator-Setup.exe --target $env:GITHUB_SHA --title "Allokations-Navigator $env:VERSION" --notes-file packaging/release.md
+          exit $LASTEXITCODE

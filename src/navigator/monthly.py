@@ -9,12 +9,14 @@ Bericht steht in ``reports/monthly_latest.md`` (und ``.html``) und wird je Stich
 
 from __future__ import annotations
 
+import contextlib
+import json
 import shutil
 import time
 import traceback
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import pandas as pd
@@ -41,6 +43,16 @@ from navigator.reporting.views import (
 )
 from navigator.runlog import utc_now, write_run
 
+STEPS = {
+    "Datenabruf": "Daten laden",
+    "Validierung": "Daten prüfen",
+    "Regime": "Regime bestimmen",
+    "Schuldenzyklus": "Schuldenzyklus rechnen",
+    "Empfehlung": "Empfehlung berechnen",
+    "Monatsbericht": "Bericht schreiben",
+}
+"""Schritte des Monatslaufs mit Bezeichnung für das Dashboard."""
+
 
 @dataclass
 class Step:
@@ -58,6 +70,23 @@ class MonthlyRun:
 
     steps: list[Step] = field(default_factory=list)
     notes: dict[str, str] = field(default_factory=dict)
+    progress: Path | None = None  # Fortschritt für das Dashboard
+
+    def report(self, current: str = "", finished: bool = False) -> None:
+        """Schreibt den Fortschritt; ein Schreibfehler darf den Lauf nicht stören."""
+        if self.progress is None:
+            return
+        state = {
+            "current": current,
+            "steps": [asdict(s) for s in self.steps],
+            "finished": finished,
+            "ok": self.ok,
+            "updated": time.time(),
+        }
+        with contextlib.suppress(OSError):
+            draft = self.progress.with_suffix(".tmp")
+            draft.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+            draft.replace(self.progress)
 
     @property
     def ok(self) -> bool:
@@ -71,6 +100,7 @@ class MonthlyRun:
         if failed:
             self.steps.append(Step(name, "übersprungen", 0.0, "wegen: " + ", ".join(failed)))
             return False
+        self.report(name)
         start = time.monotonic()
         try:
             message = func() or ""
@@ -93,6 +123,7 @@ def run_monthly(
     asof: pd.Timestamp | None = None,
     simulations: int | None = None,
     with_backtest: bool = False,
+    progress: Path | None = None,
 ) -> MonthlyRun:
     """Der vollständige Monatslauf."""
     from navigator.allocation.recommend import load_and_recommend
@@ -106,7 +137,7 @@ def run_monthly(
     from navigator.reporting.debt import write_report as write_debt
     from navigator.reporting.views import recommendation_view
 
-    run = MonthlyRun()
+    run = MonthlyRun(progress=progress)
     ready = Precomputed()
     asof = month_end(asof)
 
@@ -198,6 +229,7 @@ def run_monthly(
         config.config_hash,
         {"demo": paths.demo, "steps": {s.name: s.status for s in run.steps}},
     )
+    run.report(finished=True)
     return run
 
 

@@ -18,11 +18,20 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from navigator import jobs
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.recommend import month_end, variant_label
 from navigator.backtest.metrics import metrics_display
 from navigator.backtest.run import BASE, MAIN
 from navigator.config import QUADRANTS
+from navigator.dashboard.control import (
+    START,
+    job_banner,
+    needs_setup,
+    setup_screen,
+    side_panel,
+    start_button,
+)
 from navigator.dashboard.data import (
     BASES,
     Context,
@@ -52,7 +61,8 @@ LIGHT_STYLE = {
     "grün": "color:#0a8a1c;font-weight:600",
     "rot": "color:#dc3c3d;font-weight:600",
 }
-OUTDATED = "Dieses Ergebnis stammt aus einer früheren Programmfassung. Bitte `{}` neu ausführen."
+BACKTEST = "Backtest rechnen (einige Minuten)"
+OUTDATED = "Dieses Ergebnis stammt aus einer früheren Programmfassung. Bitte neu rechnen: „{}“."
 
 
 def _cell(value: float, digits: int) -> str:
@@ -149,7 +159,9 @@ def sidebar(ctx: Context) -> dict[str, Any]:
     if changed:
         st.sidebar.warning("Einstellungen weichen von der Konfiguration ab: Szenario.")
         run = st.sidebar.button("Szenario berechnen (etwa eine Minute)")
-    if st.sidebar.button("Programm beenden"):
+    desktop = os.environ.get("NAVIGATOR_DESKTOP") == "1"  # dort endet es mit dem Fenster
+    if not desktop and st.sidebar.button("Programm beenden"):
+        jobs.stop()
         st.sidebar.success("Programm beendet. Dieses Fenster kann geschlossen werden.")
         os.kill(os.getpid(), signal.SIGTERM)
     return {
@@ -173,7 +185,7 @@ def tab_overview(ctx: Context, rec: View | None, variant: str) -> None:
     if stamp < month_end(None):
         st.warning(
             f"Seit dem Stichtag ist ein weiterer Monat abgeschlossen. Für den Stand "
-            f"{month_end(None):%d.%m.%Y} bitte `navigator monthly` ausführen."
+            f"{month_end(None):%d.%m.%Y} bitte links auf „{START}“ klicken."
         )
     st.markdown(str(v["situation"]))
     st.caption(evidence_text(ctx.view("backtest")))
@@ -310,7 +322,7 @@ def tab_regime(ctx: Context, rec: View | None) -> None:
         show(probs, 0, index=True)
     a, b = regime_history(ctx)
     if a is None or b is None:
-        st.info("Noch keine Regime-Historie. Bitte `navigator monthly` ausführen.")
+        st.info("Noch keine Regime-Historie. Bitte links auf „Neue Daten laden“ klicken.")
         return
     st.plotly_chart(regime_bands(a["regime"], "Methode A (Makrodaten weltweit)"), width="stretch")
     st.plotly_chart(regime_bands(b[("B", "regime")], "Methode B (Statistik, USA)"), width="stretch")
@@ -333,7 +345,7 @@ def tab_debt(ctx: Context) -> None:
     st.subheader("Schuldenzyklus")
     debt = ctx.csv("debt_history.csv", parse_dates=["date"])
     if debt is None:
-        st.info("Noch kein Schuldenzyklus. Bitte `navigator monthly` ausführen.")
+        st.info("Noch kein Schuldenzyklus. Bitte links auf „Neue Daten laden“ klicken.")
         return
     st.caption(
         "Der Schuldenzyklus ist in der Hauptempfehlung nicht enthalten. Einbeziehen lässt er sich "
@@ -460,10 +472,13 @@ def tab_backtest(ctx: Context) -> None:
     st.subheader("Backtest")
     bt = ctx.view("backtest")
     if bt is None:
-        st.info("Noch kein Backtest. Bitte `navigator backtest` ausführen (einige Minuten).")
+        st.info(evidence_text(None))
+        if ctx.view("recommend") is not None:
+            start_button(ctx, "backtest", BACKTEST, "run_backtest")
         return
     if not bt.current:
-        st.warning(OUTDATED.format("navigator backtest"))
+        st.warning(OUTDATED.format(BACKTEST))
+        start_button(ctx, "backtest", BACKTEST, "run_backtest")
         return
     st.markdown(evidence_text(bt))
     returns = bt.tables["returns"]
@@ -542,7 +557,7 @@ def tab_data(ctx: Context) -> None:
     if report:
         st.markdown(report)
     else:
-        st.info("Noch kein Validierungsbericht. Bitte `navigator monthly` ausführen.")
+        st.info("Noch kein Prüfbericht. Bitte links auf „Neue Daten laden“ klicken.")
     store = PrivateInfraStore(ctx.paths.processed / "private_infra.json")
     pending = [v for v in store.load() if v.status == "pending"]
     st.markdown("**Private Infrastruktur: neu importierte Werte**")
@@ -563,6 +578,7 @@ def tab_data(ctx: Context) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="Allokations-Navigator", layout="wide")
+    st.html("<style>.stMainBlockContainer{padding-top:2.5rem}</style>")
     ctx = context_from_env()
     st.title("Allokations-Navigator")
     if ctx.demo:
@@ -570,11 +586,21 @@ def main() -> None:
             "DEMO-DATEN: synthetische Reihen, keine Aussage über Märkte, Regime oder Backtests."
         )
     rec = ctx.view("recommend")
-    if rec is None:
-        st.info("Noch keine Empfehlung. Bitte `navigator monthly` ausführen.")
-    elif not rec.current:
-        st.warning(OUTDATED.format("navigator monthly"))
+    if needs_setup(ctx):
+        setup_screen(ctx)
+        return
+    job_banner(ctx)
+    busy = (job := jobs.current()) is not None and job.running
+    if rec is None and not busy:
+        st.info(
+            f"Noch keine Empfehlung. Links auf „{START}“ klicken; der erste Lauf dauert etwa "
+            "zehn Minuten."
+        )
+    elif rec is not None and not rec.current:
+        st.warning(OUTDATED.format(START))
         rec = None
+    asof = None if rec is None else pd.Timestamp(str(rec.values["asof"]))
+    side_panel(ctx, primary=asof is None or asof < month_end(None))
     settings = sidebar(ctx)
     if settings["run"]:
         with st.spinner("Szenario wird gerechnet …"):

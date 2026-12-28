@@ -1,0 +1,53 @@
+# Prueft die installierte Anwendung: Installation, Rechnung, Fenster, sauberes Beenden.
+param([switch]$Live)
+$ErrorActionPreference = "Stop"
+$app = "$env:LOCALAPPDATA\Programs\Allokations-Navigator"
+$data = "$env:LOCALAPPDATA\Allokations-Navigator"
+
+function Save-Screen($name) {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $bmp.Save("$PWD\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    # Artefakte sind aus der Entwicklungsumgebung nicht ladbar, das Protokoll schon
+    Write-Host "SCREEN $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\$name.jpg")))"
+}
+
+Write-Host "== Installation"
+$p = Start-Process "dist\Allokations-Navigator-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+if ($p.ExitCode -ne 0) { throw "Setup: $($p.ExitCode)" }
+if (-not (Test-Path "$app\Allokations-Navigator.exe")) { throw "Programm fehlt in $app" }
+if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Allokations-Navigator.lnk")) { throw "Desktop-Symbol fehlt" }
+
+Write-Host "== Monatslauf mit Demo-Daten"
+& "$app\navigator-cli.exe" monthly --demo 2>$null
+if ($LASTEXITCODE -ne 0) { Get-Content "$data\data_demo\runs\navigator.log" -Tail 40; throw "Monatslauf Demo: $LASTEXITCODE" }
+
+if ($Live) {
+    Write-Host "== Monatslauf mit echten Daten"
+    & "$app\navigator-cli.exe" monthly 2>$null
+    if ($LASTEXITCODE -ne 0) { Get-Content "$data\reports\monthly_latest.md" -Tail 30; throw "Monatslauf echt: $LASTEXITCODE" }
+}
+
+function Test-Window($name, $arguments) {
+    Write-Host "== Fenster: $name"
+    if ($arguments) { $w = Start-Process "$app\Allokations-Navigator.exe" $arguments -PassThru }
+    else { $w = Start-Process "$app\Allokations-Navigator.exe" -PassThru }
+    Start-Sleep 60
+    Save-Screen $name
+    $w.Refresh()
+    if ($w.HasExited) { Get-Content "$data\data*\runs\app.log", "$data\data*\runs\server.log" -Tail 30; throw "Fenster beendet: $($w.ExitCode)" }
+    if ($w.MainWindowTitle -ne "Allokations-Navigator") { throw "Fenstertitel: '$($w.MainWindowTitle)'" }
+    $second = Start-Process "$app\Allokations-Navigator.exe" -PassThru
+    if (-not $second.WaitForExit(30000)) { throw "Zweiter Start oeffnet ein zweites Fenster" }
+    $null = $w.CloseMainWindow()
+    if (-not $w.WaitForExit(30000)) { throw "Fenster schliesst nicht" }
+    Start-Sleep 3
+    $left = Get-Process navigator-cli, Allokations-Navigator -ErrorAction SilentlyContinue
+    if ($left) { throw "Nach dem Schliessen laufen noch: $($left.Name -join ', ')" }
+}
+Remove-Item Env:FRED_API_KEY, Env:TIINGO_API_KEY -ErrorAction SilentlyContinue
+if ($Live) { Test-Window "echt" "" } else { Test-Window "ersteinrichtung" "" }
+Test-Window "demo" "--demo"
+Write-Host "Alle Pruefungen bestanden."

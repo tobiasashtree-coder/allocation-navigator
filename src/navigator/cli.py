@@ -441,27 +441,54 @@ def report(demo: DemoOption = False, root: RootOption = None) -> None:
 @app.command()
 def dashboard(
     port: Annotated[int, typer.Option("--port", help="Port des Dashboards")] = 8501,
+    browser: Annotated[
+        bool, typer.Option("--browser/--no-browser", help="Browser automatisch öffnen")
+    ] = True,
     demo: DemoOption = False,
     root: RootOption = None,
 ) -> None:
     """Interaktives Dashboard (Streamlit) mit sechs Reitern; liest die Schnappschüsse."""
-    import os
     import subprocess
+    import threading
+
+    from navigator.desktop import open_when_ready
+    from navigator.jobs import cli_command
 
     _, paths = _setup(root, demo)
-    app_path = Path(__file__).parent / "dashboard" / "app.py"
-    env = {**os.environ, "NAVIGATOR_ROOT": str(paths.root), "NAVIGATOR_DEMO": "1" if demo else "0"}
-    command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
-    command += ["--server.port", str(port), "--server.address", "localhost"]
-    command += ["--browser.gatherUsageStats", "false", "--client.toolbarMode", "viewer"]
+    command = [*cli_command(), "serve", "--port", str(port), "--root", str(paths.root)]
+    if demo:
+        command.append("--demo")
+    if browser:
+        threading.Thread(target=open_when_ready, args=(port,), daemon=True).start()
     typer.echo(f"Dashboard: http://localhost:{port}")
     typer.echo("Beenden: Knopf „Programm beenden“ in der Seitenleiste oder hier Strg + C.")
     try:
-        code = subprocess.call(command, env=env)
+        code = subprocess.call(command)
     except KeyboardInterrupt:
         code = 0
     # 15/-15: über den Knopf „Programm beenden“ geschlossen
     raise typer.Exit(0 if abs(code) == 15 else code)
+
+
+@app.command(hidden=True)
+def serve(
+    port: Annotated[int, typer.Option("--port")] = 8501,
+    demo: DemoOption = False,
+    root: RootOption = None,
+) -> None:
+    """Dashboard in diesem Prozess (intern, für ``dashboard`` und die Windows-Anwendung)."""
+    from navigator.desktop import serve as run_server
+
+    _, paths = _setup(root, demo)
+    run_server(paths, port)
+
+
+@app.command("app")
+def desktop_app(demo: DemoOption = False) -> None:
+    """Anwendung im eigenen Fenster; Daten liegen im Benutzerordner."""
+    from navigator.desktop import run_window
+
+    raise typer.Exit(run_window(demo))
 
 
 @app.command()
@@ -482,11 +509,12 @@ def monthly(
 ) -> None:
     """Monatslauf ohne Eingriffe: Datenabruf, Validierung, Regime, Schuldenzyklus, Empfehlung,
     Monatsbericht (reports/monthly_latest.md und .html)."""
+    from navigator.jobs import progress_file
     from navigator.monthly import run_monthly
 
     config, paths = _setup(root, demo)
     stamp = parse_date(asof)
-    run = run_monthly(config, paths, stamp, simulations, backtest)
+    run = run_monthly(config, paths, stamp, simulations, backtest, progress_file(paths))
     for step in run.steps:
         typer.echo(f"{step.name:<16} {step.status:<12} {step.seconds:6.0f} s  {step.message}")
     typer.echo(f"Monatsbericht: {paths.reports / 'monthly_latest.md'}")

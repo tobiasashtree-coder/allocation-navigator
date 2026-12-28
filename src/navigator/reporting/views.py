@@ -194,7 +194,7 @@ def evidence_text(backtest: View | None) -> str:
         return (
             "Backtest: Ein Mehrwert der Regime-Steuerung gegenüber der Basis ist statistisch "
             f"nicht belegt (Referenzlauf vom {date}, p-Wert {de(p_value, 2)}; belegt wäre unter "
-            "0,05). Eigene Berechnung: `navigator backtest`."
+            "0,05)."
         )
     p = float(backtest.values["placebo_p"])
     if p < 0.05:
