@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from navigator import __version__
 from navigator.config import AppConfig, load_config
 from navigator.paths import ProjectNotFoundError, ProjectPaths, project_paths
+from navigator.settings import apply_settings
 
 app = typer.Typer(
     help="Strategischer Asset-Allocation-Navigator nach Dalio-Zyklen.",
@@ -96,7 +97,7 @@ def _setup(root: Path | None, demo: bool) -> tuple[AppConfig, ProjectPaths]:
         ],
         force=True,
     )
-    return load_config(paths.config), paths
+    return apply_settings(load_config(paths.config), paths), paths
 
 
 @app.command()

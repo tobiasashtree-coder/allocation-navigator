@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,6 +19,7 @@ from navigator.allocation.influence import (
 )
 from navigator.backtest.engine import Decider, Inputs
 from navigator.config import QUADRANTS, AppConfig
+from navigator.paths import ProjectPaths
 
 
 @pytest.fixture()
@@ -118,3 +120,41 @@ def test_levels_in_the_backtest(config: AppConfig, scores: pd.DataFrame) -> None
         pd.testing.assert_series_equal(
             decider.level_strategy(level)(when), later.level_strategy(level)(when)
         )
+
+
+def test_level_inputs_have_no_lookahead(config: AppConfig, scores: pd.DataFrame) -> None:
+    """Empfehlung je Stufe: Werte nach dem Stichtag ändern nichts."""
+    from navigator.allocation.recommend import level_inputs
+
+    data = _level_inputs(config, scores)
+    assets = [a for a in config.regime_map.expectations if a != "cash"]
+    when = scores.index[250]
+    changed = scores.copy()
+    changed.loc[changed.index > when] = 9.0
+    b, b_changed = data.probs["b"], data.probs["b"].copy()
+    b_changed.loc[b_changed.index > when] = 0.25
+    for level in levels(config).values():
+        first = level_inputs(config, level, scores, b, assets, when)
+        second = level_inputs(config, level, changed, b_changed, assets, when)
+        assert first is not None and second is not None
+        pd.testing.assert_series_equal(first[0], second[0])
+        assert first[1] == second[1] and 0 <= first[1] <= 1
+
+
+def test_settings_choose_the_main_variant(config: AppConfig, tmp_path: Path) -> None:
+    from navigator.settings import apply_settings, read_level, save_level, settings_file
+
+    paths = ProjectPaths(tmp_path)
+    assert apply_settings(config, paths) is config, "ohne Datei gilt die Konfiguration"
+    save_level(config, paths, "stark")
+    chosen = apply_settings(config, paths)
+    assert chosen.base.outputs["main_variant"] == "ab@stark"
+    assert config.base.outputs["main_variant"] == "ab", "Konfiguration bleibt unberührt"
+    assert chosen.config_hash == config.config_hash
+    save_level(config, paths, "zurueckhaltend")
+    assert apply_settings(config, paths).base.outputs["main_variant"] == "ab"
+    with pytest.raises(ValueError, match="unbekannte Stufe"):
+        save_level(config, paths, "extrem")
+    for broken in ("{kaputt", '{"makro_einfluss": "extrem"}', "[]"):
+        settings_file(paths).write_text(broken, encoding="utf-8")
+        assert read_level(config, paths) is None

@@ -25,6 +25,7 @@ from navigator.allocation.chain import CONVICTION_NOTE
 from navigator.allocation.portfolio import read_portfolio, trade_plan
 from navigator.allocation.recommend import (
     Precomputed,
+    main_variant,
     month_end,
     trades_markdown,
     variant_label,
@@ -291,15 +292,16 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         asof = str(view.values["asof"])
         stamp = pd.Timestamp(asof)
         currency = str(view.values["base_currency"])
-        variant = str(view.values["main"])
+        variant = main_variant(config, view.values["checks"])
         if not fresh:
             lines += [
                 f"> **VERALTET.** Die Empfehlung konnte in diesem Lauf nicht neu berechnet werden. "
                 f"Die folgenden Zahlen gelten für den Stichtag {stamp:%d.%m.%Y}.",
                 "",
             ]
-        lines += ["## Lage", "", str(view.values["situation"]), ""]
-        lines += [evidence_text(_load_view(paths.reports, "backtest")), ""]
+        situation = view.values.get("situations", {}).get(variant, view.values["situation"])
+        lines += ["## Lage", "", str(situation), ""]
+        lines += [evidence_text(_load_view(paths.reports, "backtest"), config, variant), ""]
         table = allocation_table(view, variant).set_index("Klasse")
         previous = previous_snapshot(paths.reports, asof)
         if previous is not None and f"detail:{variant}" in previous.tables:

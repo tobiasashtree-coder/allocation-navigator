@@ -21,9 +21,11 @@ from navigator.allocation.chain import (
     QUADRANT_LABELS,
     Target,
     build_target,
+    expectation_matrix,
     explain,
     lights,
     situation_text,
+    tilt_limits,
 )
 from navigator.allocation.engine import (
     OptimizerCheck,
@@ -32,6 +34,14 @@ from navigator.allocation.engine import (
     historical_regime_returns,
     james_stein,
     optimizer_check,
+)
+from navigator.allocation.influence import (
+    Level,
+    as_vector,
+    direction_agreement,
+    level_probabilities,
+    levels,
+    split_level,
 )
 from navigator.allocation.overlay import OverlayResult
 from navigator.allocation.portfolio import Portfolio, TradePlan, trade_plan
@@ -61,7 +71,9 @@ ARROWS = {
 def variant_label(key: str) -> str:
     """Name einer Variante für Berichte und Dashboard."""
     method, _, overlay = key.partition("+")
-    return VARIANT_LABELS.get(method, method) + (" + Schuldenzyklus" if overlay else "")
+    method, level = split_level(method)
+    text = VARIANT_LABELS.get(method, method) + (" + Schuldenzyklus" if overlay else "")
+    return text + (f", Makro-Einfluss {level}" if level else "")
 
 
 def main_variant(config: AppConfig, available: Any) -> str:
@@ -190,6 +202,31 @@ def method_inputs(
     return out
 
 
+def level_inputs(
+    config: AppConfig,
+    level: Level,
+    scores: pd.DataFrame,
+    probs_b: pd.DataFrame,
+    assets: list[str],
+    when: pd.Timestamp,
+) -> tuple[pd.Series, float] | None:
+    """Wahrscheinlichkeiten von A und Stärke auf einer Stufe; nur Daten bis ``when``."""
+    known = scores[scores.index <= when]
+    k = config.regime_map.rules.logistic_k
+    frame = level_probabilities(known, k, level.standardize)
+    probs = probabilities_at(frame, when)
+    a = as_vector(probs)
+    if probs is None or a is None:
+        return None
+    b = as_vector(probabilities_at(probs_b, when)) if not probs_b.empty else None
+    if b is None:
+        return probs, 0.0
+    if level.agreement == "direction":
+        matrix, limits = expectation_matrix(config, assets), tilt_limits(config, assets)
+        return probs, direction_agreement(matrix, limits, a, b)
+    return probs, 1.0 - 0.5 * float(np.abs(a - b).sum())
+
+
 def run_recommendation(
     config: AppConfig,
     returns: pd.DataFrame,
@@ -202,12 +239,14 @@ def run_recommendation(
     portfolio: Portfolio | None = None,
     simulations: int | None = None,
     base_method: str = "risk_parity",
+    scores: pd.DataFrame | None = None,
 ) -> Recommendation:
     """Empfehlung zum Stichtag ``asof``; alle Eingaben nur bis ``asof`` (Point-in-Time).
 
     ``probabilities`` je Methode (``a``, ``b``) mit Spalten ``p_<Quadrant>``. ``regimes``
     (Methode A) dient nur der Gegenprobe mit der Historie. ``simulations`` steuert das
-    Resampling der Diagnose (0 schaltet sie ab).
+    Resampling der Diagnose (0 schaltet sie ab). ``scores`` (Methode A weltweit: growth,
+    inflation) ergeben die weiteren Stufen des Makro-Einflusses (``ab@<Stufe>``, E-109).
     """
     returns = returns[returns.index <= asof]
     effect = effect[effect.index <= asof]
@@ -235,6 +274,22 @@ def run_recommendation(
                 old = lights(build_target(base, config, *before[method], ov), config)
             variants[name] = Variant(
                 name, p, strength, target, light, old, explain(target, light, p, config, ov)
+            )
+    if scores is not None and "ab" in variants:
+        b_frame = probabilities.get("b", pd.DataFrame())
+        for level in list(levels(config).values())[1:]:
+            name = f"ab@{level.key}"
+            now = level_inputs(config, level, scores, b_frame, assets, asof)
+            if now is None:
+                continue
+            target = build_target(base, config, *now, None, level.scale)
+            light = lights(target, config)
+            then = level_inputs(config, level, scores, b_frame, assets, previous_date)
+            old = pd.Series(dtype=object)
+            if then is not None:
+                old = lights(build_target(base, config, *then, None, level.scale), config)
+            variants[name] = Variant(
+                name, *now, target, light, old, explain(target, light, now[0], config, None)
             )
     if not variants:
         raise ValueError(f"Keine Regime-Wahrscheinlichkeiten bis {asof.date()} vorhanden.")
@@ -266,7 +321,12 @@ def run_recommendation(
         main=main,
         conviction=conv,
         probs={m: v for m, v in probs.items() if v is not None},
-        situation=situation_text(probs.get("a"), probs.get("b"), conv),
+        situation=situation_text(
+            chosen.probs if split_level(main)[1] else probs.get("a"),
+            probs.get("b"),
+            chosen.conviction if split_level(main)[1] else conv,
+            directional=split_level(main)[1] is not None,
+        ),
         diagnosis=Diagnosis(assumption, hist, counts, check),
         currency=cur_table,
         currency_risk=cur_risk,
@@ -521,4 +581,5 @@ def load_and_recommend(
         portfolio,
         simulations,
         base_method,
+        result_a.regimes[method_b.COMPARE_REGION][["growth", "inflation"]],
     )

@@ -22,6 +22,7 @@ from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths, project_paths
 from navigator.reporting.views import View, recommendation_view, snapshot_path
+from navigator.settings import apply_settings, level_variant, save_level
 
 BASES = {"risk_parity": "Risikoparität", "equal_weight": "Gleichgewichtung"}
 
@@ -79,6 +80,16 @@ def save_portfolio(ctx: Context, frame: pd.DataFrame) -> None:
     write_portfolio(ctx.paths.portfolio, values, ctx.config)
 
 
+def choose_level(ctx: Context, level: str) -> None:
+    """Speichert die Stufe des Makro-Einflusses und schreibt den Monatsbericht neu."""
+    from navigator.monthly import write_monthly_report
+
+    save_level(ctx.config, ctx.paths, level)
+    ctx.config.base.outputs["main_variant"] = level_variant(ctx.config, level)
+    if snapshot_path(ctx.paths.reports, "recommend").exists():
+        write_monthly_report(ctx.config, ctx.paths, None)
+
+
 def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
     """Umschichtungsliste zum gespeicherten Portfolio; ``None`` ohne Portfolio."""
     if not ctx.paths.portfolio.exists():
@@ -96,7 +107,7 @@ def context_from_env() -> Context:
     root = os.environ.get("NAVIGATOR_ROOT")
     demo = os.environ.get("NAVIGATOR_DEMO", "0") == "1"
     paths = project_paths(Path(root) if root else None, demo=demo)
-    return Context(load_config(paths.config), paths)
+    return Context(apply_settings(load_config(paths.config), paths), paths)
 
 
 def regime_history(ctx: Context) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:

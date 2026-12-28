@@ -279,7 +279,12 @@ def conviction_word(value: float) -> str:
     return "gering" if value < 0.35 else "mittel" if value < 0.65 else "hoch"
 
 
-def situation_text(prob_a: pd.Series | None, prob_b: pd.Series | None, conviction: float) -> str:
+def situation_text(
+    prob_a: pd.Series | None,
+    prob_b: pd.Series | None,
+    conviction: float,
+    directional: bool = False,
+) -> str:
     """Zwei bis drei Sätze zur Makrolage und zur Stärke der Abweichungen."""
     parts = []
     if prob_a is not None and prob_a.notna().any():
@@ -301,6 +306,18 @@ def situation_text(prob_a: pd.Series | None, prob_b: pd.Series | None, convictio
             f"Methode B (Statistik, USA) sieht „{QUADRANT_LABELS.get(top, top)}“ "
             f"({pct(float(prob_b[top]), 0)})."
         )
+    if directional:  # Stufen „ausgewogen“ und „stark“: Vergleich der bevorzugten Anlagen (E-109)
+        word = (
+            "bevorzugen weitgehend dieselben Anlagen"
+            if conviction >= 0.65
+            else "bevorzugen teils dieselben, teils andere Anlagen"
+            if conviction >= 0.35
+            else "bevorzugen gegensätzliche Anlagen"
+        )
+        parts.append(
+            f"Beide Methoden {word}; die Anpassung wirkt mit {pct(conviction, 0)} ihrer Stärke."
+        )
+        return " ".join(parts)
     parts.append(
         f"Die Überzeugung ist {conviction_word(conviction)} ({de(conviction, 2)} von 1), "
         + (

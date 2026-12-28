@@ -17,14 +17,16 @@ from typing import Any
 import pandas as pd
 
 from navigator.allocation.base import risk_contributions
-from navigator.allocation.chain import QUADRANT_LABELS
+from navigator.allocation.chain import QUADRANT_LABELS, situation_text
+from navigator.allocation.influence import levels, split_level
 from navigator.allocation.recommend import Recommendation
 from navigator.config import AppConfig
 from navigator.formatting import de
 
 SNAPSHOT_DIR = "snapshot"
-REFERENCE_BACKTEST = ("28.12.2026", 0.63)
-"""Ergebnis mit echten Daten, siehe ``docs/checkpoints/Ueberzeugung-2026-12-28.md``."""
+REFERENCE_DATE = "28.12.2026"
+REFERENCE_P = {"zurueckhaltend": 0.63, "ausgewogen": 0.63, "stark": 0.45}
+"""p-Werte mit echten Daten, siehe ``docs/checkpoints/Makro-Einfluss-2026-12-28.md``."""
 CHAIN_VERSION = 2
 """Version der Empfehlungskette; ältere Schnappschüsse sind nicht vergleichbar (E-90)."""
 
@@ -76,6 +78,7 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
     """Alle Tabellen einer Empfehlung."""
     names = {k: a.name for k, a in config.universe.assets.items()}
     tables: dict[str, pd.DataFrame] = {}
+    variants = rec.variants
     targets = pd.DataFrame({k: v.target.weights for k, v in rec.variants.items()})
     targets["base"] = rec.variants[rec.main].target.parts["Basis"]
     tables["targets"] = targets.rename_axis("asset")
@@ -94,6 +97,9 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
             index=parts.index,
         )
         tables[f"parts:{key}"] = parts
+    tables["level_probs"] = pd.DataFrame(
+        {k: v.probs for k, v in variants.items() if split_level(k)[1]}
+    ).rename(index=QUADRANT_LABELS)
     tables["probs"] = pd.DataFrame(rec.probs).rename(index=QUADRANT_LABELS).rename_axis("Umfeld")
     rc = risk_contributions(rec.base.weights, rec.base.cov)
     tables["base"] = pd.DataFrame(
@@ -105,7 +111,6 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         tables["optimizer"] = pd.DataFrame(
             {"Optimierer": o.weights, "von": o.low, "bis": o.high}
         ).rename_axis("asset")
-    variants = rec.variants
     values = {
         "chain_version": CHAIN_VERSION,
         "main": rec.main,
@@ -114,6 +119,16 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         "config_hash": config.config_hash,
         "situation": rec.situation,
         "conviction": rec.conviction,
+        "strength": {k: v.conviction for k, v in variants.items()},
+        "situations": {
+            k: situation_text(
+                v.probs if split_level(k)[1] else rec.probs.get("a"),
+                rec.probs.get("b"),
+                v.conviction if split_level(k)[1] else rec.conviction,
+                directional=split_level(k)[1] is not None,
+            )
+            for k, v in variants.items()
+        },
         "base_volatility": rec.base.volatility(),
         "currency_risk": rec.currency_risk,
         "exposure": rec.exposure,
@@ -141,10 +156,15 @@ def backtest_view(result: Any, config: AppConfig) -> View:
         "metrics_all": _period_table(result, None, None),
         "sensitivity": result.sensitivity,
         "placebo": result.placebo,
+        "levels": result.level_tests,
+        "influence": result.influence,
         "regimes": result.regimes.rename("regime").to_frame().rename_axis("date"),
     }
     values = {
         "placebo_p": result.placebo_p,
+        "level_p": {}
+        if result.level_tests.empty
+        else {str(k): float(v) for k, v in result.level_tests["p-Wert"].items()},
         "chain_version": CHAIN_VERSION,
         "p_values": {k: result.p_value(k) for k in result.reference},
         "reference": result.reference,
@@ -187,21 +207,44 @@ def latest_debt(history: pd.DataFrame) -> pd.DataFrame:
     return history.sort_values("date").groupby("country").tail(1).set_index("country").sort_index()
 
 
-def evidence_text(backtest: View | None) -> str:
-    """Ein Satz dazu, ob der Mehrwert der Regime-Steuerung belegt ist."""
-    if backtest is None or not backtest.current:
-        date, p_value = REFERENCE_BACKTEST
-        return (
-            "Backtest: Ein Mehrwert der Regime-Steuerung gegenüber der Basis ist statistisch "
-            f"nicht belegt (Referenzlauf vom {date}, p-Wert {de(p_value, 2)}; belegt wäre unter "
-            "0,05)."
-        )
-    p = float(backtest.values["placebo_p"])
+def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab") -> str:
+    """Ein Satz dazu, ob der Mehrwert der Regime-Steuerung belegt ist (je Stufe, E-109)."""
+    known = levels(config)
+    level = split_level(variant.partition("+")[0])[1] or next(iter(known))
+    label = known[level].label if level in known else ""
+    own = None
+    if backtest is not None and backtest.current:
+        own = backtest.values.get("level_p", {}).get(label)
+        if own is None and level == next(iter(known)):
+            own = backtest.values["placebo_p"]
+    p = float(REFERENCE_P.get(level, float("nan")) if own is None else own)
+    source = f"Referenzlauf vom {REFERENCE_DATE}, " if own is None else ""
     if p < 0.05:
         return (
-            f"Backtest: Das Timing der Regime-Steuerung war besser als Zufall (p-Wert {de(p, 2)})."
+            f"Backtest: Das Timing der Anpassung war besser als Zufall ({source}p-Wert {de(p, 2)})."
         )
     return (
-        "Backtest: Ein Mehrwert der Regime-Steuerung gegenüber der Basis ist statistisch nicht "
-        f"belegt (p-Wert {de(p, 2)}, belegt wäre unter 0,05)."
+        "Backtest: Ein Mehrwert der Makro-Anpassung gegenüber der Basis ist statistisch nicht "
+        f"belegt ({source}p-Wert {de(p, 2)}; belegt wäre unter 0,05)."
     )
+
+
+def headline(view: View, variant: str) -> str:
+    """Die Empfehlung in einem Satz: was mehr, was weniger als in der Basis."""
+    table = allocation_table(view, variant)
+    active = table["Abweichung Pp."].round(1)
+    up = table.loc[active[active >= 1.0].sort_values(ascending=False).index, "Klasse"]
+    down = table.loc[active[active <= -1.0].sort_values().index, "Klasse"]
+    if up.empty and down.empty:
+        return "Nahe an der Basis bleiben"
+    parts = []
+    if len(up):
+        parts.append("Mehr " + _join(list(up)[:3]))
+    if len(down):
+        parts.append(("weniger " if parts else "Weniger ") + _join(list(down)[:3]))
+    return ", ".join(parts)
+
+
+def _join(names: list[str]) -> str:
+    short = [n.split(" (")[0] for n in names]
+    return short[0] if len(short) == 1 else ", ".join(short[:-1]) + " und " + short[-1]

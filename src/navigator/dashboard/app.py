@@ -189,7 +189,7 @@ def tab_overview(ctx: Context, rec: View | None, variant: str) -> None:
             f"{month_end(None):%d.%m.%Y} bitte links auf „{START}“ klicken."
         )
     st.markdown(str(v["situation"]))
-    st.caption(evidence_text(ctx.view("backtest")))
+    st.caption(evidence_text(ctx.view("backtest"), ctx.config, variant))
     if variant != v["main"]:
         st.info(
             f"Angezeigt wird die Variante „{variant_label(variant)}“, nicht die "
@@ -474,7 +474,7 @@ def tab_backtest(ctx: Context) -> None:
     st.subheader("Backtest")
     bt = ctx.view("backtest")
     if bt is None:
-        st.info(evidence_text(None))
+        st.info(evidence_text(None, ctx.config))
         if ctx.view("recommend") is not None:
             start_button(ctx, "backtest", BACKTEST, "run_backtest")
         return
@@ -482,7 +482,7 @@ def tab_backtest(ctx: Context) -> None:
         st.warning(OUTDATED.format(BACKTEST))
         start_button(ctx, "backtest", BACKTEST, "run_backtest")
         return
-    st.markdown(evidence_text(bt))
+    st.markdown(evidence_text(bt, ctx.config))
     returns = bt.tables["returns"]
     returns.index = pd.to_datetime(returns.index)
     names = list(returns.columns)

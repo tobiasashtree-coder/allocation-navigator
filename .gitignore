@@ -18,6 +18,8 @@ build/
 /reports_demo/
 /portfolio.csv
 /portfolio_demo.csv
+/einstellungen.json
+/demo_einstellungen.json
 
 # Editor
 .vscode/
