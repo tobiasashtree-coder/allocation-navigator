@@ -23,8 +23,8 @@ from navigator.config import AppConfig
 from navigator.formatting import de
 
 SNAPSHOT_DIR = "snapshot"
-REFERENCE_BACKTEST = ("28.12.2026", 0.68)
-"""Ergebnis mit echten Daten, siehe ``docs/checkpoints/Umbau-2026-12-28.md``."""
+REFERENCE_BACKTEST = ("28.12.2026", 0.63)
+"""Ergebnis mit echten Daten, siehe ``docs/checkpoints/Ueberzeugung-2026-12-28.md``."""
 CHAIN_VERSION = 2
 """Version der Empfehlungskette; ältere Schnappschüsse sind nicht vergleichbar (E-90)."""
 

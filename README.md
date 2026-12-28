@@ -15,7 +15,7 @@ unabhängiger Prüfung umgebaut. Abnahmen, Prüfpunkte und Backtest:
 
 Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlageberatung.
 **Im Backtest brachte die Regime-Steuerung keinen Mehrwert gegenüber der Basis** (Placebo-p-Wert
-0,68, siehe [`docs/checkpoints/Umbau-2026-12-28.md`](docs/checkpoints/Umbau-2026-12-28.md)).
+0,63, siehe [`docs/checkpoints/Ueberzeugung-2026-12-28.md`](docs/checkpoints/Ueberzeugung-2026-12-28.md)).
 
 ## Windows-Anwendung (empfohlen)
 

@@ -21,6 +21,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
 - Fertig: **Windows-Anwendung** (28.12.2026, E-100 bis E-103): Bau, Prüfung und Release über den
   Workflow „Windows-App“ (`packaging/`). Vor einem Release die Versionsnummer in
   `pyproject.toml` und `src/navigator/__init__.py` erhöhen.
+- Fertig: **Bezug der Überzeugung** (28.12.2026, E-108,
+  `docs/checkpoints/Ueberzeugung-2026-12-28.md`): B wird mit A weltweit verglichen.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
