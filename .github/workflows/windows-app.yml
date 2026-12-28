@@ -43,6 +43,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup: $LASTEXITCODE" }
           "VERSION=$version" >> $env:GITHUB_ENV
           Get-Item dist\*.exe | Select-Object Name, Length
+          Get-FileHash dist\Allokations-Navigator-Setup.exe | Format-List
       - name: Installierte Anwendung pruefen
         shell: pwsh
         env:
@@ -60,9 +61,16 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          WITHDRAWN: "v0.2.0"            # 0.2.0: API-Schluessel in Fehlermeldungen (E-104)
         run: |
           $tag = "v$env:VERSION"
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) { gh release delete $tag --yes --cleanup-tag }
           gh release create $tag dist/Allokations-Navigator-Setup.exe --target $env:GITHUB_SHA --title "Allokations-Navigator $env:VERSION" --notes-file packaging/release.md
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE -ne 0) { throw "Release fehlgeschlagen" }
+          # Zurueckgezogene Fassungen erst entfernen, wenn die neue da ist
+          foreach ($old in $env:WITHDRAWN.Split(" ")) {
+            gh release view $old *> $null
+            if ($LASTEXITCODE -eq 0) { gh release delete $old --yes --cleanup-tag }
+          }
+          exit 0
