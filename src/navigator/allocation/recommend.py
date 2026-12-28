@@ -17,6 +17,7 @@ import pandas as pd
 
 from navigator.allocation.base import BASE_METHODS, BaseAllocation, risk_contributions
 from navigator.allocation.chain import (
+    CONVICTION_NOTE,
     QUADRANT_LABELS,
     Target,
     build_target,
@@ -359,7 +360,8 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
         "## Regime-Wahrscheinlichkeiten",
         "",
         markdown_table(probs.rename_axis("Umfeld") * 100, "{:.0f}"),
-        f"Überzeugung (Übereinstimmung von A und B): {de(rec.conviction, 2)} von 1.",
+        f"Überzeugung (Übereinstimmung von A und B): {de(rec.conviction, 2)} von 1. "
+        f"{CONVICTION_NOTE}",
         "",
         "## Alle Varianten (Zielgewichte %)",
         "",
@@ -500,7 +502,7 @@ def load_and_recommend(
     cmp = ready.comparison or method_b.run_comparison(
         config, PitStore(paths.pit), result_a.dates, result_a
     )
-    probs_a = result_a.regimes["GLOBAL"][[f"p_{q}" for q in QUADRANTS]]
+    probs_a = result_a.regimes[method_b.COMPARE_REGION][[f"p_{q}" for q in QUADRANTS]]
     probs_b = cmp.b.probs.rename(columns={q: f"p_{q}" for q in QUADRANTS})
     overlay = None
     if with_overlay:
@@ -513,7 +515,7 @@ def load_and_recommend(
         universe.currency_effect,
         {"a": probs_a, "b": probs_b},
         cmp.conviction,
-        result_a.regimes["GLOBAL"]["regime"],
+        result_a.regimes[method_b.COMPARE_REGION]["regime"],
         end,
         overlay,
         portfolio,

@@ -266,6 +266,13 @@ def explain(
     return pd.Series(out, dtype=object)
 
 
+CONVICTION_NOTE = (
+    "Verglichen wird Methode A weltweit mit Methode B, die nur US-Daten kennt. Entwickelt sich "
+    "der Rest der Welt anders als die USA, sinkt der Wert auch ohne echten Widerspruch. "
+    "Ein hoher Wert heißt Einigkeit, nicht Treffsicherheit."
+)
+
+
 def conviction_word(value: float) -> str:
     """Überzeugung in Worten."""
     return "gering" if value < 0.35 else "mittel" if value < 0.65 else "hoch"

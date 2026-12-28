@@ -6,6 +6,7 @@
   der Log-Likelihood-Differenz zwischen den beiden wahrscheinlichsten Zuständen je Merkmal
   (bei diagonaler Kovarianz exakt summierbar). Daraus entsteht ein Satz nach fester Vorlage.
 - **Überzeugung:** 1 minus Totalvariationsdistanz der beiden Wahrscheinlichkeitsvektoren.
+  Verglichen wird B mit Methode A weltweit, die auch die Richtung vorgibt (E-108).
   Je ähnlicher A und B, desto größer die später zulässigen aktiven Abweichungen.
 """
 
@@ -15,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from navigator.config import QUADRANTS
-from navigator.features.scores import Scores
+from navigator.features.scores import GLOBAL, Scores
 from navigator.regimes.hmm import MethodBResult
 from navigator.regimes.rules import LABELS
 
@@ -121,7 +122,7 @@ def explanation(
     scores: Scores,
     result: MethodBResult,
     names: dict[str, str],
-    region: str = "US",
+    region: str = GLOBAL,
 ) -> str:
     """Begründung als Satz nach fester Vorlage."""
     label_b = result.label.get(when)

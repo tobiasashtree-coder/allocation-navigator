@@ -177,6 +177,10 @@ def derived_series(store: PitStore, a: str, b: str, frequency: str) -> PitSeries
     return PitSeries(f"{a}-{b}", frame.dropna())
 
 
+GLOBAL = "GLOBAL"
+"""Alle Regionen zusammen. Methode A weltweit gibt die Richtung der Empfehlung vor."""
+
+
 @dataclass
 class Scores:
     """Scores je Region und Achse sowie die Beiträge der Indikatoren."""
@@ -187,9 +191,25 @@ class Scores:
     z: pd.DataFrame  # Spalten = Indikator
     observation: pd.DataFrame
     members: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+    weights: dict[str, float] = field(default_factory=dict)  # Regionen im globalen Score
 
     def contributions(self, when: pd.Timestamp, region: str, axis: str) -> pd.Series:
-        """Beitrag jedes Indikators zum Score (z-Wert / Anzahl verfügbarer Indikatoren)."""
+        """Beitrag jedes Indikators zum Score (z-Wert / Anzahl verfügbarer Indikatoren).
+
+        ``GLOBAL``: Beiträge der Regionen, gewichtet wie im globalen Score; Summe = Score.
+        """
+        if region == GLOBAL:
+            present = {
+                r: w
+                for r, w in self.weights.items()
+                if w > 0 and pd.notna(self.region_scores.loc[when, (r, axis)])
+            }
+            total = sum(present.values())
+            parts = [self.contributions(when, r, axis) * w / total for r, w in present.items()]
+            if not parts:
+                return pd.Series(dtype="float64")
+            joined = pd.concat(parts)
+            return joined.groupby(level=0).sum()
         keys = self.members.get((region, axis), [])
         values = self.z.loc[when, keys].dropna() if keys else pd.Series(dtype="float64")
         return values / len(values) if len(values) else values
@@ -250,4 +270,5 @@ def compute_scores(
         z=z,
         observation=observation,
         members=members,
+        weights=weights,
     )

@@ -165,6 +165,15 @@ Körbe der Basis, Steuern und Produktauswahl (ISIN).
 | E-106 | CI prüft Bibliotheken (`pip-audit`) und Code (`bandit`); GitHub-Aktionen sind auf feste Fassungen gesetzt, Rechte auf Lesen begrenzt. Der Windows-Bau scannt die Dateien mit Microsoft Defender. Ausnahme: CVE-2026-137940 (Pillow, mittel, Absturz in ImageMath), weil es noch keine korrigierte Fassung gibt und der Teil nicht benutzt wird. | – | Regelmäßige statt einmaliger Prüfung. |
 | E-107 | Keine Signatur. | Zertifikat (150–300 USD im Jahr); Microsoft Store. | Auch signierte neue Programme lösen die SmartScreen-Warnung zunächst aus; nur der Store vermeidet sie sicher. Kostenpflichtig oder öffentlich, Entscheidung bei Tobias. |
 
+## Bezug der Überzeugung (28.12.2026)
+
+Auftrag von Tobias nach Rückfrage zu den Schwächen der Überzeugung. **Vor dem neuen Backtest
+festgelegt**; die Umstellung gilt unabhängig vom Ergebnis, weil sie einen Logikfehler behebt.
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-108 | Die Überzeugung vergleicht Methode B mit Methode A **weltweit**, also mit dem Stand, der die Richtung vorgibt. Dasselbe gilt für Übereinstimmungsquote, Kreuztabelle und Begründung; deren Beiträge sind mit den Regionengewichten gerechnet. Ersetzt den Vergleich aus E-50. Die neuen Läufe zählen als weitere Varianten (`prior_trials` 33). | B mit A für die USA (bisher); B weltweit schätzen (Eurozone erst ab 2000, zu kurz); Richtung nur aus US-Daten (passt nicht zum weltweiten Portfolio); Übereinstimmung je Anlageklasse. | Bisher bestätigte B eine andere Größe als die verwendete. Bleibende Grenze: B kennt nur US-Daten. Vor 2000 ist wenig Änderung zu erwarten, weil viele Eurozone-Reihen erst dann beginnen. |
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

@@ -452,11 +452,11 @@ def load_inputs(config: AppConfig, paths: ProjectPaths, end: pd.Timestamp) -> In
     return Inputs(
         returns=universe.returns[universe.returns.index <= end],
         probs={
-            "a": result_a.regimes["GLOBAL"][[f"p_{q}" for q in QUADRANTS]],
+            "a": result_a.regimes[method_b.COMPARE_REGION][[f"p_{q}" for q in QUADRANTS]],
             "b": cmp.b.probs.rename(columns={q: f"p_{q}" for q in QUADRANTS}),
         },
         conviction=cmp.conviction,
-        regimes=result_a.regimes["GLOBAL"]["regime"],
+        regimes=result_a.regimes[method_b.COMPARE_REGION]["regime"],
         debt_phase=us["phase"] if "phase" in us else pd.Series(dtype=object),
         debt_scores=scores,
     )

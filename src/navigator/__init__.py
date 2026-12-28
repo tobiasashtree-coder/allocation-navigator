@@ -4,4 +4,4 @@ Das Paket enthält die gesamte Logik. Kommandozeile und Dashboard sind nur dünn
 Oberflächen darüber, damit beide garantiert dieselben Zahlen liefern.
 """
 
-__version__ = "0.2.1"
+__version__ = "0.2.2"

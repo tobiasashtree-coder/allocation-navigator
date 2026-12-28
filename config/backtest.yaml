@@ -58,5 +58,5 @@ placebo:
 robustness:
   sensitivity_range: 0.5             # zentrale Parameter jeweils ±50 %
   deflated_sharpe: true
-  prior_trials: 15                   # Varianten des ersten Backtests (18.11.2026)
+  prior_trials: 33                   # Varianten der Backtests vom 18.11. und 28.12.2026
   lookahead_test: true

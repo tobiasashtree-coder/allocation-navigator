@@ -11,6 +11,7 @@ from navigator.config import QUADRANTS, AppConfig
 from navigator.data.pit import PitStore
 from navigator.data.validate import markdown_table
 from navigator.features.market import feature_matrix
+from navigator.features.scores import GLOBAL
 from navigator.paths import ProjectPaths
 from navigator.regimes.compare import (
     STATE_LABELS,
@@ -25,7 +26,8 @@ from navigator.regimes.method_a import MethodAResult, regime_spans, run_method_a
 from navigator.regimes.rules import LABELS
 from navigator.runlog import utc_now, write_run
 
-COMPARE_REGION = "US"
+COMPARE_REGION = GLOBAL
+"""Derselbe Stand von Methode A, der in der Empfehlung die Richtung vorgibt (E-108)."""
 
 
 @dataclass
@@ -150,9 +152,11 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
         lines += [
             f"## Stand {when:%Y-%m-%d}",
             "",
-            f"- Methode A (USA): **{LABELS.get(regime_a, '–')}**",
+            f"- Methode A (weltweit): **{LABELS.get(regime_a, '–')}**",
             f"- Methode B (HMM): **{STATE_LABELS.get(cmp.b.label[when], '–')}**",
-            f"- Überzeugung (1 − Totalvariationsdistanz): **{cmp.conviction[when]:.2f}**",
+            f"- Überzeugung (1 − Totalvariationsdistanz): **{cmp.conviction[when]:.2f}**. "
+            "Methode B kennt nur US-Daten; läuft der Rest der Welt anders, sinkt der Wert "
+            "auch ohne echten Widerspruch.",
             f"- Begründung: {cmp.explanations.get(when, '')}",
             "",
             markdown_table(current_comparison(cmp), "{:.2f}"),

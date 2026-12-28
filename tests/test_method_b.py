@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from navigator.config import AppConfig, HmmConfig
+from navigator.config import QUADRANTS, AppConfig, HmmConfig
 from navigator.data.pit import PitStore
 from navigator.paths import ProjectPaths
 from navigator.regimes.compare import agreement, b_drivers, conviction
@@ -187,6 +187,18 @@ def test_comparison_end_to_end_on_demo(config: AppConfig, demo_project: ProjectP
     assert 0.0 <= cmp.agreement_rate <= 1.0
     assert cmp.conviction.dropna().between(0, 1).all()
     assert cmp.explanations.dropna().str.len().min() > 20
+    # E-108: verglichen wird mit genau dem Stand von A, der die Richtung vorgibt (weltweit)
+    cols = [f"p_{q}" for q in QUADRANTS]
+    world = cmp.a.regimes["GLOBAL"][cols].set_axis(list(QUADRANTS), axis=1)
+    expected = conviction(world.reindex(cmp.b.probs.index), cmp.b.probs)
+    pd.testing.assert_series_equal(cmp.conviction, expected)
+    usa = cmp.a.regimes["US"][cols].set_axis(list(QUADRANTS), axis=1)
+    assert not expected.equals(conviction(usa.reindex(cmp.b.probs.index), cmp.b.probs))
+    # Beiträge der Begründung ergeben zusammen den globalen Score
+    for when in (dates[-1], dates[-200]):
+        for axis in ("growth", "inflation"):
+            total = cmp.a.scores.contributions(when, "GLOBAL", axis).sum()
+            assert total == pytest.approx(cmp.a.scores.global_scores.loc[when, axis])
     assert set(cmp.b.features.columns) >= {
         "stock_bond_corr_change_6m",
         "equity_vol_change_6m",

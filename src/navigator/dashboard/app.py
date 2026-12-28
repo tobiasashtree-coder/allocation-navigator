@@ -19,7 +19,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from navigator import jobs
-from navigator.allocation.chain import QUADRANT_LABELS
+from navigator.allocation.chain import CONVICTION_NOTE, QUADRANT_LABELS
 from navigator.allocation.recommend import month_end, variant_label
 from navigator.backtest.metrics import metrics_display
 from navigator.backtest.run import BASE, MAIN
@@ -321,6 +321,7 @@ def tab_regime(ctx: Context, rec: View | None) -> None:
         st.markdown(str(rec.values["situation"]))
         probs = rec.tables["probs"].rename(columns={"a": "Methode A %", "b": "Methode B %"}) * 100
         show(probs, 0, index=True)
+    st.caption(f"Überzeugung = Übereinstimmung beider Methoden. {CONVICTION_NOTE}")
     a, b = regime_history(ctx)
     if a is None or b is None:
         st.info("Noch keine Regime-Historie. Bitte links auf „Neue Daten laden“ klicken.")

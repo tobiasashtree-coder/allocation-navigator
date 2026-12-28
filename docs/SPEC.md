@@ -190,6 +190,8 @@ Die Methoden werden nicht gemittelt, sondern bestimmen gemeinsam die **Überzeug
 
 *Präzisiert am 28.12.2026 (E-94):* Die Richtung kommt von Methode A (Makrodaten weltweit), Methode B (USA) bestätigt oder bremst über die Überzeugung.
 
+*Berichtigt am 28.12.2026 (E-108):* Verglichen wird B mit genau dem Stand von Methode A, der die Richtung vorgibt (weltweit). Grenze: B kennt nur US-Daten; regionale Unterschiede senken die Überzeugung auch ohne echten Widerspruch.
+
 ## 6. Langfristiger Schuldenzyklus als Overlay
 
 Das Overlay verschiebt die **strategische Basisallokation selbst**, nicht nur die zyklischen Abweichungen. Es wirkt damit stärker und dauerhafter als die Regime aus Abschnitt 4 und 5. Standardeinstellung ist „hohe Wirkung“, entsprechend Dalios aktueller Einschätzung.

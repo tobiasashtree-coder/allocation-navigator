@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from navigator.allocation.chain import CONVICTION_NOTE
 from navigator.allocation.portfolio import read_portfolio, trade_plan
 from navigator.allocation.recommend import (
     Precomputed,
@@ -338,7 +339,8 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             "## Regime",
             "",
             markdown_table((probs * 100).rename_axis("Umfeld"), "{:.0f}"),
-            f"Überzeugung (Übereinstimmung von A und B): {de(view.values['conviction'], 2)} von 1",
+            f"Überzeugung (Übereinstimmung von A und B): {de(view.values['conviction'], 2)} von 1. "
+            f"{CONVICTION_NOTE}",
             "",
         ]
     debt = paths.reports / "debt_history.csv"
