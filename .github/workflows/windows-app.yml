@@ -48,7 +48,9 @@ jobs:
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
-        run: ./packaging/test_windows.ps1 -Live:$${{ inputs.live == 'ja' }}
+        run: |
+          ./packaging/test_windows.ps1 -Live:$${{ inputs.live == 'ja' }} | Tee-Object pruefung.txt
+          if (-not (Select-String -Quiet "Alle Pruefungen bestanden" pruefung.txt)) { throw "Pruefung unvollstaendig" }
       - name: Protokolle bei Fehler
         if: failure()
         shell: pwsh

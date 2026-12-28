@@ -1,6 +1,7 @@
 # Prueft die installierte Anwendung: Installation, Rechnung, Fenster, sauberes Beenden.
 param([switch]$Live)
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $app = "$env:LOCALAPPDATA\Programs\Allokations-Navigator"
 $data = "$env:LOCALAPPDATA\Allokations-Navigator"
 
@@ -11,7 +12,11 @@ function Save-Screen($name) {
     [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
     $bmp.Save("$PWD\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
     # Artefakte sind aus der Entwicklungsumgebung nicht ladbar, das Protokoll schon
-    Write-Host "SCREEN $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\$name.jpg")))"
+    # (in Stuecken: sehr lange Zeilen schneiden das Protokoll ab)
+    $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\$name.jpg"))
+    for ($i = 0; $i -lt $text.Length; $i += 2000) {
+        Write-Host "SCREEN $name $($text.Substring($i, [Math]::Min(2000, $text.Length - $i)))"
+    }
 }
 
 Write-Host "== Installation"
@@ -46,8 +51,9 @@ function Test-Window($name, $arguments) {
     Start-Sleep 3
     $left = Get-Process navigator-cli, Allokations-Navigator -ErrorAction SilentlyContinue
     if ($left) { throw "Nach dem Schliessen laufen noch: $($left.Name -join ', ')" }
+    Write-Host "   Titel richtig, zweiter Start ohne zweites Fenster, sauber beendet"
 }
 Remove-Item Env:FRED_API_KEY, Env:TIINGO_API_KEY -ErrorAction SilentlyContinue
 if ($Live) { Test-Window "echt" "" } else { Test-Window "ersteinrichtung" "" }
 Test-Window "demo" "--demo"
-Write-Host "Alle Pruefungen bestanden."
+Write-Output "Alle Pruefungen bestanden."
