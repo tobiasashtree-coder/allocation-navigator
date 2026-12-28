@@ -117,7 +117,7 @@ def test_report_renders_markdown_and_html(tmp_path: Path) -> None:
     report.tables["Tabelle"] = pd.DataFrame({"a|b": [1.23456, float("nan")], "t": ["x", "y"]})
     report.notes.append("Hinweistext")
     markdown = report.to_markdown()
-    assert "DEMO-DATEN" in markdown and "| 1.235 | x |" in markdown and "a|b" in markdown
+    assert "DEMO-DATEN" in markdown and "| 1,235 | x |" in markdown and "a|b" in markdown
     md_path, html_path = report.write(tmp_path)
     assert md_path.exists() and "<table" in html_path.read_text(encoding="utf-8")
     assert markdown_table(pd.DataFrame()) == "_keine Einträge_\n"

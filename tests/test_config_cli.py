@@ -5,12 +5,14 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
-from navigator.cli import app
+from navigator.cli import app, parse_date
 from navigator.config import QUADRANTS, AppConfig, Segment, config_hash, load_config
+from navigator.reporting.html import render_html
 from tests.conftest import REPO_ROOT
 
 runner = CliRunner()
@@ -94,3 +96,30 @@ def test_cli_demo_update_and_validate(tmp_path: Path) -> None:
     assert "DEMO-DATEN" in report and "Universum in CHF" in report
     assert (tmp_path / "reports_demo" / "validation_latest.html").exists()
     assert not (tmp_path / "data").exists(), "Demo-Daten dürfen nie im echten Datenordner landen"
+
+
+def test_cli_dates_german_iso_and_errors() -> None:
+    assert parse_date("31.10.2026") == parse_date("2026-10-31") == pd.Timestamp("2026-10-31")
+    assert parse_date("05.10.2026") == pd.Timestamp("2026-10-05"), "Tag zuerst, nicht Monat"
+    for bad in ("31.02.2026", "gestern", "10/31/2026", "01.01.2099"):
+        result = runner.invoke(app, ["recommend", "--root", str(REPO_ROOT), "--asof", bad])
+        assert result.exit_code == 2 and "Traceback" not in result.output
+
+
+def test_cli_outside_project_creates_nothing(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["recommend", "--root", str(tmp_path)])
+    assert result.exit_code == 2
+    assert "kein Allokations-Navigator" in result.output
+    assert not list(tmp_path.iterdir()), "außerhalb des Projekts keine Ordner anlegen"
+
+
+def test_overlay_rules_have_macro_reasons(config: AppConfig) -> None:
+    for vector in config.debt_cycle.overlay_vectors.values():
+        for asset, rule in vector.items():
+            assert rule["type"] == "cap" or rule.get("why"), asset
+
+
+def test_html_report_escapes_and_renders() -> None:
+    page = render_html("# T\n\n| A | B |\n| --- | --- |\n| <x> | -1,5 |\n\n- **a**\n> b", "T")
+    assert "<h1>T</h1>" in page and "&lt;x&gt;" in page and '<td class="num">-1,5</td>' in page
+    assert "<li><strong>a</strong></li>" in page and "<blockquote>" in page

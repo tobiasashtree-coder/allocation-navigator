@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from navigator.formatting import de, pct
+
 
 def metrics(
     returns: pd.Series,
@@ -45,14 +47,49 @@ def metrics(
         "CVaR 5 % (Monat)": float(r[r <= q].mean()),
     }
     if base is not None:
-        active = r - base.reindex(r.index).fillna(0.0)
+        b = base.reindex(r.index).fillna(0.0)
+        active = r - b
         te = float(active.std() * math.sqrt(12))
         out["Tracking Error"] = te
-        out["Information Ratio"] = float(active.mean() * 12 / te) if te > 0 else np.nan
+        out["Information Ratio"] = float(active.mean() * 12 / te) if te > 1e-9 else np.nan
+        # Mehrrendite bei gleicher Volatilität wie die Basis (M² von Modigliani)
+        excess_base = b - c
+        if excess_base.std() > 0:
+            sharpe_base = float(excess_base.mean() / excess_base.std() * math.sqrt(12))
+            out["Mehrrendite risikogleich"] = (sharpe - sharpe_base) * float(
+                excess_base.std() * math.sqrt(12)
+            )
     if turnover is not None:
         out["Umschlag p. a."] = float(turnover.reindex(r.index).fillna(0.0).sum() / years)
     if costs is not None:
         out["Kosten p. a."] = float(costs.reindex(r.index).fillna(0.0).sum() / years)
+    return out
+
+
+PERCENT = (
+    "Rendite p. a.",
+    "Volatilität",
+    "Max. Drawdown",
+    "Schlechteste 12 M.",
+    "CVaR 5 % (Monat)",
+    "Tracking Error",
+    "Mehrrendite risikogleich",
+    "Umschlag p. a.",
+    "Kosten p. a.",
+)
+
+
+def metrics_display(table: pd.DataFrame) -> pd.DataFrame:
+    """Kennzahlen lesbar: Anteile in Prozent, Verhältniszahlen mit zwei Stellen, Komma."""
+    out = table.copy().astype(object)
+    for column in table.columns:
+        if column in PERCENT:
+            digits = 2 if column in ("Kosten p. a.", "Mehrrendite risikogleich") else 1
+            out[column] = [pct(v, digits) if pd.notna(v) else "" for v in table[column]]
+        elif column == "Faktor":
+            out[column] = [f"×{de(v, 1)}" for v in table[column]]
+        elif pd.api.types.is_numeric_dtype(table[column]):
+            out[column] = [de(v, 2) if pd.notna(v) else "" for v in table[column]]
     return out
 
 

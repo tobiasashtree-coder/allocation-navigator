@@ -3,31 +3,44 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from navigator.allocation.chain import QUADRANT_LABELS
+from navigator.allocation.overlay import asset_cap
 from navigator.backtest.engine import (
     Decider,
     Inputs,
     StrategyResult,
+    WeightFn,
     one_hot,
-    placebo_sequences,
+    placebo_orders,
     rebalance_dates,
     simulate,
 )
-from navigator.backtest.metrics import deflated_sharpe, metrics
+from navigator.backtest.metrics import deflated_sharpe, metrics, metrics_display
 from navigator.config import AppConfig
 from navigator.data.validate import markdown_table
+from navigator.formatting import de
 from navigator.paths import ProjectPaths
+from navigator.reporting.html import render_html
 from navigator.runlog import utc_now, write_run
 
-SENSITIVITY = {
-    "Annahme-Skala": ("black_litterman", "assumption_scale", 0.025),
-    "tau": ("black_litterman", "tau", 0.05),
-    "Prior-Sharpe": ("black_litterman", "prior_sharpe", 0.3),
+MAIN = "A mit Bestätigung durch B"
+MAIN_OVERLAY = MAIN + " + Schuldenzyklus"
+BASE = "Basis (statisch)"
+
+# Zentrale Parameter der Empfehlungskette: Bezeichnung -> Pfade in base.outputs
+SENSITIVITY: dict[str, list[tuple[str, str]]] = {
+    "Tilt-Skalierung": [("tilts", "scale")],
+    "Grenze je Klasse": [("tilts", "limit_pp"), ("tilts", "limit_small_pp")],
+    "Tracking-Error-Grenze": [("target_weights", "tracking_error_max")],
+    "No-Trade-Band": [("target_weights", "no_trade_band_pp")],
+    "Umschlaggrenze": [("target_weights", "turnover_max_quarter")],
 }
 
 
@@ -38,20 +51,24 @@ class BacktestResult:
     strategies: dict[str, StrategyResult]
     cash: pd.Series
     start: pd.Timestamp
-    placebo_sharpes: list[float] = field(default_factory=list)
-    placebo_reference: float = float("nan")
+    placebo: pd.DataFrame = field(default_factory=pd.DataFrame)  # Spalten IR, IR_test, Sharpe
+    reference: dict[str, float] = field(default_factory=dict)
     sensitivity: pd.DataFrame = field(default_factory=pd.DataFrame)
     deflated: float = float("nan")
     n_trials: int = 0
     regimes: pd.Series = field(default_factory=pd.Series)
 
+    def p_value(self, column: str) -> float:
+        """Anteil der Placebo-Folgen mit mindestens so gutem Wert wie die echte Strategie."""
+        if self.placebo.empty or np.isnan(self.reference.get(column, np.nan)):
+            return float("nan")
+        values = self.placebo[column].dropna().to_numpy()
+        return float((np.sum(values >= self.reference[column]) + 1) / (len(values) + 1))
+
     @property
     def placebo_p(self) -> float:
-        """Anteil der Placebo-Folgen mit mindestens so hoher Sharpe-Ratio."""
-        if not self.placebo_sharpes:
-            return float("nan")
-        values = np.array(self.placebo_sharpes)
-        return float((np.sum(values >= self.placebo_reference) + 1) / (len(values) + 1))
+        """Haupt-p-Wert: Information Ratio gegenüber der Basis über die ganze Historie."""
+        return self.p_value("IR")
 
 
 def first_start(returns: pd.DataFrame, configured: str, window: int = 60) -> pd.Timestamp:
@@ -64,133 +81,166 @@ def first_start(returns: pd.DataFrame, configured: str, window: int = 60) -> pd.
     return max(pd.Timestamp(configured) + pd.offsets.MonthEnd(0), earliest)
 
 
+def _information_ratio(active: pd.Series) -> float:
+    active = active.dropna()
+    if len(active) < 12 or active.std() < 1e-9:
+        return 0.0
+    return float(active.mean() / active.std() * np.sqrt(12))
+
+
 def run_backtest(
     config: AppConfig,
     inputs: Inputs,
     placebo_runs: int | None = None,
-    simulations: int | None = None,
     sensitivity: bool = True,
 ) -> BacktestResult:
     """Alle Vergleichsstrategien (8.2) über die lange Historie."""
     bt = config.backtest
-    sims = int(simulations or bt.rebalancing.get("resampling_simulations", 30))
-    band = float(bt.rebalancing.get("no_trade_band_pp", 2.0)) / 100
-    costs = dict(bt.costs_bps)
     returns = inputs.returns
     start = first_start(returns, str(bt.periods.get("long_history_start", "1973-01")))
     dates = rebalance_dates(returns.index, str(start.date()), str(bt.rebalancing["frequency"]))
-    decider = Decider(config, inputs, sims)
-    asset_returns = returns
-    strategies: dict[str, StrategyResult] = {}
+    decider = Decider(config, inputs)
+    costs = dict(bt.costs_bps)
 
-    def add(name: str, fn, implementable: bool = True, note: str = "") -> None:  # type: ignore[no-untyped-def]
-        strategies[name] = simulate(
-            name, asset_returns, fn, dates, costs, band, implementable, note
+    def run(
+        name: str,
+        fn: WeightFn,
+        implementable: bool = True,
+        note: str = "",
+        cfg: AppConfig = config,
+    ) -> StrategyResult:
+        limits = cfg.base.outputs["target_weights"]
+        caps = {a: c for a in returns.columns if (c := asset_cap(cfg, str(a))) is not None}
+        return simulate(
+            name,
+            returns,
+            fn,
+            dates,
+            costs,
+            float(limits.get("no_trade_band_pp", 2.0)) / 100,
+            implementable,
+            note,
+            caps,
+            float(limits.get("turnover_max_quarter", 0.20)),
         )
 
+    strategies: dict[str, StrategyResult] = {}
+
+    def add(name: str, fn: WeightFn, implementable: bool = True, note: str = "") -> None:
+        strategies[name] = run(name, fn, implementable, note)
+
     b = bt.benchmarks
-    if b.get("static_base", True):
-        add("Basis (statisch)", decider.static_base)
-    if b.get("method_a", True):
-        add("Methode A", decider.regime("a", False))
-    if b.get("method_b", True):
-        add("Methode B", decider.regime("b", False))
-    if b.get("combined", True):
-        add("A + B", decider.regime("ab", False))
+    add(BASE, decider.static_base)
+    add(MAIN, decider.regime("ab", False))
     if b.get("combined_with_overlay", True):
-        add("A + B + Overlay", decider.regime("ab", True))
+        add(MAIN_OVERLAY, decider.regime("ab", True))
+    if b.get("method_a", True):
+        add("nur Methode A", decider.regime("a", False))
+    if b.get("method_b", True):
+        add("nur Methode B", decider.regime("b", False))
     if b.get("sixty_forty"):
         add("60/40 (EUR)", decider.sixty_forty)
     if b.get("equal_weight", True):
         add("Gleichgewichtung", decider.equal_weight)
     if b.get("minimum_variance", True):
         add("Minimum-Varianz", decider.minimum_variance)
-    tilt_real = decider.tilt_strategy(lambda t: decider.probs("ab", t))
-    add("Tilts A + B (Form ii)", tilt_real)
     if b.get("perfect_foresight", True):
         # Obergrenze: Regime von Methode A sechs Monate später, als ob heute bekannt.
         future = inputs.regimes.shift(-6)
+
+        def foresight(t: pd.Timestamp) -> tuple[np.ndarray, float] | None:
+            value = future.get(t)
+            return (one_hot(str(value)), 1.0) if pd.notna(value) else None
+
         add(
             "Voraussicht (nicht umsetzbar)",
-            decider.tilt_strategy(
-                lambda t: one_hot(str(future.get(t))) if pd.notna(future.get(t)) else None
-            ),
+            decider.signal_strategy(foresight),
             implementable=False,
             note="nutzt das Regime sechs Monate später; nur als Obergrenze",
         )
     cash = returns["cash"] if "cash" in returns.columns else pd.Series(0.0, index=returns.index)
     result = BacktestResult(strategies, cash, start, regimes=inputs.regimes)
-    reference = strategies["Tilts A + B (Form ii)"].returns
-    result.placebo_reference = float(metrics(reference, cash).get("Sharpe", np.nan))
+    base_returns = strategies[BASE].returns
+    test_start = pd.Timestamp(str(bt.periods.get("test_start", "2008-01")))
+
+    def statistics(r: pd.Series) -> dict[str, float]:
+        active = r - base_returns
+        return {
+            "IR": _information_ratio(active),
+            "IR_test": _information_ratio(active[active.index >= test_start]),
+            "Sharpe": float(metrics(r, cash).get("Sharpe", np.nan)),
+        }
+
+    result.reference = statistics(strategies[MAIN].returns)
     n_placebo = int(
         placebo_runs if placebo_runs is not None else bt.placebo.get("simulations", 1000)
     )
-    for seq in placebo_sequences(
-        inputs.regimes[inputs.regimes.index >= start], n_placebo, int(bt.placebo.get("seed", 1))
-    ):
-        fn = decider.tilt_strategy(_placebo_probs(seq))
-        run = simulate("placebo", asset_returns, fn, dates, costs, band)
-        result.placebo_sharpes.append(float(metrics(run.returns, cash).get("Sharpe", np.nan)))
+    result.placebo = pd.DataFrame(
+        [
+            statistics(run("placebo", decider.signal_strategy(signal)).returns)
+            for signal in _placebo_signals(decider, dates, n_placebo, int(bt.placebo["seed"]))
+        ]
+    )
     trials = [s.returns for s in strategies.values() if s.implementable]
     if sensitivity:
         rows = []
         span = float(bt.robustness.get("sensitivity_range", 0.5))
-        for label, (section, key, default) in SENSITIVITY.items():
+        for label, keys in SENSITIVITY.items():
             for factor in (1 - span, 1 + span):
                 custom = config.model_copy(deep=True)
-                block = getattr(custom.base, section)
-                block[key] = float(block.get(key, default)) * factor
-                d = Decider(custom, inputs, sims)
+                for section, key in keys:
+                    block = custom.base.outputs[section]
+                    block[key] = float(block[key]) * factor
+                d = Decider(custom, inputs)
                 d._base = decider._base  # Basis hängt nicht von diesen Parametern ab
-                run = simulate(
-                    "sens",
-                    asset_returns,
-                    d.tilt_strategy(_combined_probs(d)),
-                    dates,
-                    costs,
-                    band,
-                )
-                trials.append(run.returns)
-                m = metrics(run.returns, cash)
+                r = run("Sensitivität", d.regime("ab", False), cfg=custom).returns
+                trials.append(r)
+                m = metrics(r, cash, base_returns)
                 rows.append(
                     {
                         "Parameter": label,
                         "Faktor": factor,
-                        "Sharpe": m.get("Sharpe"),
                         "Rendite p. a.": m.get("Rendite p. a."),
+                        "Sharpe": m.get("Sharpe"),
+                        "Information Ratio": m.get("Information Ratio"),
+                        "Max. Drawdown": m.get("Max. Drawdown"),
                     }
                 )
         result.sensitivity = pd.DataFrame(rows)
-    monthly_sr = [float(r.mean() / r.std()) for r in trials if r.std() > 0]
-    result.n_trials = len(trials)
-    main = strategies.get("A + B + Overlay") or reference
-    main_series = main.returns if isinstance(main, StrategyResult) else main
+
+    def excess(r: pd.Series) -> pd.Series:
+        return r - cash.reindex(r.index).fillna(0.0)
+
+    monthly = [float(e.mean() / e.std()) for r in trials if (e := excess(r)).std() > 0]
+    result.n_trials = len(trials) + int(bt.robustness.get("prior_trials", 0))
     result.deflated = deflated_sharpe(
-        main_series - cash.reindex(main_series.index).fillna(0.0),
-        len(trials),
-        float(np.var(monthly_sr)) if monthly_sr else 0.0,
+        excess(strategies[MAIN].returns),
+        result.n_trials,
+        float(np.var(monthly)) if monthly else 0.0,
     )
     return result
 
 
-def _placebo_probs(seq: pd.Series):  # type: ignore[no-untyped-def]
-    def probs(t: pd.Timestamp) -> pd.Series | None:
-        value = seq.get(t)
-        return one_hot(str(value)) if pd.notna(value) else None
-
-    return probs
-
-
-def _combined_probs(decider: Decider):  # type: ignore[no-untyped-def]
-    def probs(t: pd.Timestamp) -> pd.Series | None:
-        return decider.probs("ab", t)
-
-    return probs
+def _placebo_signals(
+    decider: Decider, dates: list[pd.Timestamp], n: int, seed: int
+) -> Iterator[Callable[[pd.Timestamp], tuple[np.ndarray, float] | None]]:
+    """Signale der Hauptstrategie (Wahrscheinlichkeiten, Überzeugung) in zufälliger Reihenfolge."""
+    index = decider.inputs.returns.index
+    months = [
+        t
+        for t in index[index >= dates[0]]
+        if decider.probs("a", t) is not None and pd.notna(decider.inputs.conviction.get(t))
+    ]
+    signals = [(decider.probs("a", t), decider.conviction(t)) for t in months]
+    regimes = decider.inputs.regimes.reindex(pd.DatetimeIndex(months))
+    for order in placebo_orders(regimes, n, seed):
+        shuffled = {t: signals[k] for t, k in zip(months, order, strict=True)}
+        yield shuffled.get
 
 
 # --------------------------------------------------------------------- Bericht
 def _period_table(result: BacktestResult, start: str | None, end: str | None) -> pd.DataFrame:
-    base = result.strategies["Basis (statisch)"].returns
+    base = result.strategies[BASE].returns
     rows = {}
     for name, s in result.strategies.items():
         r = s.returns
@@ -267,32 +317,54 @@ def write_report(
             "",
         ]
     lines += [
-        f"Erstellt: {utc_now().isoformat(timespec='seconds')} · "
+        f"Erstellt: {utc_now():%d.%m.%Y %H:%M} UTC · "
         f"Basiswährung {config.currency.base} · "
         f"Konfigurations-Hash `{config.config_hash[:12]}` (Parameter vor dem Lauf festgeschrieben)",
         "",
-        f"Start {result.start.date()} (erste Entscheidung mit 60 Monaten Historie), quartalsweise "
-        "Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze).",
+        f"Start {result.start:%d.%m.%Y} (erste Entscheidung mit 60 Monaten Historie), "
+        "quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. "
+        "* = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei "
+        "gleicher Volatilität wie die Basis.",
+        "",
+        "Einschränkungen: Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 "
+        "nach Ansicht von Episoden ab 2008 gewählt, die Kette im Dezember 2026 nach dem ersten "
+        "Backtest umgebaut). Die Schwellen des Schuldenzyklus beruhen auf Daten bis 2020. Das "
+        "Overlay läuft hier mit der gemessenen, in der Empfehlung mit der manuellen Phase.",
         "",
         f"## Prüfzeitraum ab {p.get('test_start', '2008-01')} (nur echte Proxies, alle Klassen)",
         "",
-        markdown_table(_period_table(result, str(p.get("test_start", "2008-01")), None), "{:.3f}"),
+        markdown_table(
+            metrics_display(_period_table(result, str(p.get("test_start", "2008-01")), None))
+        ),
         f"## Entwicklungszeitraum bis {p.get('development_end', '2007-12')} "
         "(mit Backfill, teils synthetisch)",
         "",
         markdown_table(
-            _period_table(result, None, str(p.get("development_end", "2007-12"))), "{:.3f}"
+            metrics_display(_period_table(result, None, str(p.get("development_end", "2007-12"))))
         ),
         "## Gesamte Historie",
         "",
-        markdown_table(_period_table(result, None, None), "{:.3f}"),
-        "## Stressphasen (Rendite über die Phase)",
+        markdown_table(metrics_display(_period_table(result, None, None))),
+        "## Stressphasen (Rendite über die Phase in %)",
         "",
     ]
     stress_rows = {}
-    median_placebo = (
-        float(np.nanmedian(result.placebo_sharpes)) if result.placebo_sharpes else float("nan")
-    )
+    labels = {
+        "IR": "Information Ratio, gesamte Historie (Hauptmaß)",
+        "IR_test": "Information Ratio, Prüfzeitraum",
+        "Sharpe": "Sharpe Ratio, gesamte Historie",
+    }
+    placebo = pd.DataFrame(
+        {
+            "Maß": list(labels.values()),
+            "echte Strategie": [result.reference.get(k, np.nan) for k in labels],
+            "Placebo Median": [
+                float(result.placebo[k].median()) if not result.placebo.empty else np.nan
+                for k in labels
+            ],
+            "p-Wert": [result.p_value(k) for k in labels],
+        }
+    ).set_index("Maß")
     for label, (a, b) in dict(p.get("stress", {})).items():
         row = {}
         for name, s in result.strategies.items():
@@ -300,27 +372,30 @@ def write_report(
                 (s.returns.index >= pd.Timestamp(a))
                 & (s.returns.index <= pd.Timestamp(b) + pd.offsets.MonthEnd(0))
             ]
-            row[name] = float((1 + r).prod() - 1) if len(r) else np.nan
+            row[name] = float((1 + r).prod() - 1) * 100 if len(r) else np.nan
         stress_rows[f"{label} ({a} bis {b})"] = row
     lines += [
         markdown_table(
-            pd.DataFrame.from_dict(stress_rows, orient="index").rename_axis("Phase"), "{:+.3f}"
+            pd.DataFrame.from_dict(stress_rows, orient="index").rename_axis("Phase"), "{:+.1f}"
         )
     ]
     lines += [
-        "## Placebo (zufällige Regimefolgen mit gleicher Verweildauer, Form ii)",
+        "## Placebo: gleiche Abweichungen, zufälliger Zeitpunkt",
         "",
-        f"Sharpe der echten Tilts A + B: {result.placebo_reference:.3f}; Placebo: Median "
-        f"{median_placebo:.3f} über "
-        f"{len(result.placebo_sharpes)} Folgen; **p-Wert {result.placebo_p:.3f}**.",
+        f"{len(result.placebo)} zufällige Reihenfolgen der Regime-Episoden von „{MAIN}“. Ein "
+        "p-Wert unter 0,05 hieße: Das Timing ist besser als Zufall.",
         "",
-        "## Sensitivität (zentrale Parameter ±50 %, Form ii)",
+        markdown_table(placebo, "{:.3f}"),
+        f"## Sensitivität (Parameter ±50 %, „{MAIN}“)",
         "",
-        markdown_table(result.sensitivity, "{:.3f}"),
-        f"## Deflated Sharpe Ratio (A + B + Overlay): {result.deflated:.3f} bei "
-        f"{result.n_trials} getesteten Varianten",
+        markdown_table(metrics_display(result.sensitivity)),
+        f"## Deflated Sharpe Ratio: {de(result.deflated, 3)} bei {result.n_trials} getesteten "
+        "Varianten",
         "",
-        "## Rendite je Regime (Methode A, Monatsmittel % )",
+        "Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander ähnlich, "
+        "der Wert fällt deshalb eher zu hoch aus.",
+        "",
+        "## Rendite je Regime (Methode A, Monatsmittel in %)",
         "",
     ]
     regime_rows = {}
@@ -329,29 +404,20 @@ def write_report(
         regime_rows[name] = (s.returns.groupby(aligned).mean() * 100).to_dict()
     lines += [
         markdown_table(
-            pd.DataFrame.from_dict(regime_rows, orient="index").rename_axis("Strategie"), "{:+.2f}"
+            pd.DataFrame.from_dict(regime_rows, orient="index")
+            .rename(columns=QUADRANT_LABELS)
+            .rename_axis("Strategie"),
+            "{:+.2f}",
         )
     ]
     md = paths.reports / "backtest_latest.md"
     md.write_text("\n".join(lines), encoding="utf-8")
     wealth = {k: (1 + s.returns).cumprod() for k, s in result.strategies.items()}
-    dd = {
-        k: w / w.cummax() - 1
-        for k, w in wealth.items()
-        if k in ("Basis (statisch)", "A + B + Overlay", "60/40 (EUR)")
-    }
-    body = "".join(
-        f"<pre>{html.escape(line)}</pre>" if line.startswith("|") else f"<p>{html.escape(line)}</p>"
-        for line in lines
+    dd = {k: w / w.cummax() - 1 for k, w in wealth.items() if k in (BASE, MAIN, "60/40 (EUR)")}
+    charts = _svg_lines(wealth, "Wertentwicklung (log)") + _svg_lines(
+        {k: v + 1 for k, v in dd.items()}, "Drawdown", log=False
     )
-    page = (
-        "<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'><title>Backtest</title>"
-        "<style>body{font-family:sans-serif;max-width:1100px;margin:auto}pre{margin:0;font-size:12px}</style></head><body>"
-        + _svg_lines(wealth, "Wertentwicklung (log)")
-        + _svg_lines({k: v + 1 for k, v in dd.items()}, "Drawdown", log=False)
-        + body
-        + "</body></html>"
-    )
+    page = render_html("\n".join(lines), "Backtest", charts)
     page_path = paths.reports / "backtest_latest.html"
     page_path.write_text(page, encoding="utf-8")
     write_run(

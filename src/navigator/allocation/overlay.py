@@ -10,8 +10,8 @@ Verschiebungen in ``debt_cycle.yaml``:
 - ``shift_to_low_stress``: Anteil des Gewichts auf Aktienklassen von Ländern mit
   niedrigerem Schuldenstress umschichten (nach Basisgewicht),
 - ``cap`` (``unhedged_usd_cap``): Obergrenze für ungesichertes USD-Exposure; sie sinkt mit λ
-  von 100 % auf den Wert der Konfiguration. Durchgesetzt wird sie mit der Währungssicherung
-  der Empfehlungs-Engine (M5); hier wird sie ausgewiesen.
+  von 100 % auf den Wert der Konfiguration. Liegt das Ziel darüber, nennt die Empfehlung den
+  Anteil, der gegen USD abzusichern ist; die Gewichte ändert sie nicht.
 
 Der Saldo aller Verschiebungen wird anteilig aus den Klassen ohne eigene Regel finanziert,
 damit die Summe 1 bleibt.
@@ -88,7 +88,10 @@ def country_lambdas(config: AppConfig, measured: dict[str, str | None]) -> list[
     return out
 
 
-def _cap(config: AppConfig, asset: str) -> float | None:
+def asset_cap(config: AppConfig, asset: str) -> float | None:
+    """Obergrenze einer Klasse (kleinster gesetzter Wert) oder ``None``."""
+    if asset not in config.universe.assets:
+        return None
     spec = config.universe.assets[asset]
     caps = dict(config.base.constraints.get("max_weight", {}) or {})
     values = [v for v in (spec.max_weight, caps.get(asset)) if v is not None]
@@ -119,6 +122,7 @@ def apply_overlay(
             continue
         for asset, rule in vector.items():
             kind = rule.get("type")
+            why = str(rule.get("why", ""))
             if asset == "unhedged_usd_cap" or kind == "cap":
                 cap = 1.0 - lam * (1.0 - float(rule["value"]))
                 usd_cap = cap if usd_cap is None else min(usd_cap, cap)
@@ -131,19 +135,17 @@ def apply_overlay(
                 target = (float(rule["min"]) + float(rule["max"])) / 2.0
                 if before < target:
                     weights[asset] = before + lam * (target - before)
-                reasons[asset] = (
-                    f"auf {target:.1%} anheben (Spanne {rule['min']:.0%}–{rule['max']:.0%})"
-                )
+                reasons[asset] = why
             elif kind == "shift_pp":
                 weights[asset] = max(0.0, before + lam * float(rule["value"]) / 100.0)
-                reasons[asset] = f"{float(rule['value']):+.1f} Pp. × λ"
+                reasons[asset] = why
             elif kind == "lift_to_cap":
-                limit = _cap(config, asset)
+                limit = asset_cap(config, asset)
                 if limit is None:
                     notes.append(f"{asset}: keine Obergrenze, 'lift_to_cap' übersprungen")
                     continue
                 weights[asset] = before + lam * max(0.0, limit - before)
-                reasons[asset] = f"bis zur Obergrenze {limit:.0%} anheben"
+                reasons[asset] = why
             elif kind == "shift_to_low_stress":
                 moved = lam * float(rule["share"]) * before
                 receivers = _low_stress_receivers(config, asset, scores, weights)
@@ -161,15 +163,15 @@ def apply_overlay(
                 )
                 for receiver, share in split.items():
                     weights[receiver] += moved * float(share)
-                    reasons[receiver] = f"erhält aus {asset} (niedrigerer Schuldenstress)"
+                    reasons[receiver] = f"niedrigerer Schuldenstress als {entry.country}"
                     explicit.add(str(receiver))
-                reasons[asset] = f"{float(rule['share']):.0%} × λ zu {', '.join(receivers)}"
+                reasons[asset] = why
             else:
                 notes.append(f"{asset}: unbekannte Regel {kind!r}")
                 continue
             explicit.add(asset)
     for asset in weights.index:
-        upper = _cap(config, str(asset))
+        upper = asset_cap(config, str(asset))
         if upper is not None and weights[asset] > upper:
             weights[asset] = upper
             reasons.setdefault(str(asset), f"auf die Obergrenze {upper:.0%} begrenzt")
@@ -181,7 +183,7 @@ def apply_overlay(
         if pool > 0 and excess <= pool:
             for asset in funders:
                 weights[asset] -= excess * float(weights[asset]) / pool
-                reasons.setdefault(asset, "finanziert die Verschiebungen (anteilig)")
+                reasons.setdefault(asset, "gibt anteilig ab, um die Verschiebungen zu finanzieren")
         else:
             notes.append(
                 "Verschiebungen nicht aus den übrigen Klassen finanzierbar; alle Gewichte skaliert"
@@ -198,14 +200,14 @@ def enforce_caps(weights: pd.Series, config: AppConfig) -> pd.Series:
     for _ in range(20):
         capped = False
         for asset in weights.index:
-            cap = _cap(config, str(asset))
+            cap = asset_cap(config, str(asset))
             if cap is not None and weights[asset] > cap + 1e-12:
                 excess = weights[asset] - cap
                 weights[asset] = cap
                 others = [
                     a
                     for a in weights.index
-                    if a != asset and (_cap(config, str(a)) or 1.0) > weights[a] + 1e-12
+                    if a != asset and (asset_cap(config, str(a)) or 1.0) > weights[a] + 1e-12
                 ]
                 if others and weights[others].sum() > 0:
                     weights[others] += excess * weights[others] / weights[others].sum()
@@ -244,36 +246,3 @@ def usd_share(weights: pd.Series, config: AppConfig) -> float:
             continue
         total += float(weight) * float(spec.fx_exposure.get("USD", 0.0))
     return total
-
-
-def provisional_base(returns: pd.DataFrame, config: AppConfig, window: int = 60) -> pd.Series:
-    """Vorläufige Basis bis M5: inverse Volatilität je Korb, Körbe nach inverser Korbvolatilität.
-
-    Das ist eine einfache Näherung der Risikoparität aus 7.1 (ohne Korrelationen innerhalb
-    der Körbe). Klassen in mehreren Körben erhalten die Summe ihrer Anteile. Obergrenzen
-    (z. B. Bitcoin 3 %) werden eingehalten, der Rest anteilig verteilt. Cash bleibt außen
-    vor: bei fast null Volatilität bekäme es sonst nahezu das ganze Gewicht (E-64).
-    """
-    returns = returns.drop(columns=[c for c in ("cash",) if c in returns.columns])
-    recent = returns.dropna(how="all").iloc[-window:]
-    vol = recent.std() * np.sqrt(12)
-    weights = pd.Series(0.0, index=returns.columns)
-    baskets = config.base.baskets
-    basket_weights: dict[str, pd.Series] = {}
-    basket_vol: dict[str, float] = {}
-    for name, members in baskets.items():
-        members = [m for m in members if m in vol.index and pd.notna(vol[m]) and vol[m] > 0]
-        if not members:
-            continue
-        inv = 1.0 / vol[members]
-        w = inv / inv.sum()
-        basket_weights[name] = w
-        series = (recent[members].fillna(0.0) * w).sum(axis=1)
-        basket_vol[name] = float(series.std() * np.sqrt(12))
-    inv_basket = {k: 1.0 / v for k, v in basket_vol.items() if v > 0}
-    total = sum(inv_basket.values())
-    for name, w in basket_weights.items():
-        if name in inv_basket:
-            weights = weights.add(w * inv_basket[name] / total, fill_value=0.0)
-    weights = weights[weights > 0]
-    return enforce_caps(weights / weights.sum(), config)

@@ -6,21 +6,30 @@ Die Kommandozeile enthält keine eigene Logik; sie ruft nur das Paket ``navigato
 from __future__ import annotations
 
 import logging
+import sys
+from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn
 
+import pandas as pd
 import typer
 from dotenv import load_dotenv
 
 from navigator import __version__
 from navigator.config import AppConfig, load_config
-from navigator.paths import ProjectPaths, project_paths
+from navigator.paths import ProjectNotFoundError, ProjectPaths, project_paths
 
 app = typer.Typer(
     help="Strategischer Asset-Allocation-Navigator nach Dalio-Zyklen.",
     no_args_is_help=True,
     add_completion=False,
+    pretty_exceptions_show_locals=False,
 )
+# Umgeleitete Ausgabe unter Windows (cp1252) darf an Zeichen wie λ oder „−“ nicht scheitern.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")
+
 data_app = typer.Typer(help="Datenschicht: abrufen, prüfen, Quellen ansehen.", no_args_is_help=True)
 infra_app = typer.Typer(
     help="Eckwerte privater Infrastruktur: importieren, bestätigen, erfassen.",
@@ -49,10 +58,34 @@ RootOption = Annotated[
 ]
 
 
+def _fail(message: str) -> NoReturn:
+    """Bricht mit einer verständlichen Meldung ab (ohne Traceback)."""
+    typer.echo(f"FEHLER: {message}", err=True)
+    raise typer.Exit(code=2)
+
+
+def parse_date(text: str | None) -> pd.Timestamp | None:
+    """Datum als JJJJ-MM-TT oder TT.MM.JJJJ; alles andere ist ein Eingabefehler."""
+    if text is None:
+        return None
+    for pattern in ("%Y-%m-%d", "%d.%m.%Y"):
+        try:
+            stamp = pd.Timestamp(datetime.strptime(text.strip(), pattern))
+        except ValueError:
+            continue
+        if stamp > pd.Timestamp.today():
+            _fail(f"Der Stichtag {stamp:%d.%m.%Y} liegt in der Zukunft.")
+        return stamp
+    _fail(f"„{text}“ ist kein gültiges Datum. Bitte als 2026-10-31 oder 31.10.2026 angeben.")
+
+
 def _setup(root: Path | None, demo: bool) -> tuple[AppConfig, ProjectPaths]:
     paths = project_paths(root, demo=demo)
     load_dotenv(paths.root / ".env")
-    paths.ensure()
+    try:
+        paths.ensure()
+    except ProjectNotFoundError as exc:
+        _fail(str(exc))
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)-7s %(message)s",
@@ -276,15 +309,13 @@ def regime_run(
     root: RootOption = None,
 ) -> None:
     """Bestimmt das Regime je Monat und schreibt den Bericht nach reports/regime_a_latest.md."""
-    import pandas as pd
-
     from navigator.regimes.method_a import current_state, load_and_run, write_report
 
     if method not in ("a", "b", "both"):
         typer.echo("--method muss a, b oder both sein.")
         raise typer.Exit(code=2)
     config, paths = _setup(root, demo)
-    stamp = pd.Timestamp(asof) if asof else None
+    stamp = parse_date(asof)
     result = load_and_run(config, paths, start, stamp)
     md_path, csv_path = write_report(config, paths, result, None)
     for key, value in current_state(result).items():
@@ -318,42 +349,54 @@ def recommend(
         bool, typer.Option("--overlay/--no-overlay", help="Schuldenzyklus-Overlay einbeziehen")
     ] = True,
     portfolio: Annotated[
-        Path | None, typer.Option("--portfolio", help="CSV mit Spalten asset,weight (aktuell)")
+        Path | None,
+        typer.Option(
+            "--portfolio",
+            help="CSV mit Klasse und Betrag oder Gewicht (Standard: portfolio.csv, falls da)",
+        ),
     ] = None,
     simulations: Annotated[
-        int | None, typer.Option("--simulations", help="Resampling-Simulationen (Standard 500)")
+        int | None,
+        typer.Option("--simulations", help="Resampling der Gegenprobe (Standard 200, 0 = aus)"),
     ] = None,
     demo: DemoOption = False,
     root: RootOption = None,
 ) -> None:
-    """Empfehlungen in drei Formen (Ampel, Tilts, Zielgewichte), mit und ohne Overlay."""
-    import pandas as pd
-
-    from navigator.allocation.recommend import load_and_recommend, write_report
-
-    config, paths = _setup(root, demo)
-    current = None
-    if portfolio is not None:
-        frame = pd.read_csv(portfolio)
-        current = frame.set_index("asset")["weight"].astype(float)
-        current = current / current.sum()
-    stamp = pd.Timestamp(asof) if asof else None
-    rec = load_and_recommend(config, paths, stamp, overlay, current, simulations)
-    md, csv = write_report(config, paths, rec)
+    """Empfohlene Gewichte mit Begründung und, mit Portfolio, die Umschichtungsliste."""
+    from navigator.allocation.portfolio import read_portfolio
+    from navigator.allocation.recommend import load_and_recommend, variant_label, write_report
+    from navigator.formatting import pct, pp
     from navigator.reporting.views import recommendation_view, snapshot_path
 
+    config, paths = _setup(root, demo)
+    stamp = parse_date(asof)
+    source = portfolio or (paths.portfolio if paths.portfolio.exists() else None)
+    try:
+        current = None if source is None else read_portfolio(source, config)
+    except ValueError as exc:
+        _fail(str(exc))
+    rec = load_and_recommend(config, paths, stamp, overlay, current, simulations)
+    md, csv = write_report(config, paths, rec)
     recommendation_view(rec, config).save(snapshot_path(paths.reports, "recommend"))
-    key = "ab+overlay" if "ab+overlay" in rec.variants else next(iter(rec.variants))
-    variant = rec.variants[key]
+    variant = rec.variants[rec.main]
+    names = {k: a.name for k, a in config.universe.assets.items()}
+    typer.echo("")
+    typer.echo(f"Stichtag {rec.asof:%d.%m.%Y}, {variant_label(rec.main)}")
+    typer.echo(rec.situation)
+    typer.echo("")
     for asset, weight in variant.target.weights.sort_values(ascending=False).items():
         typer.echo(
-            f"{asset:<24} Ziel {weight:6.1%}  Basis {rec.base.weights.get(asset, 0.0):6.1%}  "
-            f"Ampel {variant.lights[asset]}"
+            f"{names[str(asset)]:<48} Ziel {pct(weight):>7}  "
+            f"Abweichung {pp(variant.target.active[asset]):>9}  {variant.light_text(str(asset))}"
         )
     failed = [k for k, v in variant.target.checks.items() if not v]
     typer.echo(
-        "Restriktionen: " + ("alle eingehalten" if not failed else "VERLETZT: " + ", ".join(failed))
+        "Prüfungen: " + ("alle eingehalten" if not failed else "VERLETZT: " + ", ".join(failed))
     )
+    for note in variant.target.notes:
+        typer.echo(f"Hinweis: {note}")
+    if rec.trades is not None:
+        typer.echo(rec.trades.message)
     typer.echo(f"Bericht: {md}; Zielgewichte: {csv}")
     if paths.demo:
         typer.echo("DEMO-DATEN: synthetische Reihen, keine Aussage über Märkte.")
@@ -365,21 +408,16 @@ def backtest(
     placebo: Annotated[
         int | None, typer.Option("--placebo", help="Placebo-Folgen (Standard 1000)")
     ] = None,
-    simulations: Annotated[
-        int | None, typer.Option("--simulations", help="Resampling je Entscheidung")
-    ] = None,
     demo: DemoOption = False,
     root: RootOption = None,
 ) -> None:
     """Backtest aller Vergleichsstrategien; Bericht reports/backtest_latest.html."""
-    import pandas as pd
-
+    from navigator.allocation.recommend import month_end
     from navigator.backtest.run import load_inputs, run_backtest, write_report
 
     config, paths = _setup(root, demo)
-    end = pd.Timestamp(asof) if asof else pd.Timestamp.today().normalize() - pd.offsets.MonthEnd(1)
-    inputs = load_inputs(config, paths, end)
-    result = run_backtest(config, inputs, placebo, simulations)
+    inputs = load_inputs(config, paths, month_end(parse_date(asof)))
+    result = run_backtest(config, inputs, placebo)
     md, page = write_report(config, paths, result)
     from navigator.reporting.views import backtest_view, snapshot_path
 
@@ -409,13 +447,21 @@ def dashboard(
     """Interaktives Dashboard (Streamlit) mit sechs Reitern; liest die Schnappschüsse."""
     import os
     import subprocess
-    import sys
 
     _, paths = _setup(root, demo)
     app_path = Path(__file__).parent / "dashboard" / "app.py"
     env = {**os.environ, "NAVIGATOR_ROOT": str(paths.root), "NAVIGATOR_DEMO": "1" if demo else "0"}
-    command = [sys.executable, "-m", "streamlit", "run", str(app_path), "--server.port", str(port)]
-    raise typer.Exit(subprocess.call(command, env=env))
+    command = [sys.executable, "-m", "streamlit", "run", str(app_path)]
+    command += ["--server.port", str(port), "--server.address", "localhost"]
+    command += ["--browser.gatherUsageStats", "false", "--client.toolbarMode", "viewer"]
+    typer.echo(f"Dashboard: http://localhost:{port}")
+    typer.echo("Beenden: Knopf „Programm beenden“ in der Seitenleiste oder hier Strg + C.")
+    try:
+        code = subprocess.call(command, env=env)
+    except KeyboardInterrupt:
+        code = 0
+    # 15/-15: über den Knopf „Programm beenden“ geschlossen
+    raise typer.Exit(0 if abs(code) == 15 else code)
 
 
 @app.command()
@@ -425,22 +471,21 @@ def monthly(
         typer.Option("--asof", help="Stichtag JJJJ-MM-TT (Standard: letztes Monatsende)"),
     ] = None,
     backtest: Annotated[
-        bool, typer.Option("--backtest/--no-backtest", help="Backtest mitrechnen (ca. 30 Min.)")
+        bool, typer.Option("--backtest/--no-backtest", help="Backtest mitrechnen (einige Minuten)")
     ] = False,
     simulations: Annotated[
-        int | None, typer.Option("--simulations", help="Resampling-Simulationen (Standard 500)")
+        int | None,
+        typer.Option("--simulations", help="Resampling der Gegenprobe (Standard 200, 0 = aus)"),
     ] = None,
     demo: DemoOption = False,
     root: RootOption = None,
 ) -> None:
     """Monatslauf ohne Eingriffe: Datenabruf, Validierung, Regime, Schuldenzyklus, Empfehlung,
     Monatsbericht (reports/monthly_latest.md und .html)."""
-    import pandas as pd
-
     from navigator.monthly import run_monthly
 
     config, paths = _setup(root, demo)
-    stamp = pd.Timestamp(asof) if asof else None
+    stamp = parse_date(asof)
     run = run_monthly(config, paths, stamp, simulations, backtest)
     for step in run.steps:
         typer.echo(f"{step.name:<16} {step.status:<12} {step.seconds:6.0f} s  {step.message}")
@@ -463,12 +508,10 @@ def debt_run(
     root: RootOption = None,
 ) -> None:
     """Schuldenstress-Score und Phase je Land, Kalibrierung, Overlay (reports/debt_latest.md)."""
-    import pandas as pd
-
     from navigator.reporting.debt import run_debt, write_report
 
     config, paths = _setup(root, demo)
-    stamp = pd.Timestamp(asof) if asof else None
+    stamp = parse_date(asof)
     run = run_debt(config, paths, stamp, with_overlay=overlay)
     md_path, csv_path = write_report(config, paths, run, stamp)
     for country, row in run.current.iterrows():

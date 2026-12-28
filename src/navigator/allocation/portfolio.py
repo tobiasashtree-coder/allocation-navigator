@@ -1,0 +1,217 @@
+"""Ist-Portfolio einlesen und Umschichtungsliste zum Ziel berechnen (Spezifikation 7.3 iii)."""
+
+from __future__ import annotations
+
+import csv
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from navigator.allocation.chain import caps_array, rebalance_core
+from navigator.config import AppConfig
+from navigator.formatting import de, pct
+
+FILE_NAME = "portfolio.csv"
+CLASS_COLUMNS = ("asset", "klasse", "kürzel", "kuerzel", "assetklasse", "name")
+AMOUNT_COLUMNS = ("betrag", "wert", "amount", "marktwert")
+WEIGHT_COLUMNS = ("weight", "gewicht", "gewicht %", "anteil", "anteil %")
+
+
+class PortfolioError(ValueError):
+    """Verständliche Meldung zu einer nicht lesbaren Portfolio-Datei."""
+
+
+@dataclass
+class Portfolio:
+    """Aktuelle Gewichte (Summe 1, inklusive ``cash``) und, falls bekannt, der Gesamtwert."""
+
+    weights: pd.Series
+    total: float | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+def _number(text: str) -> float:
+    """Zahl in deutscher oder englischer Schreibweise („1.234,56“, „1,234.56“, „12,5 %“)."""
+    raw = text.replace("%", "").replace("€", "").replace("\u00a0", "").replace(" ", "").strip()
+    if not raw:
+        return 0.0
+    if "," in raw and "." in raw:
+        decimal = "," if raw.rfind(",") > raw.rfind(".") else "."
+        raw = raw.replace("." if decimal == "," else ",", "").replace(",", ".")
+    elif "," in raw:
+        raw = raw.replace(",", ".")
+    elif re.fullmatch(r"[1-9]\d{0,2}(\.\d{3})+", raw):  # „50.000“ ist deutsch für 50000
+        raw = raw.replace(".", "")
+    return float(raw)
+
+
+def asset_key(text: str, config: AppConfig) -> str | None:
+    """Kürzel zu einem Kürzel oder Klassennamen (Groß-/Kleinschreibung egal)."""
+    wanted = text.strip().casefold()
+    for key, spec in config.universe.assets.items():
+        if wanted in (key.casefold(), spec.name.casefold()):
+            return key
+    return None
+
+
+def _read_text(path: Path) -> str:
+    data = path.read_bytes()
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    raise PortfolioError(f"{path.name}: Zeichensatz nicht lesbar, bitte als CSV (UTF-8) speichern.")
+
+
+def read_portfolio(path: Path, config: AppConfig) -> Portfolio:
+    """Liest eine Portfolio-CSV (Trennzeichen ``;``, ``,`` oder Tab; Excel-Export geht).
+
+    Spalte 1: Klasse (Name oder Kürzel). Spalte 2: Betrag oder Gewicht. Unbekannte Klassen
+    führen zu einer Fehlermeldung, damit nie unbemerkt ein Teil des Vermögens fehlt.
+    """
+    if not path.exists():
+        raise PortfolioError(f"Portfolio-Datei nicht gefunden: {path}")
+    lines = [line for line in _read_text(path).splitlines() if line.strip()]
+    if len(lines) < 2:
+        raise PortfolioError(f"{path.name}: Kopfzeile und mindestens eine Zeile erwartet.")
+    header = lines[0]
+    delimiter = max((";", "\t", ","), key=header.count)
+    rows = list(csv.reader(lines, delimiter=delimiter))
+    columns = [c.strip().casefold() for c in rows[0]]
+    col_class = next((i for i, c in enumerate(columns) if c in CLASS_COLUMNS), None)
+    col_amount = next(
+        (i for i, c in enumerate(columns) if c.split(" in ")[0] in AMOUNT_COLUMNS), None
+    )
+    col_weight = next((i for i, c in enumerate(columns) if c in WEIGHT_COLUMNS), None)
+    col_value = col_amount if col_amount is not None else col_weight
+    if col_class is None or col_value is None:
+        raise PortfolioError(
+            f"{path.name}: Es fehlen Spalten. Erwartet werden „Klasse“ und „Betrag“ "
+            f"(oder „Gewicht“), gefunden: {', '.join(rows[0])}."
+        )
+    values: dict[str, float] = {}
+    unknown: list[str] = []
+    for number, row in enumerate(rows[1:], start=2):
+        if len(row) <= max(col_class, col_value) or not row[col_class].strip():
+            continue
+        if len(row) > len(rows[0]):
+            raise PortfolioError(
+                f"{path.name}, Zeile {number}: mehr Spalten als in der Kopfzeile. Bei Beträgen "
+                "mit Dezimalkomma bitte Semikolon als Trennzeichen verwenden."
+            )
+        key = asset_key(row[col_class], config)
+        if key is None:
+            unknown.append(row[col_class].strip())
+            continue
+        try:
+            value = _number(row[col_value])
+        except ValueError:
+            raise PortfolioError(
+                f"{path.name}, Zeile {number}: „{row[col_value]}“ ist keine Zahl."
+            ) from None
+        if value < 0:
+            raise PortfolioError(f"{path.name}, Zeile {number}: negativer Wert ist nicht erlaubt.")
+        values[key] = values.get(key, 0.0) + value
+    if unknown:
+        names = ", ".join(a.name for a in config.universe.assets.values())
+        raise PortfolioError(
+            f"{path.name}: unbekannte Klasse(n): {', '.join(unknown)}. Erlaubt sind: {names}."
+        )
+    return portfolio_from_values(values, is_amount=col_amount is not None)
+
+
+def portfolio_from_values(values: dict[str, float], is_amount: bool = True) -> Portfolio:
+    """Portfolio aus Beträgen (oder Gewichten) je Klasse."""
+    series = pd.Series(values, dtype="float64")
+    total = float(series.sum()) if len(series) else 0.0
+    if total <= 0:
+        raise PortfolioError("Das Portfolio ist leer (Summe 0).")
+    percent = abs(total - 100) < 0.5  # Prozentwerte statt Beträgen eingetragen
+    return Portfolio(series / total, total if is_amount and not percent else None)
+
+
+def write_portfolio(path: Path, values: dict[str, float], config: AppConfig) -> Path:
+    """Schreibt ein Portfolio so, dass deutsches Excel es direkt öffnet."""
+    with path.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.writer(handle, delimiter=";")
+        writer.writerow(["Klasse", "Betrag"])
+        for key, spec in config.universe.enabled_assets().items():
+            writer.writerow([spec.name, f"{values.get(key, 0.0):.2f}".replace(".", ",")])
+    return path
+
+
+@dataclass
+class TradePlan:
+    """Umschichtungen vom Ist-Portfolio zum Ziel."""
+
+    table: pd.DataFrame  # Klasse, Ist, Ziel, Änderung, Neu, Aktion, Betrag
+    needed: bool
+    turnover: float
+    message: str
+    notes: list[str] = field(default_factory=list)
+
+
+def _quarter_end(asof: pd.Timestamp) -> pd.Timestamp:
+    return asof + pd.offsets.QuarterEnd(0)
+
+
+def trade_plan(
+    portfolio: Portfolio, target: pd.Series, config: AppConfig, asof: pd.Timestamp
+) -> TradePlan:
+    """Umschichtungsliste mit No-Trade-Band und Umschlaggrenze (E-91)."""
+    out = config.base.outputs["target_weights"]
+    band = float(out.get("no_trade_band_pp", 2.0)) / 100.0
+    limit = float(out.get("turnover_max_quarter", 0.20))
+    assets = list(target.index) + [a for a in portfolio.weights.index if a not in target.index]
+    cur = portfolio.weights.reindex(assets).fillna(0.0).to_numpy()
+    tgt = target.reindex(assets).fillna(0.0).to_numpy()
+    is_cash = np.array([a == "cash" for a in assets])
+    caps = caps_array(config, assets)
+    new = rebalance_core(cur, tgt, caps, band, limit, is_cash)
+    delta = new - cur
+    # Umschlaggrenze aktiv? Vergleich mit dem unbeschränkten Schritt.
+    full = rebalance_core(cur, tgt, caps, band, 0.0, is_cash)
+    names = {k: a.name for k, a in config.universe.assets.items()}
+    up = np.where(is_cash, "aufbauen", "kaufen")
+    down = np.where(is_cash, "anlegen", "verkaufen")
+    table = pd.DataFrame(
+        {
+            "Klasse": [names.get(a, a) for a in assets],
+            "Ist": cur,
+            "Ziel": tgt,
+            "Änderung": delta,
+            "Neu": new,
+            "Aktion": np.where(delta > 5e-5, up, np.where(delta < -5e-5, down, "–")),
+        },
+        index=pd.Index(assets, name="asset"),
+    )
+    if portfolio.total is not None:
+        table["Betrag"] = delta * portfolio.total
+    needed = bool((np.abs(delta) > 5e-5).any())
+    sells = float(np.where((delta < 0) & ~is_cash, -delta, 0.0).sum())
+    notes = []
+    if needed and not np.allclose(full, new, atol=1e-9):
+        notes.append(
+            f"Die Umschlaggrenze ({pct(limit, 0)} je Quartal) greift: erster Schritt Richtung "
+            "Ziel, der Rest folgt in den nächsten Quartalen."
+        )
+    largest = float(np.abs(tgt - cur).max())
+    due = _quarter_end(asof)
+    if not needed:
+        message = (
+            f"Kein Handlungsbedarf: Keine Klasse weicht um {de(band * 100, 0)} Prozentpunkte "
+            f"oder mehr vom Ziel ab (größte Abweichung {de(largest * 100)} Pp.)."
+        )
+    else:
+        count = int((np.abs(delta) > 5e-5).sum())
+        when = (
+            "Der Stichtag ist ein Quartalsende, also ein regulärer Umschichtungstermin."
+            if asof == due
+            else f"Regulärer Umschichtungstermin ist das Quartalsende ({due:%d.%m.%Y})."
+        )
+        message = f"Handlungsbedarf: {count} Klassen anpassen, Umschlag {pct(sells)}. {when}"
+    return TradePlan(table, needed, sells, message, notes)

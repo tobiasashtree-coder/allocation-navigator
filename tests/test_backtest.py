@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from navigator.backtest.engine import Decider, Inputs, placebo_sequences, rebalance_dates, simulate
+from navigator.allocation.chain import build_target
+from navigator.backtest.engine import Decider, Inputs, placebo_orders, rebalance_dates, simulate
 from navigator.backtest.metrics import deflated_sharpe, metrics
 from navigator.backtest.run import run_backtest
 from navigator.config import QUADRANTS, AppConfig
@@ -40,19 +41,33 @@ def test_metrics_basic() -> None:
     assert 0 <= deflated_sharpe(r, 10, 0.01) <= 1
 
 
-def test_placebo_preserves_dwell_times() -> None:
-    regimes = pd.Series(["a"] * 5 + ["b"] * 3 + ["c"] * 7, index=range(15))
-    seqs = placebo_sequences(regimes, 20, 1)
-    for seq in seqs:
-        assert len(seq) == 15
-        lengths = sorted((seq != seq.shift()).cumsum().value_counts().tolist())
-        assert sum(lengths) == 15
+def test_placebo_keeps_episodes_intact() -> None:
+    """Jede Folge ist eine Umordnung ganzer Episoden; innerhalb bleiben die Monate in Folge."""
+    regimes = pd.Series(["a"] * 5 + ["b"] * 3 + ["c"] * 7)
+    orders = placebo_orders(regimes, 20, 1)
+    for order in orders:
+        assert sorted(order) == list(range(15))
+        jumps = int((np.diff(order) != 1).sum())
+        assert jumps <= 2
+    assert len({tuple(o) for o in orders}) > 1
+
+
+def test_backtest_uses_the_same_chain_as_the_recommendation(config: AppConfig) -> None:
+    inputs = _inputs(config)
+    when = inputs.returns.index[-1]
+    decider = Decider(config, inputs)
+    probs = inputs.probs["a"].loc[when]
+    probs = probs.rename(lambda c: str(c).removeprefix("p_"))
+    target = build_target(decider.base(when), config, probs, 0.5)
+    pd.testing.assert_series_equal(
+        decider.regime("ab", False)(when), target.weights, check_names=False, atol=1e-12
+    )
 
 
 def test_costs_and_drift(config: AppConfig) -> None:
     inputs = _inputs(config)
     dates = rebalance_dates(inputs.returns.index, "2006-01", "quarterly")
-    decider = Decider(config, inputs, 2)
+    decider = Decider(config, inputs)
     result = simulate(
         "Basis", inputs.returns, decider.static_base, dates, dict(config.backtest.costs_bps), 0.0
     )
@@ -84,14 +99,14 @@ def test_no_lookahead_in_backtest_decisions(config: AppConfig) -> None:
     changed.debt_scores.loc[later] = 10.0
     dates = rebalance_dates(inputs.returns.index, "2006-01", "quarterly")
     costs = dict(config.backtest.costs_bps)
-    for build in ("static", "ab+overlay", "tilt"):
+    for build in ("static", "ab+overlay", "ab"):
         runs = []
         for data in (inputs, changed):
-            d = Decider(config, data, 3)
+            d = Decider(config, data)
             fn = {
                 "static": d.static_base,
                 "ab+overlay": d.regime("ab", True),
-                "tilt": d.tilt_strategy(lambda t, d=d: d.probs("ab", t)),
+                "ab": d.regime("ab", False),
             }[build]
             runs.append(simulate(build, data.returns, fn, dates, costs, 0.02))
         a, b = runs
@@ -104,8 +119,10 @@ def test_no_lookahead_in_backtest_decisions(config: AppConfig) -> None:
 def test_run_backtest_small(config: AppConfig) -> None:
     custom = config.model_copy(deep=True)
     custom.backtest.periods["long_history_start"] = "2006-01"
-    result = run_backtest(custom, _inputs(custom), placebo_runs=3, simulations=2, sensitivity=False)
+    result = run_backtest(custom, _inputs(custom), placebo_runs=3, sensitivity=True)
     assert "Voraussicht (nicht umsetzbar)" in result.strategies
     assert not result.strategies["Voraussicht (nicht umsetzbar)"].implementable
-    assert len(result.placebo_sharpes) == 3
+    assert len(result.placebo) == 3
+    assert len(result.sensitivity) == 10
+    assert result.n_trials == 8 + 10 + int(custom.backtest.robustness["prior_trials"])
     assert 0 < result.placebo_p <= 1

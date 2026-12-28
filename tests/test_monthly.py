@@ -8,8 +8,10 @@ from pathlib import Path
 import pandas as pd
 from typer.testing import CliRunner
 
+from navigator.allocation.portfolio import write_portfolio
 from navigator.cli import app
-from navigator.monthly import MonthlyRun, previous_snapshot
+from navigator.config import load_config
+from navigator.monthly import MonthlyRun, Step, previous_snapshot, write_monthly_report
 from navigator.paths import ProjectPaths
 
 runner = CliRunner()
@@ -35,7 +37,7 @@ def test_monthly_runs_end_to_end(demo_project: ProjectPaths, tmp_path: Path) -> 
         assert step in result.output
     reports = root / "reports_demo"
     text = (reports / "monthly_latest.md").read_text(encoding="utf-8")
-    assert "Empfohlene Gewichtung zum Stichtag 2026-09-30" in text
+    assert "Empfohlene Gewichtung zum Stichtag 30.09.2026" in text
     assert "DEMO-DATEN" in text
     assert (reports / "monthly_latest.html").exists()
     assert (reports / "monthly" / "2026-09-30.md").exists()
@@ -43,7 +45,7 @@ def test_monthly_runs_end_to_end(demo_project: ProjectPaths, tmp_path: Path) -> 
     # zweiter Monat: Vergleich mit dem Vormonat erscheint
     second = runner.invoke(
         app,
-        ["monthly", "--demo", "--root", str(root), "--simulations", "5", "--asof", "2026-10-31"],
+        ["monthly", "--demo", "--root", str(root), "--simulations", "5", "--asof", "31.10.2026"],
     )
     assert second.exit_code == 0, second.output
     text = (reports / "monthly_latest.md").read_text(encoding="utf-8")
@@ -51,6 +53,24 @@ def test_monthly_runs_end_to_end(demo_project: ProjectPaths, tmp_path: Path) -> 
     assert previous_snapshot(reports, "2026-10-31") is not None
     again = runner.invoke(app, ["report", "--demo", "--root", str(root)])
     assert again.exit_code == 0, again.output
+    _check_stale_and_portfolio(root, reports)
+
+
+def _check_stale_and_portfolio(root: Path, reports: Path) -> None:
+    """Gescheiterte Empfehlung: deutlich „VERALTET“, Archiv bleibt; Portfolio ergibt Aktionen."""
+    config = load_config(root / "config")
+    paths = ProjectPaths(root=root, demo=True)
+    archive = reports / "monthly" / "2026-10-31.md"
+    before = archive.read_text(encoding="utf-8")
+    failed = MonthlyRun()
+    failed.steps.append(Step("Empfehlung", "Fehler", 0.0, "kaputt"))
+    write_portfolio(paths.portfolio, {"cash": 1000.0}, config)
+    text = write_monthly_report(config, paths, failed).read_text(encoding="utf-8")
+    assert "VERALTET" in text and "Handlungsbedarf" in text
+    assert archive.read_text(encoding="utf-8") == before
+    paths.portfolio.write_text("Klasse;Betrag\nAktien Mars;5\n", encoding="utf-8")
+    text = write_monthly_report(config, paths, None).read_text(encoding="utf-8")
+    assert "Portfolio nicht lesbar" in text and "Aktien Mars" in text
 
 
 def test_failed_step_is_reported_and_dependents_skipped() -> None:

@@ -16,9 +16,8 @@ periods:
 rebalancing:
   analysis: monthly
   frequency: quarterly
-  no_trade_band_pp: 2.0
+  # No-Trade-Band und Umschlaggrenze: base.yaml, outputs.target_weights (wie in der Empfehlung)
   execution: first_trading_day_close_t_plus_1   # mit Monatsdaten: Rendite ab dem Folgemonat
-  resampling_simulations: 30         # Resampling je Entscheidung (statt 500, Laufzeit; E-81)
 
 # Transaktionskosten je Klasse in Basispunkten (einfacher Weg).
 costs_bps:
@@ -45,7 +44,6 @@ benchmarks:
   static_base: true
   method_a: true
   method_b: true
-  combined: true
   combined_with_overlay: true
   sixty_forty: {equity: msci_world, bonds: bond_eur_long, weights: [0.6, 0.4]}
   equal_weight: true
@@ -60,4 +58,5 @@ placebo:
 robustness:
   sensitivity_range: 0.5             # zentrale Parameter jeweils ±50 %
   deflated_sharpe: true
+  prior_trials: 15                   # Varianten des ersten Backtests (18.11.2026)
   lookahead_test: true

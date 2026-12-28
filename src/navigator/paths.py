@@ -12,6 +12,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+class ProjectNotFoundError(FileNotFoundError):
+    """Der Ordner enthält kein Projekt."""
+
+
 def find_project_root(start: Path | None = None) -> Path:
     """Liefert die Projektwurzel (Ordner mit ``config/``)."""
     env = os.environ.get("NAVIGATOR_HOME")
@@ -80,8 +84,18 @@ class ProjectPaths:
         """Berichte (Validierung, später Monatsberichte)."""
         return self.root / ("reports_demo" if self.demo else "reports")
 
+    @property
+    def portfolio(self) -> Path:
+        """Aktuelles Portfolio des Nutzers (bleibt lokal, nicht in Git)."""
+        return self.root / ("portfolio_demo.csv" if self.demo else "portfolio.csv")
+
     def ensure(self) -> None:
-        """Legt alle Datenverzeichnisse an."""
+        """Legt alle Datenverzeichnisse an; nur in einem Projektordner, nie irgendwo sonst."""
+        if not (self.config / "universe.yaml").exists():
+            raise ProjectNotFoundError(
+                f"In „{self.root}“ liegt kein Allokations-Navigator (config/universe.yaml fehlt). "
+                "Bitte in den Projektordner wechseln oder --root angeben."
+            )
         for path in (self.raw, self.static, self.pit, self.snapshots, self.runs, self.reports):
             path.mkdir(parents=True, exist_ok=True)
 

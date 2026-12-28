@@ -16,19 +16,18 @@ import numpy as np
 import pandas as pd
 
 from navigator.allocation.base import BaseAllocation, base_allocation, covariance
-from navigator.allocation.engine import (
-    assumption_returns,
-    black_litterman,
-    historical_regime_returns,
-    james_stein,
-    target_weights,
-    tilts,
+from navigator.allocation.chain import (
+    caps_array,
+    expectation_matrix,
+    rebalance_core,
+    tilt_core,
+    tilt_limits,
 )
 from navigator.allocation.overlay import apply_overlay, enforce_caps
-from navigator.allocation.recommend import excess_returns, regime_view
+from navigator.allocation.recommend import conviction_at, probabilities_at
 from navigator.config import QUADRANTS, AppConfig
 
-WeightFn = Callable[[pd.Timestamp, pd.Series], pd.Series]
+WeightFn = Callable[[pd.Timestamp], pd.Series]
 
 
 @dataclass
@@ -38,7 +37,7 @@ class Inputs:
     returns: pd.DataFrame  # Monatsrenditen in Basiswährung, inkl. cash
     probs: dict[str, pd.DataFrame]  # "a", "b": Spalten p_<Quadrant>
     conviction: pd.Series
-    regimes: pd.Series  # Methode A, für historische Regime-Renditen
+    regimes: pd.Series  # Methode A, führender Quadrant (Placebo, Voraussicht, Bericht)
     debt_phase: pd.Series = field(default_factory=pd.Series)  # US, gemessen, je Monatsende
     debt_scores: pd.DataFrame = field(default_factory=pd.DataFrame)  # Länder je Monatsende
 
@@ -74,69 +73,89 @@ def simulate(
     band: float,
     implementable: bool = True,
     note: str = "",
+    caps: dict[str, float] | None = None,
+    turnover_max: float = 0.0,
 ) -> StrategyResult:
-    """Läuft die Strategie über die Historie; ``decide(t, aktuelle Gewichte)`` sieht nur ≤ t."""
-    index = returns.index
-    start = dates[0]
-    months = [d for d in index if d > start]
-    current = pd.Series(dtype="float64")
-    decision_set = set(dates)
-    gross, net, turn, cost, rows = {}, {}, {}, {}, {}
-    pending: pd.Series | None = None
-    t = start
-    target = decide(t, current)
-    pending = target
-    for month in months:
+    """Läuft die Strategie über die Historie; ``decide(t)`` liefert das Ziel und sieht nur ≤ t.
+
+    Vom Bestand zum Ziel geht es mit derselben Regel wie in der Empfehlung
+    (``rebalance_core``: No-Trade-Band, Umschlaggrenze; ``turnover_max`` 0 = keine Grenze).
+    """
+    columns = list(returns.columns)
+    matrix = returns.to_numpy(dtype=float)
+    cash = matrix[:, columns.index("cash")] if "cash" in columns else np.zeros(len(returns))
+    matrix = np.where(np.isnan(matrix), np.nan_to_num(cash)[:, None], matrix)
+    cost_rate = np.array([costs_bps.get(c, 0.0) / 1e4 for c in columns])
+    cap = np.array([(caps or {}).get(c, 1.0) for c in columns])
+    position = {c: i for i, c in enumerate(columns)}
+
+    def vector(weights: pd.Series) -> np.ndarray:
+        out = np.zeros(len(columns))
+        out[[position[str(a)] for a in weights.index]] = weights.to_numpy(dtype=float)
+        return out
+
+    first = returns.index.get_loc(dates[0])
+    assert isinstance(first, int)
+    months = returns.index[first + 1 :]
+    decisions = set(dates)
+    n = len(months)
+    gross, turn, cost = np.zeros(n), np.zeros(n), np.zeros(n)
+    held = np.zeros((n, len(columns)))
+    current = np.zeros(len(columns))
+    pending: np.ndarray | None = vector(decide(dates[0]))
+    for k, month in enumerate(months):
         if pending is not None:
-            new = pending.reindex(pending.index.union(current.index)).fillna(0.0)
-            old = current.reindex(new.index).fillna(0.0)
-            delta = new - old
-            if band > 0 and not current.empty:
-                keep = delta.abs() < band
-                if keep.any() and (~keep).any():
-                    new[keep] = old[keep]
-                    movers = new[~keep]
-                    new[~keep] = movers + (1.0 - new.sum()) * movers / movers.sum()
-                    delta = new - old
-            c = float(sum(abs(v) * costs_bps.get(str(k), 0.0) / 1e4 for k, v in delta.items()))
-            turn[month] = 0.5 * float(delta.abs().sum())
-            cost[month] = c
-            current = new[new > 1e-12]
-            pending = None
-        else:
-            turn[month], cost[month] = 0.0, 0.0
-        r = returns.loc[month].reindex(current.index)
-        r = r.fillna(returns.loc[month].get("cash", 0.0))
-        port = float((current * r).sum())
-        rows[month] = current
-        gross[month] = port
-        net[month] = port - cost[month]
-        grown = current * (1 + r)
-        current = grown / grown.sum()
-        if month in decision_set:
-            pending = decide(month, current)
+            invested = current.sum() > 0
+            new = rebalance_core(current, pending, cap, band, turnover_max) if invested else pending
+            delta = np.abs(new - current)
+            turn[k], cost[k] = 0.5 * delta.sum(), float(delta @ cost_rate)
+            current, pending = new, None
+        held[k] = current
+        r = matrix[first + 1 + k]
+        gross[k] = float(current @ r)
+        current = current * (1 + r)
+        current = current / current.sum()
+        if month in decisions:
+            pending = vector(decide(month))
     return StrategyResult(
         name,
-        pd.Series(net),
-        pd.Series(gross),
-        pd.DataFrame(rows).T.fillna(0.0),
-        pd.Series(turn),
-        pd.Series(cost),
+        pd.Series(gross - cost, index=months),
+        pd.Series(gross, index=months),
+        pd.DataFrame(held, index=months, columns=columns),
+        pd.Series(turn, index=months),
+        pd.Series(cost, index=months),
         implementable,
         note,
     )
 
 
 # --------------------------------------------------------------------- Entscheidungsregeln
-class Decider:
-    """Gemeinsame Bausteine der Strategien je Stichtag (Cache für die Basis)."""
+@dataclass
+class _Frame:
+    """Vorberechnete Größen eines Stichtags für den schnellen Regime-Tilt."""
 
-    def __init__(self, config: AppConfig, inputs: Inputs, simulations: int) -> None:
+    assets: list[str]
+    base: np.ndarray
+    cov: np.ndarray
+    expectations: np.ndarray
+    limits: np.ndarray
+    caps: np.ndarray
+
+
+class Decider:
+    """Bausteine der Strategien je Stichtag; dieselbe Kette wie die Empfehlung."""
+
+    def __init__(self, config: AppConfig, inputs: Inputs) -> None:
         self.config = config
         self.inputs = inputs
-        self.simulations = simulations
+        out = config.base.outputs
+        self.scale = float(out["tilts"].get("scale", 1.0))
+        self.te_max = float(out["target_weights"].get("tracking_error_max", 0.03))
         self._base: dict[pd.Timestamp, BaseAllocation] = {}
-        self._tables: dict[pd.Timestamp, pd.DataFrame] = {}
+        self._frames: dict[pd.Timestamp, _Frame] = {}
+        # E-80: die manuelle Einschätzung stammt von 2026 und wäre früher Look-ahead
+        self._measured = config.model_copy(deep=True)
+        self._measured.debt_cycle.phase_source = "measured"
 
     def known_returns(self, t: pd.Timestamp) -> pd.DataFrame:
         return self.inputs.returns[self.inputs.returns.index <= t]
@@ -146,100 +165,88 @@ class Decider:
             self._base[t] = base_allocation(self.known_returns(t), self.config)
         return self._base[t]
 
-    def probs(self, method: str, t: pd.Timestamp) -> pd.Series | None:
-        frames = []
-        for m in ("a", "b") if method == "ab" else (method,):
-            frame = self.inputs.probs.get(m)
-            if frame is None:
-                continue
-            known = frame[frame.index <= t].dropna(how="all")
-            if known.empty:
-                continue
-            row = known.iloc[-1]
-            frames.append(pd.Series({q: float(row.get(f"p_{q}", np.nan)) for q in QUADRANTS}))
-        if not frames:
+    def frame(self, t: pd.Timestamp) -> _Frame:
+        if t not in self._frames:
+            base = self.base(t)
+            assets = list(base.cov.index)
+            weights = base.weights.reindex(assets).fillna(0.0).to_numpy()
+            self._frames[t] = _Frame(
+                assets,
+                weights / weights.sum(),
+                base.cov.to_numpy(),
+                expectation_matrix(self.config, assets),
+                tilt_limits(self.config, assets),
+                caps_array(self.config, assets),
+            )
+        return self._frames[t]
+
+    def probs(self, method: str, t: pd.Timestamp) -> np.ndarray | None:
+        frame = self.inputs.probs.get(method)
+        value = None if frame is None else probabilities_at(frame, t)
+        if value is None or value.isna().any():
             return None
-        return sum(frames[1:], frames[0]) / len(frames)
+        return np.asarray(value.to_numpy(dtype=float) / float(value.sum()))
 
     def conviction(self, t: pd.Timestamp) -> float:
-        known = self.inputs.conviction[self.inputs.conviction.index <= t].dropna()
-        return float(known.iloc[-1]) if not known.empty else 0.0
+        return conviction_at(self.inputs.conviction, t)
 
-    def regime_table(self, t: pd.Timestamp, base: BaseAllocation) -> pd.DataFrame:
-        if t in self._tables:
-            return self._tables[t]
-        self._tables[t] = self._regime_table(t, base)
-        return self._tables[t]
-
-    def _regime_table(self, t: pd.Timestamp, base: BaseAllocation) -> pd.DataFrame:
-        assets = list(base.cov.index)
-        excess = excess_returns(self.known_returns(t)).reindex(columns=assets)
-        regimes = self.inputs.regimes[self.inputs.regimes.index <= t]
-        hist, counts = historical_regime_returns(excess, regimes)
-        target = assumption_returns(self.config, assets)
-        table, _ = james_stein(hist, counts, target, excess.var())
-        weight = float(self.config.base.black_litterman.get("bitcoin_prior_weight", 0.8))
-        if "bitcoin" in table.index:
-            table.loc["bitcoin"] = target.loc["bitcoin"] + (1 - weight) * (
-                table.loc["bitcoin"] - target.loc["bitcoin"]
-            )
-        return table
-
-    def overlay_weights(
-        self, t: pd.Timestamp, base: BaseAllocation
-    ) -> tuple[pd.Series, float | None]:
+    def overlay_weights(self, t: pd.Timestamp) -> np.ndarray:
         phase = self.inputs.debt_phase[self.inputs.debt_phase.index <= t].dropna()
         measured = {"US": str(phase.iloc[-1]) if not phase.empty else None}
         scores_frame = self.inputs.debt_scores[self.inputs.debt_scores.index <= t]
         scores = scores_frame.iloc[-1].to_dict() if not scores_frame.empty else {}
-        custom = self.config.model_copy(deep=True)
-        custom.debt_cycle.phase_source = "measured"  # E-80: manuelle Einschätzung erst ab 2026
-        result = apply_overlay(base.weights, custom, measured, scores)
-        return result.weights, result.usd_cap
+        result = apply_overlay(self.base(t).weights, self._measured, measured, scores)
+        weights = result.weights.reindex(self.frame(t).assets).fillna(0.0).to_numpy()
+        return np.asarray(weights / weights.sum())
+
+    def tilted(
+        self, t: pd.Timestamp, probs: np.ndarray | None, strength: float, overlay: bool = False
+    ) -> pd.Series:
+        """Ziel = Basis + Overlay + Regime-Tilt (``allocation/chain.py``)."""
+        f = self.frame(t)
+        start = self.overlay_weights(t) if overlay else f.base
+        weights = start
+        if probs is not None and strength > 0:
+            tilt = tilt_core(
+                f.expectations,
+                probs,
+                strength,
+                self.scale,
+                f.limits,
+                start,
+                f.caps,
+                f.cov,
+                self.te_max,
+            )
+            weights = start + tilt.sum(axis=1)
+        return pd.Series(weights, index=f.assets)
 
     # -- Strategien -------------------------------------------------------------------------
-    def static_base(self, t: pd.Timestamp, current: pd.Series) -> pd.Series:
-        return self.base(t).weights
+    def static_base(self, t: pd.Timestamp) -> pd.Series:
+        return self.tilted(t, None, 0.0)
 
-    def regime(
-        self, method: str, with_overlay: bool, probs_override: pd.Series | None = None
+    def regime(self, method: str, with_overlay: bool) -> WeightFn:
+        """``ab``: A mit Überzeugung skaliert; ``a``/``b``: eine Methode mit voller Stärke."""
+
+        def decide(t: pd.Timestamp) -> pd.Series:
+            strength = self.conviction(t) if method == "ab" else 1.0
+            source = "a" if method == "ab" else method
+            return self.tilted(t, self.probs(source, t), strength, with_overlay)
+
+        return decide
+
+    def signal_strategy(
+        self, signal: Callable[[pd.Timestamp], tuple[np.ndarray, float] | None]
     ) -> WeightFn:
-        def decide(t: pd.Timestamp, current: pd.Series) -> pd.Series:
-            base = self.base(t)
-            probs = probs_override if probs_override is not None else self.probs(method, t)
-            if probs is None:
-                return base.weights
-            view = regime_view(probs, self.regime_table(t, base))
-            overlay_w, usd_cap = (None, None)
-            if with_overlay:
-                overlay_w, usd_cap = self.overlay_weights(t, base)
-            bl = black_litterman(base, self.config, view, self.conviction(t), overlay_w)
-            cur = current.reindex(base.cov.index).fillna(0.0) if not current.empty else None
-            if cur is not None and cur.sum() > 0:
-                cur = cur / cur.sum()
-            target = target_weights(bl, base, self.config, cur, usd_cap, self.simulations)
-            return target.weights
+        """Basis plus Tilt aus einem vorgegebenen Signal (Placebo, Voraussicht)."""
+
+        def decide(t: pd.Timestamp) -> pd.Series:
+            value = signal(t)
+            return self.static_base(t) if value is None else self.tilted(t, *value)
 
         return decide
 
-    def tilt_strategy(self, probs_at: Callable[[pd.Timestamp], pd.Series | None]) -> WeightFn:
-        """Form (ii): Basis + Tilts. Schnell genug für Placebo und Sensitivität."""
-
-        def decide(t: pd.Timestamp, current: pd.Series) -> pd.Series:
-            base = self.base(t)
-            probs = probs_at(t)
-            if probs is None:
-                return base.weights
-            view = regime_view(probs, self.regime_table(t, base))
-            conv = self.conviction(t)
-            bl = black_litterman(base, self.config, view, conv, None)
-            tilt = tilts(bl.posterior - bl.prior, conv, base.weights, self.config)
-            weights = (base.weights + tilt.reindex(base.weights.index).fillna(0.0) / 100).clip(0)
-            return weights / weights.sum()
-
-        return decide
-
-    def sixty_forty(self, t: pd.Timestamp, current: pd.Series) -> pd.Series:
+    def sixty_forty(self, t: pd.Timestamp) -> pd.Series:
         spec = self.config.backtest.benchmarks.get("sixty_forty", {})
         eq, bonds = spec.get("weights", [0.6, 0.4])
         world = {"equity_us": 0.62, "equity_europe": 0.22, "equity_japan": 0.06, "equity_em": 0.10}
@@ -250,12 +257,12 @@ class Decider:
         weights[str(spec.get("bonds", "bond_eur_long"))] = bonds
         return pd.Series(weights)
 
-    def equal_weight(self, t: pd.Timestamp, current: pd.Series) -> pd.Series:
+    def equal_weight(self, t: pd.Timestamp) -> pd.Series:
         known = self.known_returns(t).iloc[-36:]
         assets = [a for a in known.columns if a != "cash" and known[a].notna().all()]
         return enforce_caps(pd.Series(1.0 / len(assets), index=assets), self.config)
 
-    def minimum_variance(self, t: pd.Timestamp, current: pd.Series) -> pd.Series:
+    def minimum_variance(self, t: pd.Timestamp) -> pd.Series:
         cov, _ = covariance(
             self.known_returns(t).drop(columns=["cash"], errors="ignore"), self.config
         )
@@ -273,39 +280,23 @@ class Decider:
         return pd.Series(values / values.sum(), index=cov.index)
 
 
-def one_hot(regime: str) -> pd.Series:
+def one_hot(regime: str) -> np.ndarray:
     """Wahrscheinlichkeit 1 für einen Quadranten."""
-    return pd.Series({q: 1.0 if q == regime else 0.0 for q in QUADRANTS})
+    return np.array([1.0 if q == regime else 0.0 for q in QUADRANTS])
 
 
-def placebo_sequences(regimes: pd.Series, n: int, seed: int) -> list[pd.Series]:
-    """Zufällige Regimefolgen mit gleicher Verteilung der Verweildauern (Blöcke gemischt).
+def placebo_orders(regimes: pd.Series, n: int, seed: int) -> list[np.ndarray]:
+    """Zufällige Reihenfolgen der beobachteten Regime-Episoden (gleiche Verweildauern).
 
-    Die beobachteten Episoden (Regime und Länge) werden in zufälliger Reihenfolge neu
-    aneinandergereiht; die Labels werden zufällig neu gezogen, ihre Häufigkeit bleibt
-    ungefähr erhalten.
+    Jede Folge ist eine Umordnung der Monatspositionen: Zusammenhängende Episoden bleiben ganz,
+    nur ihre Reihenfolge wechselt. Wahrscheinlichkeiten und Überzeugung wandern mit; die Größe
+    der Abweichungen ist damit dieselbe wie in der echten Strategie, nur der Zeitpunkt ist
+    zufällig (E-94).
     """
-    clean = regimes.dropna()
-    spells: list[int] = []
-    labels: list[str] = []
-    last, length = None, 0
-    for value in clean:
-        if value == last:
-            length += 1
-        else:
-            if last is not None:
-                spells.append(length)
-                labels.append(str(last))
-            last, length = value, 1
-    if last is not None:
-        spells.append(length)
-        labels.append(str(last))
+    values = regimes.fillna("–").astype(str).to_numpy()
+    if len(values) == 0:
+        return []
+    cuts = np.flatnonzero(values[1:] != values[:-1]) + 1
+    spells = np.split(np.arange(len(values)), cuts)
     rng = np.random.default_rng(seed)
-    out = []
-    for _ in range(n):
-        order = rng.permutation(len(spells))
-        seq: list[str] = []
-        for i in order:
-            seq += [labels[rng.integers(len(labels))]] * spells[i]
-        out.append(pd.Series(seq[: len(clean)], index=clean.index))
-    return out
+    return [np.concatenate([spells[i] for i in rng.permutation(len(spells))]) for _ in range(n)]

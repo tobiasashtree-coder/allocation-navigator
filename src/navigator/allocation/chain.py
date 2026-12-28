@@ -1,0 +1,304 @@
+"""Additive Empfehlungskette (Spezifikation 7.2 bis 7.4, Fassung vom 28.12.2026).
+
+    Ziel = Basis + Overlay-Verschiebung + Regime-Tilt
+
+Der Regime-Tilt je Klasse folgt allein aus der Makrosicht:
+
+    Signal   = Σ_q (P(q) − ¼) · E(Klasse, q)          E aus ``regime_map.yaml`` (−2 … +2)
+    Roh-Tilt = Skalierung · Überzeugung · Signal / 2 · Grenze der Klasse
+
+Die Basis verteilt das Risiko gleichmäßig auf die vier Umfelder; sie ist die passende Antwort,
+wenn alle vier gleich wahrscheinlich sind. Deshalb zählt nur die Abweichung von ¼. Danach wird
+der Tilt begrenzt (Grenze je Klasse, kein Gewicht unter null, Obergrenzen), die größere der
+beiden Seiten (Über- bzw. Untergewichte) anteilig gekürzt, bis die Summe null ist, und alles
+gemeinsam gestaucht, falls der Tracking Error die Grenze überschreitet. Kürzen und Stauchen
+ändern nie ein Vorzeichen: Jede Abweichung lässt sich ohne Rest auf die vier Quadranten und das
+Overlay zurückführen (E-90).
+
+Die Umschichtung vom Ist-Portfolio zum Ziel (No-Trade-Band, Umschlaggrenze) ist ein eigener
+Schritt (``rebalance``) und verändert die Zielgewichte nicht (E-91).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from navigator.allocation.base import BaseAllocation
+from navigator.allocation.overlay import OverlayResult, asset_cap, usd_share
+from navigator.config import QUADRANTS, AppConfig
+from navigator.formatting import de, pct, pp
+
+QUADRANT_LABELS = {
+    "disinflationary_boom": "Disinflationärer Aufschwung",
+    "reflation": "Reflation / Überhitzung",
+    "deflationary_bust": "Deflationäre Rezession",
+    "stagflation": "Stagflation",
+}
+NEUTRAL = 1.0 / len(QUADRANTS)
+
+
+# --------------------------------------------------------------------- Bausteine
+def expectation_matrix(config: AppConfig, assets: list[str]) -> np.ndarray:
+    """Erwartungsvektoren (4.4) als Matrix Klassen × Quadranten, Werte −2 bis +2."""
+    exp = config.regime_map.expectations
+    return np.array([[float(exp.get(a, {}).get(q, 0)) for q in QUADRANTS] for a in assets])
+
+
+def tilt_limits(config: AppConfig, assets: list[str]) -> np.ndarray:
+    """Größte Abweichung je Klasse (Anteil), kleinere Grenze für kleine Klassen."""
+    out = config.base.outputs["tilts"]
+    small = set(out.get("small_classes", []))
+    limit, limit_small = float(out.get("limit_pp", 10.0)), float(out.get("limit_small_pp", 5.0))
+    return np.array([limit_small if a in small else limit for a in assets]) / 100.0
+
+
+def caps_array(config: AppConfig, assets: list[str]) -> np.ndarray:
+    """Obergrenze je Klasse (1, wenn keine gesetzt ist)."""
+    caps = [asset_cap(config, a) for a in assets]
+    return np.array([1.0 if c is None else c for c in caps])
+
+
+def tilt_core(
+    expectations: np.ndarray,
+    probs: np.ndarray,
+    conviction: float,
+    scale: float,
+    limits: np.ndarray,
+    start: np.ndarray,
+    caps: np.ndarray,
+    cov: np.ndarray,
+    te_max: float,
+) -> np.ndarray:
+    """Regime-Tilt je Klasse und Quadrant (Klassen × 4); Zeilensumme = Tilt der Klasse.
+
+    ``start`` sind die Gewichte vor dem Tilt (Basis plus Overlay).
+    """
+    contributions = expectations * (probs - NEUTRAL)
+    signal = contributions.sum(axis=1)
+    raw = scale * conviction * signal / 2.0 * limits
+    lower = -np.minimum(limits, start)
+    upper = np.maximum(0.0, np.minimum(limits, caps - start))
+    tilt = np.clip(raw, lower, upper)
+    plus, minus = tilt[tilt > 0].sum(), -tilt[tilt < 0].sum()
+    if plus <= 0 or minus <= 0:
+        return np.zeros_like(contributions)
+    volume = min(plus, minus)
+    tilt = np.where(tilt > 0, tilt * volume / plus, tilt * volume / minus)
+    te = float(np.sqrt(max(tilt @ cov @ tilt, 0.0)))
+    if te > te_max:
+        tilt = tilt * te_max / te
+    factor = np.divide(tilt, signal, out=np.zeros_like(tilt), where=np.abs(signal) > 1e-12)
+    return np.asarray(contributions * factor[:, None])
+
+
+def rebalance_core(
+    current: np.ndarray,
+    target: np.ndarray,
+    caps: np.ndarray,
+    band: float,
+    turnover_max: float,
+    cash: np.ndarray | None = None,
+) -> np.ndarray:
+    """Neue Gewichte nach No-Trade-Band und Umschlaggrenze.
+
+    Liegt keine Klasse mindestens ``band`` vom Ziel entfernt (und keine über ihrer Obergrenze),
+    wird nicht gehandelt. Sonst gehen die betroffenen Klassen auf ihr Ziel. Die Gegenseite
+    kommt aus den übrigen Klassen, die ohnehin in diese Richtung vom Ziel abweichen, anteilig
+    zu ihrem Abstand; keine Klasse entfernt sich dadurch von ihrem Ziel oder überspringt es.
+    Umschlag = Verkäufe ohne Cash; darüber hinaus wird der ganze Schritt anteilig gekürzt.
+    """
+    delta = target - current
+    movers = (np.abs(delta) >= band - 1e-12) | (current > caps + 1e-9)
+    movers &= np.abs(delta) > 1e-12
+    if not movers.any():
+        return current.copy()
+    step = np.where(movers, delta, 0.0)
+    gap = -float(step.sum())
+    if abs(gap) > 1e-12:
+        funders = ~movers & (np.sign(delta) == np.sign(gap))
+        room = float(np.abs(delta[funders]).sum())
+        if room > 0:
+            step[funders] = delta[funders] * min(1.0, abs(gap) / room)
+    sells = np.where(step < 0, -step, 0.0)
+    if cash is not None:
+        sells = np.where(cash, 0.0, sells)
+    turnover = float(sells.sum())
+    if turnover > turnover_max > 0:
+        step = step * turnover_max / turnover
+    return np.asarray(current + step)
+
+
+# --------------------------------------------------------------------- Zielgewichte
+@dataclass
+class Target:
+    """Zielgewichte samt vollständiger Zerlegung und Prüfungen."""
+
+    weights: pd.Series
+    parts: pd.DataFrame  # Basis, Overlay, je Quadrant, Regime, Ziel
+    signal: pd.Series
+    tracking_error: float  # des Regime-Tilts gegenüber Basis plus Overlay
+    volatility: float
+    checks: dict[str, bool]
+    usd_exposure: float = 0.0
+    usd_cap: float | None = None
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def active(self) -> pd.Series:
+        """Abweichung des Ziels von der Basis."""
+        return self.weights - self.parts["Basis"]
+
+
+def build_target(
+    base: BaseAllocation,
+    config: AppConfig,
+    probs: pd.Series,
+    conviction: float,
+    overlay: OverlayResult | None = None,
+) -> Target:
+    """Ziel = Basis + Overlay-Verschiebung + Regime-Tilt."""
+    assets = list(base.cov.index)
+    b = base.weights.reindex(assets).fillna(0.0).to_numpy()
+    b = b / b.sum()
+    start = b if overlay is None else overlay.weights.reindex(assets).fillna(0.0).to_numpy()
+    start = start / start.sum()
+    p = probs.reindex(list(QUADRANTS)).fillna(0.0).to_numpy(dtype=float)
+    p = p / p.sum() if p.sum() > 0 else np.full(len(QUADRANTS), NEUTRAL)
+    expectations = expectation_matrix(config, assets)
+    limits, caps = tilt_limits(config, assets), caps_array(config, assets)
+    te_max = float(config.base.outputs["target_weights"].get("tracking_error_max", 0.03))
+    scale = float(config.base.outputs["tilts"].get("scale", 1.0))
+    cov = base.cov.to_numpy()
+    by_quadrant = tilt_core(
+        expectations, p, float(np.clip(conviction, 0, 1)), scale, limits, start, caps, cov, te_max
+    )
+    tilt = by_quadrant.sum(axis=1)
+    weights = start + tilt
+    parts = pd.DataFrame({"Basis": b, "Overlay": start - b}, index=pd.Index(assets, name="asset"))
+    for i, q in enumerate(QUADRANTS):
+        parts[q] = by_quadrant[:, i]
+    parts["Regime"] = tilt
+    parts["Ziel"] = weights
+    te = float(np.sqrt(max(tilt @ cov @ tilt, 0.0)))
+    checks = {
+        "Summe 100 %": abs(float(weights.sum()) - 1.0) < 1e-9,
+        "kein Gewicht unter null": bool((weights >= -1e-12).all()),
+        "Obergrenzen": bool((weights <= caps + 1e-9).all()),
+        "Tracking Error": te <= te_max + 1e-9,
+        "Zerlegung ohne Rest": bool(np.allclose(b + (start - b) + tilt, weights, atol=1e-12)),
+    }
+    series = pd.Series(weights, index=assets)
+    result = Target(
+        weights=series,
+        parts=parts,
+        signal=pd.Series(expectations @ (p - NEUTRAL), index=assets),
+        tracking_error=te,
+        volatility=float(np.sqrt(weights @ cov @ weights)),
+        checks=checks,
+        usd_exposure=usd_share(series, config),
+    )
+    if overlay is not None and overlay.usd_cap is not None:
+        result.usd_cap = overlay.usd_cap
+        excess = result.usd_exposure - overlay.usd_cap
+        if excess > 1e-6:
+            result.notes.append(
+                f"USD-Anteil {pct(result.usd_exposure)} liegt über der Obergrenze des Overlays "
+                f"({pct(overlay.usd_cap)}): {pct(excess)} des Portfolios gegen USD absichern."
+            )
+    return result
+
+
+# --------------------------------------------------------------------- Ampel und Begründung
+def lights(target: Target, config: AppConfig) -> pd.Series:
+    """Ampel aus der tatsächlichen Abweichung vom Basisgewicht (absolute Schwelle, E-92)."""
+    limit = float(config.base.outputs["ampel"].get("threshold_pp", 1.0))
+    active = (target.active * 100).round(1)  # wie angezeigt, damit −1,0 nicht gelb erscheint
+    return pd.Series(
+        np.where(active >= limit, "grün", np.where(active <= -limit, "rot", "gelb")),
+        index=active.index,
+    )
+
+
+def _driver_text(quadrant: str, prob: float, expectation: float) -> str:
+    label = QUADRANT_LABELS[quadrant]
+    if prob > NEUTRAL:
+        effect = "stützt" if expectation > 0 else "belastet"
+        return f"{label} ist mit {pct(prob, 0)} wahrscheinlicher als neutral und {effect} sie"
+    effect = "belasten" if expectation < 0 else "stützen"
+    return f"{label} würde sie {effect}, ist aber unwahrscheinlicher als neutral ({pct(prob, 0)})"
+
+
+def explain(
+    target: Target,
+    light: pd.Series,
+    probs: pd.Series,
+    config: AppConfig,
+    overlay: OverlayResult | None,
+) -> pd.Series:
+    """Klartext je Klasse: Richtung, Größe und die Treiber genau dieses Gewichts."""
+    p = probs.reindex(list(QUADRANTS)).fillna(0.0)
+    p = p / p.sum() if p.sum() > 0 else p
+    exp = config.regime_map.expectations
+    head = {"grün": "Übergewichtet", "rot": "Untergewichtet", "gelb": "Nahe an der Basis"}
+    out: dict[str, str] = {}
+    for asset in target.weights.index:
+        row = target.parts.loc[asset]
+        text = head[str(light[asset])]
+        reasons = []
+        if abs(row["Regime"]) >= 0.0005:
+            same = [q for q in QUADRANTS if row[q] * row["Regime"] > 0]
+            same.sort(key=lambda q: -abs(float(row[q])))
+            drivers = [
+                _driver_text(q, float(p[q]), float(exp.get(str(asset), {}).get(q, 0)))
+                for q in same[:2]
+                if abs(row[q]) >= 0.25 * abs(row[same[0]])
+            ]
+            reasons.append(f"Regime {pp(row['Regime'])}: " + "; ".join(drivers))
+        if abs(row["Overlay"]) >= 0.0005 and overlay is not None:
+            why = overlay.reasons.get(str(asset), "")
+            reasons.append(f"Schuldenzyklus {pp(row['Overlay'])}" + (f": {why}" if why else ""))
+        if not reasons:
+            reasons.append("Das Regime gibt für diese Klasse keine klare Richtung vor")
+        out[str(asset)] = f"{text}. " + ". ".join(reasons) + "."
+    return pd.Series(out, dtype=object)
+
+
+def conviction_word(value: float) -> str:
+    """Überzeugung in Worten."""
+    return "gering" if value < 0.35 else "mittel" if value < 0.65 else "hoch"
+
+
+def situation_text(prob_a: pd.Series | None, prob_b: pd.Series | None, conviction: float) -> str:
+    """Zwei bis drei Sätze zur Makrolage und zur Stärke der Abweichungen."""
+    parts = []
+    if prob_a is not None and prob_a.notna().any():
+        top = str(prob_a.idxmax())
+        value = float(prob_a[top])
+        if value < 0.4:
+            parts.append(
+                "Methode A (Makrodaten weltweit) sieht kein klares Regime; am ehesten "
+                f"„{QUADRANT_LABELS.get(top, top)}“ ({pct(value, 0)}, neutral wären 25 %)."
+            )
+        else:
+            parts.append(
+                "Methode A (Makrodaten weltweit) sieht vor allem "
+                f"„{QUADRANT_LABELS.get(top, top)}“ ({pct(value, 0)})."
+            )
+    if prob_b is not None and prob_b.notna().any():
+        top = str(prob_b.idxmax())
+        parts.append(
+            f"Methode B (Statistik, USA) sieht „{QUADRANT_LABELS.get(top, top)}“ "
+            f"({pct(float(prob_b[top]), 0)})."
+        )
+    parts.append(
+        f"Die Überzeugung ist {conviction_word(conviction)} ({de(conviction, 2)} von 1), "
+        + (
+            "deshalb bleibt die Empfehlung nahe an der Basis."
+            if conviction < 0.35
+            else "die Abweichungen von der Basis sind entsprechend bemessen."
+        )
+    )
+    return " ".join(parts)

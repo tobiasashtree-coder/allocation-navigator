@@ -9,7 +9,6 @@ Bericht steht in ``reports/monthly_latest.md`` (und ``.html``) und wird je Stich
 
 from __future__ import annotations
 
-import html
 import shutil
 import time
 import traceback
@@ -19,19 +18,20 @@ from pathlib import Path
 
 import pandas as pd
 
+from navigator.allocation.portfolio import read_portfolio, trade_plan
+from navigator.allocation.recommend import (
+    Precomputed,
+    month_end,
+    trades_markdown,
+    variant_label,
+)
 from navigator.config import AppConfig
 from navigator.data.validate import markdown_table
+from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
-from navigator.reporting.views import View, allocation_table, snapshot_path
+from navigator.reporting.html import render_html
+from navigator.reporting.views import View, allocation_table, evidence_text, snapshot_path
 from navigator.runlog import utc_now, write_run
-
-QUADRANT_LABELS = {
-    "disinflationary_boom": "Disinflationärer Aufschwung",
-    "reflation": "Reflation / Überhitzung",
-    "deflationary_bust": "Deflationäre Rezession",
-    "stagflation": "Stagflation",
-}
-MAIN_VARIANT = "ab+overlay"
 
 
 @dataclass
@@ -59,7 +59,7 @@ class MonthlyRun:
         self, name: str, func: Callable[[], str | None], needs: list[str] | None = None
     ) -> bool:
         """Führt einen Schritt aus; ``needs`` nennt Schritte, die gelungen sein müssen."""
-        failed = [n for n in needs or [] if not self._succeeded(n)]
+        failed = [n for n in needs or [] if not self.succeeded(n)]
         if failed:
             self.steps.append(Step(name, "übersprungen", 0.0, "wegen: " + ", ".join(failed)))
             return False
@@ -74,7 +74,8 @@ class MonthlyRun:
         self.steps.append(Step(name, status, time.monotonic() - start, message))
         return True
 
-    def _succeeded(self, name: str) -> bool:
+    def succeeded(self, name: str) -> bool:
+        """Ist der Schritt gelungen (auch mit Warnung)?"""
         return any(s.name == name and s.status in ("ok", "Warnung") for s in self.steps)
 
 
@@ -98,6 +99,8 @@ def run_monthly(
     from navigator.reporting.views import recommendation_view
 
     run = MonthlyRun()
+    ready = Precomputed()
+    asof = month_end(asof)
 
     def step_update() -> str:
         results = update_data(config, paths)
@@ -124,16 +127,19 @@ def run_monthly(
 
     def step_regime() -> str:
         result = load_and_run(config, paths, "1960-01", asof)
+        ready.method_a = result
         write_a(config, paths, result, None)
         cmp = method_b.run_comparison(config, PitStore(paths.pit), result.dates, result)
+        ready.comparison = cmp
         method_b.write_report(config, paths, cmp)
         when = cmp.b.regime.last_valid_index()
-        return f"Übereinstimmung A/B {cmp.agreement_rate:.0%}" + (
-            f", Überzeugung {cmp.conviction[when]:.2f}" if when is not None else ""
+        return f"Übereinstimmung A/B {pct(cmp.agreement_rate, 0)}" + (
+            f", Überzeugung {de(cmp.conviction[when], 2)}" if when is not None else ""
         )
 
     def step_debt() -> str:
         debt = run_debt(config, paths, asof, with_overlay=False)
+        ready.debt = debt
         write_debt(config, paths, debt, asof)
         if debt.warnings:
             run.notes["debt_warnings"] = "\n".join(debt.warnings)
@@ -141,28 +147,30 @@ def run_monthly(
         return "ok"
 
     def step_recommend() -> str:
-        rec = load_and_recommend(config, paths, asof, True, None, simulations)
+        portfolio = read_portfolio(paths.portfolio, config) if paths.portfolio.exists() else None
+        rec = load_and_recommend(config, paths, asof, True, portfolio, simulations, ready=ready)
         write_recommend(config, paths, rec)
         view = recommendation_view(rec, config)
         path = view.save(snapshot_path(paths.reports, "recommend"))
         archive = paths.reports / "snapshot" / "archive" / f"recommend_{view.values['asof']}.json"
         archive.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, archive)
-        failed = [k for k, ok in view.values["checks"].get(MAIN_VARIANT, {}).items() if not ok]
+        failed = [k for k, ok in view.values["checks"][rec.main].items() if not ok]
         if failed:
-            return "Warnung: Restriktionen verletzt: " + ", ".join(failed)
-        return f"Stichtag {view.values['asof']}"
+            return "Warnung: Prüfungen verletzt: " + ", ".join(failed)
+        return f"Stichtag {rec.asof:%d.%m.%Y}" + (
+            "" if rec.trades is None else f"; {rec.trades.message.split(':')[0]}"
+        )
 
     def step_backtest() -> str:
         from navigator.backtest.run import load_inputs, run_backtest
         from navigator.backtest.run import write_report as write_bt
         from navigator.reporting.views import backtest_view
 
-        end = asof or (pd.Timestamp(utc_now().date()) - pd.offsets.MonthEnd(1))
-        result = run_backtest(config, load_inputs(config, paths, pd.Timestamp(end)))
+        result = run_backtest(config, load_inputs(config, paths, asof))
         write_bt(config, paths, result)
         backtest_view(result, config).save(snapshot_path(paths.reports, "backtest"))
-        return f"Placebo-p-Wert {result.placebo_p:.3f}"
+        return f"Placebo-p-Wert {de(result.placebo_p, 3)}"
 
     if not run.run("Datenabruf", step_update):
         # ohne frische Daten keine Aussage: übrige Schritte entfallen (Regel 10)
@@ -185,13 +193,21 @@ def run_monthly(
     return run
 
 
+def _load_view(reports: Path, name: str) -> View | None:
+    path = snapshot_path(reports, name)
+    return View.load(path) if path.exists() else None
+
+
 def previous_snapshot(reports: Path, asof: str) -> View | None:
     """Archivierte Empfehlung des letzten früheren Stichtags."""
     folder = reports / "snapshot" / "archive"
     if not folder.exists():
         return None
     older = sorted(p for p in folder.glob("recommend_*.json") if p.stem.split("_", 1)[1] < asof)
-    return View.load(older[-1]) if older else None
+    if not older:
+        return None
+    view = View.load(older[-1])
+    return view if view.current else None  # frühere Kette: Vergleich wäre irreführend
 
 
 def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun | None) -> Path:
@@ -200,7 +216,91 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
     lines = ["# Monatsbericht Allokations-Navigator", ""]
     if paths.demo:
         lines += ["> **DEMO-DATEN.** Synthetische Reihen; keine Aussage über Märkte.", ""]
-    lines += [f"Erstellt: {utc_now().isoformat(timespec='seconds')}", ""]
+    lines += [f"Erstellt: {utc_now():%d.%m.%Y %H:%M} UTC", ""]
+    path = snapshot_path(paths.reports, "recommend")
+    asof = "unbekannt"
+    fresh = run is None or run.succeeded("Empfehlung")
+    view = View.load(path) if path.exists() else None
+    if view is None or not view.current:
+        lines += [
+            "## Empfehlung",
+            "",
+            "Keine aktuelle Empfehlung vorhanden. Bitte den Lauf wiederholen "
+            "(`navigator monthly`).",
+            "",
+        ]
+    else:
+        asof = str(view.values["asof"])
+        stamp = pd.Timestamp(asof)
+        currency = str(view.values["base_currency"])
+        variant = str(view.values["main"])
+        if not fresh:
+            lines += [
+                f"> **VERALTET.** Die Empfehlung konnte in diesem Lauf nicht neu berechnet werden. "
+                f"Die folgenden Zahlen gelten für den Stichtag {stamp:%d.%m.%Y}.",
+                "",
+            ]
+        lines += ["## Lage", "", str(view.values["situation"]), ""]
+        lines += [evidence_text(_load_view(paths.reports, "backtest")), ""]
+        table = allocation_table(view, variant).set_index("Klasse")
+        previous = previous_snapshot(paths.reports, asof)
+        if previous is not None and f"detail:{variant}" in previous.tables:
+            before = previous.tables[f"detail:{variant}"].set_index("Klasse")["Ziel"] * 100
+            table.insert(1, "Vormonat %", before.reindex(table.index))
+            table.insert(2, "Änderung Pp.", table["Ziel %"] - table["Vormonat %"])
+        failed = [k for k, ok in view.values["checks"][variant].items() if not ok]
+        lines += [
+            f"## Empfohlene Gewichtung zum Stichtag {stamp:%d.%m.%Y}",
+            "",
+            f"Variante: {variant_label(variant)}, Basiswährung {currency}. Das Tool setzt eine "
+            "Methode um; es ist keine Anlageberatung.",
+            "",
+            markdown_table(table, "{:.1f}"),
+            f"Geschätzte Volatilität {pct(view.values['volatility'][variant])} pro Jahr · "
+            f"Tracking Error {pct(view.values['tracking_error'][variant], 2)} · Prüfungen "
+            + ("eingehalten" if not failed else "VERLETZT: " + ", ".join(failed)),
+            "",
+        ]
+        lines += [f"- {n}" for n in view.values["target_notes"][variant]]
+        lines += ["## Umschichtung", ""]
+        if paths.portfolio.exists():
+            weights = view.tables["targets"][variant]
+            try:
+                plan = trade_plan(read_portfolio(paths.portfolio, config), weights, config, stamp)
+                lines += trades_markdown(plan, currency)
+            except ValueError as exc:
+                lines += [f"**Portfolio nicht lesbar:** {exc}", ""]
+        else:
+            lines += [
+                f"Kein Portfolio hinterlegt. Im Dashboard unter „Mein Portfolio“ eintragen oder "
+                f"als `{paths.portfolio.name}` ablegen; dann steht hier, was zu tun ist.",
+                "",
+            ]
+        probs = view.tables["probs"].rename(columns={"a": "Methode A %", "b": "Methode B %"})
+        lines += [
+            "## Regime",
+            "",
+            markdown_table((probs * 100).rename_axis("Umfeld"), "{:.0f}"),
+            f"Überzeugung (Übereinstimmung von A und B): {de(view.values['conviction'], 2)} von 1",
+            "",
+        ]
+    debt = paths.reports / "debt_history.csv"
+    if debt.exists() and debt.stat().st_size > 0:
+        frame = pd.read_csv(debt, parse_dates=["date"])
+        last = frame.sort_values("date").groupby("country").last()[["score", "phase"]]
+        manual = {c: e.get("phase", "") for c, e in config.debt_cycle.assessments.items()}
+        last["manuell"] = [manual.get(str(c)) or "" for c in last.index]
+        last = last.rename(columns={"score": "Score", "phase": "gemessen"})
+        lines += ["## Schuldenzyklus", "", markdown_table(last.rename_axis("Land"), "{:.1f}")]
+    if run is not None and run.notes.get("debt_warnings"):
+        lines += [f"- {w}" for w in run.notes["debt_warnings"].splitlines()] + [""]
+    if run is not None and run.notes.get("failed_optional"):
+        lines += [
+            "## Datenqualität",
+            "",
+            f"Optionale Reihen ohne frische Daten: {run.notes['failed_optional']}",
+            "",
+        ]
     if run is not None:
         rows = [
             {
@@ -212,60 +312,6 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             for s in run.steps
         ]
         lines += ["## Ablauf", "", markdown_table(pd.DataFrame(rows).set_index("Schritt"))]
-    path = snapshot_path(paths.reports, "recommend")
-    asof = "unbekannt"
-    if path.exists():
-        view = View.load(path)
-        asof = str(view.values["asof"])
-        variant = (
-            MAIN_VARIANT
-            if f"detail:{MAIN_VARIANT}" in view.tables
-            else next(k.split(":", 1)[1] for k in view.tables if k.startswith("detail:"))
-        )
-        table = allocation_table(view, variant)
-        previous = previous_snapshot(paths.reports, asof)
-        if previous is not None and f"detail:{variant}" in previous.tables:
-            before = previous.tables[f"detail:{variant}"]["Ziel"] * 100
-            table.insert(2, "Vormonat %", before.reindex(table.index))
-            table.insert(3, "Änderung Pp.", table["Gewicht %"] - table["Vormonat %"])
-        probs = view.tables["probs"]
-        checks = view.values["checks"].get(variant, {})
-        failed = [k for k, ok in checks.items() if not ok]
-        lines += [
-            f"## Empfohlene Gewichtung zum Stichtag {asof} "
-            f"({variant}, {view.values['base_currency']})",
-            "",
-            "Das Tool setzt eine Methode um; es ist keine Anlageberatung.",
-            "",
-            markdown_table(table.rename_axis("Kürzel"), "{:.1f}"),
-            f"Tracking Error {view.values['tracking_error'][variant]:.2%} · Umschlag "
-            f"{view.values['turnover'][variant]:.1%} · Restriktionen "
-            + ("eingehalten" if not failed else "VERLETZT: " + ", ".join(failed)),
-            "",
-            "## Regime",
-            "",
-            markdown_table((probs * 100).rename_axis("Quadrant"), "{:.0f}"),
-            f"Überzeugung (Übereinstimmung A und B): {view.values['conviction']:.2f}",
-            "",
-        ]
-    else:
-        lines += ["## Empfehlung", "", "Keine Empfehlung vorhanden (Schritt fehlgeschlagen).", ""]
-    debt = paths.reports / "debt_history.csv"
-    if debt.exists() and debt.stat().st_size > 0:
-        frame = pd.read_csv(debt, parse_dates=["date"])
-        last = frame.sort_values("date").groupby("country").last()[["score", "phase"]]
-        manual = {c: e.get("phase", "") for c, e in config.debt_cycle.assessments.items()}
-        last["manuell"] = [manual.get(str(c), "") for c in last.index]
-        lines += ["## Schuldenzyklus", "", markdown_table(last.rename_axis("Land"), "{:.1f}")]
-    if run is not None and run.notes.get("debt_warnings"):
-        lines += [f"- {w}" for w in run.notes["debt_warnings"].splitlines()] + [""]
-    if run is not None and run.notes.get("failed_optional"):
-        lines += [
-            "## Datenqualität",
-            "",
-            f"Optionale Reihen ohne frische Daten: {run.notes['failed_optional']}",
-            "",
-        ]
     lines += [
         "Details: `validation_latest.md`, `regime_a_latest.md`, `regime_b_latest.md`, "
         "`debt_latest.md`, `recommend_latest.md`; interaktiv: `navigator dashboard`.",
@@ -274,17 +320,11 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
     text = "\n".join(lines)
     md = paths.reports / "monthly_latest.md"
     md.write_text(text, encoding="utf-8")
-    body = "".join(
-        f"<pre>{html.escape(line)}</pre>" if line.startswith("|") else f"<p>{html.escape(line)}</p>"
-        for line in lines
-    )
     (paths.reports / "monthly_latest.html").write_text(
-        "<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'><title>Monatsbericht</title>"
-        "<style>body{font-family:sans-serif;max-width:1100px;margin:auto}pre{margin:0}</style>"
-        f"</head><body>{body}</body></html>",
-        encoding="utf-8",
+        render_html(text, "Monatsbericht"), encoding="utf-8"
     )
-    archive = paths.reports / "monthly" / f"{asof}.md"
-    archive.parent.mkdir(parents=True, exist_ok=True)
-    archive.write_text(text, encoding="utf-8")
+    if run is not None and fresh and asof != "unbekannt":
+        archive = paths.reports / "monthly" / f"{asof}.md"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        archive.write_text(text, encoding="utf-8")
     return md

@@ -11,9 +11,19 @@ from pathlib import Path
 
 import pandas as pd
 
+from navigator.allocation.portfolio import (
+    TradePlan,
+    portfolio_from_values,
+    read_portfolio,
+    trade_plan,
+    write_portfolio,
+)
 from navigator.config import QUADRANTS, AppConfig, load_config
+from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths, project_paths
 from navigator.reporting.views import View, recommendation_view, snapshot_path
+
+BASES = {"risk_parity": "Risikoparität", "equal_weight": "Gleichgewichtung"}
 
 
 @dataclass
@@ -40,6 +50,45 @@ class Context:
     def markdown(self, name: str) -> str | None:
         path = self.paths.reports / name
         return path.read_text(encoding="utf-8") if path.exists() else None
+
+
+def portfolio_frame(ctx: Context) -> tuple[pd.DataFrame, str | None]:
+    """Eingabetabelle „Mein Portfolio“ (alle Klassen) und gegebenenfalls eine Fehlermeldung."""
+    assets = ctx.config.universe.enabled_assets()
+    values = dict.fromkeys(assets, 0.0)
+    error = None
+    if ctx.paths.portfolio.exists():
+        try:
+            portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+            scale = portfolio.total or 100.0
+            values |= {str(k): float(v) * scale for k, v in portfolio.weights.items()}
+        except ValueError as exc:
+            error = str(exc)
+    names = {k: a.name for k, a in ctx.config.universe.assets.items()}
+    frame = pd.DataFrame(
+        {"Klasse": [names[k] for k in values], "Betrag": list(values.values())},
+        index=pd.Index(list(values), name="asset"),
+    )
+    return frame, error
+
+
+def save_portfolio(ctx: Context, frame: pd.DataFrame) -> None:
+    """Speichert die Eingabetabelle als ``portfolio.csv`` im Projektordner."""
+    values = {str(k): float(v) for k, v in frame["Betrag"].fillna(0.0).items()}
+    portfolio_from_values(values)  # prüft, dass etwas eingetragen ist
+    write_portfolio(ctx.paths.portfolio, values, ctx.config)
+
+
+def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
+    """Umschichtungsliste zum gespeicherten Portfolio; ``None`` ohne Portfolio."""
+    if not ctx.paths.portfolio.exists():
+        return None
+    return trade_plan(
+        read_portfolio(ctx.paths.portfolio, ctx.config),
+        rec.tables["targets"][variant],
+        ctx.config,
+        pd.Timestamp(str(rec.values["asof"])),
+    )
 
 
 def context_from_env() -> Context:
@@ -77,9 +126,8 @@ def scenario(
     method_overlay_strength: float,
     base_method: str,
     tracking_error: float,
-    turnover: float,
     base_currency: str,
-    simulations: int = 100,
+    simulations: int = 0,
 ) -> View:
     """Rechnet eine Empfehlung mit geänderten Einstellungen; die Konfiguration bleibt unberührt.
 
@@ -91,11 +139,11 @@ def scenario(
     config.debt_cycle.overlay_strength = method_overlay_strength
     target = config.base.outputs["target_weights"]
     target["tracking_error_max"] = tracking_error
-    target["turnover_max_quarter"] = turnover
     config.currency.base = base_currency
     rec = load_and_recommend(config, ctx.paths, None, True, None, simulations, base_method)
     label = (
-        f"Overlay-Stärke {method_overlay_strength:.2f}, Basis {base_method}, "
-        f"Tracking Error {tracking_error:.1%}, Umschlag {turnover:.0%}, Währung {base_currency}"
+        f"Stärke des Schuldenzyklus {de(method_overlay_strength, 2)}, "
+        f"Basis {BASES[base_method]}, Tracking Error höchstens {pct(tracking_error)}, "
+        f"Währung {base_currency}"
     )
     return recommendation_view(rec, config, scenario=label)

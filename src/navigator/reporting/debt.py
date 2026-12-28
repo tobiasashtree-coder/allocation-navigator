@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from navigator.allocation.base import base_allocation
 from navigator.allocation.overlay import (
     OverlayResult,
     apply_overlay,
-    provisional_base,
     usd_share,
 )
 from navigator.config import AppConfig
@@ -47,6 +47,17 @@ class DebtRun:
     overlay: OverlayResult | None
     current: pd.DataFrame
     warnings: list[str]
+
+    def measured(self) -> dict[str, str | None]:
+        """Gemessene Phase je Land (``None``, wenn nicht bestimmbar)."""
+        return {
+            str(c): (None if r["gemessene Phase"] == "–" else str(r["gemessene Phase"]))
+            for c, r in self.current.iterrows()
+        }
+
+    def scores(self) -> dict[str, float]:
+        """Schuldenstress-Score je Land."""
+        return {str(c): float(r["Score"]) for c, r in self.current.iterrows()}
 
 
 def _fmt(value: object, pattern: str = "{:.1f}") -> str:
@@ -126,13 +137,9 @@ def run_debt(
         returns = universe.returns
         if asof is not None:
             returns = returns[returns.index <= asof]
-        base = provisional_base(returns, config)
-        measured = {
-            c: (None if r["gemessene Phase"] == "–" else str(r["gemessene Phase"]))
-            for c, r in table.iterrows()
-        }
-        scores = {str(c): float(r["Score"]) for c, r in table.iterrows()}
-        overlay = apply_overlay(base, config, measured, scores)
+        base = base_allocation(returns, config).weights
+        done = DebtRun(result, None, table, warnings)
+        overlay = apply_overlay(base, config, done.measured(), done.scores())
     return DebtRun(result, overlay, table, warnings)
 
 
@@ -287,8 +294,7 @@ def write_report(
             )
         lines += [
             "",
-            "Basis vorläufig: inverse Volatilität je Umfeldkorb über 60 Monate in "
-            f"{config.currency.base}; ab M5 Risikoparität mit Ledoit-Wolf-Kovarianz (7.1).",
+            f"Basis: Risikoparität über die Umfeldkörbe in {config.currency.base} (7.1).",
             "",
             markdown_table(overlay.table(config), "{:.1f}"),
             "Ungesichertes USD-Exposure: ohne Overlay "
@@ -296,7 +302,7 @@ def write_report(
             f"mit Overlay {_fmt(usd_share(overlay.weights, config) * 100)} %"
             + (
                 f"; Obergrenze laut Overlay {_fmt(overlay.usd_cap * 100)} % "
-                "(Umsetzung über die Währungssicherung in M5)."
+                "(darüber hinaus gegen USD absichern)."
                 if overlay.usd_cap is not None
                 else "."
             ),

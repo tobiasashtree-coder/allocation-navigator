@@ -1,37 +1,85 @@
 """Allokations-Navigator: Dashboard mit sechs Reitern (Spezifikation 9.4).
 
-Start: ``navigator dashboard [--demo]``. Liest die Schnappschüsse von ``navigator recommend``,
-``navigator backtest``, ``navigator regime run`` und ``navigator debt run``. Änderungen in der
-Seitenleiste werden nicht in die Konfiguration geschrieben, sondern als Szenario gerechnet.
+Start: ``navigator dashboard [--demo]``. Liest die Schnappschüsse von ``navigator monthly``
+(oder der Einzelbefehle). Vorn stehen Lage, Handlungsbedarf und empfohlene Gewichtung; Methode,
+Schuldenzyklus und Szenarien liegen in den Experteneinstellungen. Änderungen dort werden nicht
+in die Konfiguration geschrieben, sondern als Szenario gerechnet.
 """
 
 from __future__ import annotations
 
+import os
+import signal
+from collections.abc import Mapping
+from functools import partial
 from typing import Any
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from navigator.dashboard.data import Context, agreement, context_from_env, regime_history, scenario
-from navigator.reporting.views import View, allocation_table, detail_display
+from navigator.allocation.chain import QUADRANT_LABELS
+from navigator.allocation.recommend import month_end, variant_label
+from navigator.backtest.metrics import metrics_display
+from navigator.backtest.run import BASE, MAIN
+from navigator.config import QUADRANTS
+from navigator.dashboard.data import (
+    BASES,
+    Context,
+    action_plan,
+    agreement,
+    context_from_env,
+    portfolio_frame,
+    regime_history,
+    save_portfolio,
+    scenario,
+)
+from navigator.formatting import de, pct
+from navigator.reporting.views import View, allocation_table, evidence_text
 
+BLUE, ORANGE, AQUA, YELLOW, GREY = "#257de0", "#f47230", "#00b894", "#f2a600", "#8a8a8a"
 COLORS = {
-    "disinflationary_boom": "#2ca02c",
-    "reflation": "#ff7f0e",
-    "deflationary_bust": "#1f77b4",
-    "stagflation": "#d62728",
-    "financial_stress": "#7f7f7f",
+    "disinflationary_boom": BLUE,
+    "reflation": ORANGE,
+    "deflationary_bust": AQUA,
+    "stagflation": YELLOW,
+    "financial_stress": GREY,
 }
-LABELS = {
-    "disinflationary_boom": "Disinflationärer Aufschwung",
-    "reflation": "Reflation / Überhitzung",
-    "deflationary_bust": "Deflationäre Rezession",
-    "stagflation": "Stagflation",
-    "financial_stress": "Finanzstress",
+LABELS = {**QUADRANT_LABELS, "financial_stress": "Finanzstress"}
+SERIES_COLORS = [ORANGE, BLUE, AQUA, YELLOW, "#ee7fac", "#008a17", "#6a4ce2", "#ec4647", GREY]
+METHODS = {"ab": "A mit Bestätigung durch B", "a": "nur Methode A", "b": "nur Methode B"}
+LIGHT_STYLE = {
+    "grün": "color:#0a8a1c;font-weight:600",
+    "rot": "color:#dc3c3d;font-weight:600",
 }
-BASES = {"risk_parity": "Risikoparität", "equal_weight": "Gleichgewichtung"}
-VARIANTS = {"a": "Methode A", "b": "Methode B", "ab": "Zusammenführung A + B"}
+OUTDATED = "Dieses Ergebnis stammt aus einer früheren Programmfassung. Bitte `{}` neu ausführen."
+
+
+def _cell(value: float, digits: int) -> str:
+    """Zahl für die Tabelle: Komma, Tausenderpunkt, nie „−0,0“."""
+    if pd.isna(value):
+        return ""
+    text = f"{round(float(value), digits) + 0.0:,.{digits}f}"
+    return text.translate(str.maketrans(",.-", ".,−"))
+
+
+def show(
+    table: pd.DataFrame, digits: Mapping[str, int] | int = 1, index: bool = False, **kwargs: Any
+) -> None:
+    """Tabelle mit deutschem Zahlenformat und farbiger Ampel."""
+    style = table.style
+    for column in table.columns:
+        if pd.api.types.is_numeric_dtype(table[column]):
+            n = digits if isinstance(digits, int) else digits.get(str(column), 1)
+            style = style.format(partial(_cell, digits=n), subset=[column])
+    if "Ampel" in table.columns:
+        style = style.map(lambda v: LIGHT_STYLE.get(str(v).split(" ")[0], ""), subset=["Ampel"])
+    if "Begründung" in table.columns:  # feste Tabelle, weil nur dort lange Texte umbrechen
+        st.table(style)
+        return
+    st.dataframe(
+        style, width="stretch", height=35 * len(table) + 38, hide_index=not index, **kwargs
+    )
 
 
 def regime_bands(series: pd.Series, name: str) -> go.Figure:
@@ -45,172 +93,236 @@ def regime_bands(series: pd.Series, name: str) -> go.Figure:
                 go.Bar(
                     x=clean.index[mask],
                     y=[1] * int(mask.sum()),
-                    marker_color=color,
+                    marker={"color": color, "line": {"width": 0}},
                     name=LABELS[regime],
                     width=31 * 24 * 3600 * 1000,
+                    hovertemplate="%{x|%m/%Y}<extra>" + LABELS[regime] + "</extra>",
                 )
             )
     fig.update_layout(
         barmode="stack",
-        height=170,
+        height=190,
         title=name,
         yaxis={"visible": False},
-        margin={"t": 30, "b": 10},
+        margin={"t": 40, "b": 10},
         bargap=0,
+        legend={"orientation": "h", "y": -0.25},
     )
     return fig
 
 
+# ----------------------------------------------------------------- Seitenleiste
 def sidebar(ctx: Context) -> dict[str, Any]:
-    """Einstellungen; Änderungen werden als Szenario gekennzeichnet."""
-    st.sidebar.header("Einstellungen")
+    """Experteneinstellungen; Änderungen werden als Szenario gekennzeichnet."""
     cfg = ctx.config
     target = cfg.base.outputs["target_weights"]
-    method = st.sidebar.selectbox(
-        "Methode", list(VARIANTS), index=2, format_func=lambda k: VARIANTS[k]
+    main = str(cfg.base.outputs.get("main_variant", "ab"))
+    currencies = ["EUR", "USD", "CHF", "GBP"]
+    box = st.sidebar.expander("Experteneinstellungen")
+    box.caption("Für die normale Nutzung nicht nötig. Voreingestellt ist die Hauptempfehlung.")
+    method = box.selectbox(
+        "Methode",
+        list(METHODS),
+        index=list(METHODS).index(main.removesuffix("+overlay")),
+        format_func=lambda k: METHODS[k],
     )
-    show_overlay = st.sidebar.toggle("Mit Overlay", value=True)
-    strength = st.sidebar.slider(
-        "Overlay-Stärke", 0.0, 1.0, float(cfg.debt_cycle.overlay_strength), 0.05
+    show_overlay = box.toggle(
+        "Schuldenzyklus einbeziehen",
+        value=main.endswith("+overlay"),
+        help="Verschiebt Gewichte nach der manuellen Einschätzung in config/debt_cycle.yaml.",
     )
-    base_method = st.sidebar.selectbox(
-        "Basisallokation",
-        ["risk_parity", "equal_weight"],
-        format_func=lambda k: BASES[k],
+    strength = box.slider(
+        "Stärke des Schuldenzyklus", 0.0, 1.0, float(cfg.debt_cycle.overlay_strength), 0.05
     )
-    te = st.sidebar.slider(
-        "Tracking Error max.", 0.005, 0.08, float(target["tracking_error_max"]), 0.005
+    base_method = box.selectbox("Basisallokation", list(BASES), format_func=lambda k: BASES[k])
+    te = box.slider(
+        "Tracking Error höchstens", 0.005, 0.08, float(target["tracking_error_max"]), 0.005
     )
-    turnover = st.sidebar.slider(
-        "Umschlag max. je Quartal", 0.05, 0.5, float(target["turnover_max_quarter"]), 0.05
-    )
-    currency = st.sidebar.selectbox(
-        "Basiswährung",
-        ["EUR", "USD", "CHF", "GBP"],
-        index=["EUR", "USD", "CHF", "GBP"].index(cfg.currency.base),
-    )
+    currency = box.selectbox("Basiswährung", currencies, index=currencies.index(cfg.currency.base))
     changed = (
         abs(strength - cfg.debt_cycle.overlay_strength) > 1e-9
         or base_method != "risk_parity"
         or abs(te - float(target["tracking_error_max"])) > 1e-9
-        or abs(turnover - float(target["turnover_max_quarter"])) > 1e-9
         or currency != cfg.currency.base
     )
     run = False
     if changed:
         st.sidebar.warning("Einstellungen weichen von der Konfiguration ab: Szenario.")
-        run = st.sidebar.button("Szenario berechnen")
+        run = st.sidebar.button("Szenario berechnen (etwa eine Minute)")
+    if st.sidebar.button("Programm beenden"):
+        st.sidebar.success("Programm beendet. Dieses Fenster kann geschlossen werden.")
+        os.kill(os.getpid(), signal.SIGTERM)
     return {
-        "method": method,
-        "overlay": show_overlay,
-        "strength": strength,
-        "base": base_method,
-        "te": te,
-        "turnover": turnover,
-        "currency": currency,
+        "variant": f"{method}{'+overlay' if show_overlay else ''}",
         "changed": changed,
         "run": run,
+        "scenario": (float(strength), str(base_method), float(te), str(currency)),
     }
 
 
-def tab_overview(ctx: Context, rec: View | None, settings: dict[str, Any]) -> None:
-    st.subheader("Übersicht")
+# ----------------------------------------------------------------- Reiter
+def tab_overview(ctx: Context, rec: View | None, variant: str) -> None:
     if rec is None:
-        st.info("Noch keine Empfehlung. Erst `navigator recommend` ausführen.")
         return
     v = rec.values
-    key = _variant_key(settings)
-    label = VARIANTS[str(settings["method"])] + (" mit Overlay" if settings["overlay"] else "")
-    st.markdown(f"### Empfohlene Gewichtung zum Stichtag {v['asof']}")
-    st.caption(
-        f"Variante: {label} (Auswahl in der Seitenleiste) · Basiswährung {v['base_currency']} · "
-        "Stichtag ist das letzte Monatsende mit vollständigen Daten. Das Tool setzt eine "
-        "Methode um; es ist keine Anlageberatung."
-    )
+    stamp = pd.Timestamp(str(v["asof"]))
+    currency = str(v["base_currency"])
+    st.subheader(f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}")
     if v.get("scenario"):
         st.warning(f"SZENARIO (nicht die Konfiguration): {v['scenario']}")
-    if f"detail:{key}" in rec.tables:
-        amount = st.number_input(
-            f"Anlagebetrag in {v['base_currency']} (optional)",
-            min_value=0.0,
-            value=0.0,
-            step=1000.0,
+    if stamp < month_end(None):
+        st.warning(
+            f"Seit dem Stichtag ist ein weiterer Monat abgeschlossen. Für den Stand "
+            f"{month_end(None):%d.%m.%Y} bitte `navigator monthly` ausführen."
         )
-        table = allocation_table(rec, key, amount or None)
-        left, right = st.columns([3, 2])
-        left.dataframe(
-            table,
-            use_container_width=True,
-            column_config={
-                "Gewicht %": st.column_config.NumberColumn(format="%.1f"),
-                "Basis %": st.column_config.NumberColumn(format="%.1f"),
-                "Abweichung Pp.": st.column_config.NumberColumn(format="%+.1f"),
-                "Betrag": st.column_config.NumberColumn(format="%.0f"),
-            },
-            key="allocation_table",
+    st.markdown(str(v["situation"]))
+    st.caption(evidence_text(ctx.view("backtest")))
+    if variant != v["main"]:
+        st.info(
+            f"Angezeigt wird die Variante „{variant_label(variant)}“, nicht die "
+            f"Hauptempfehlung „{variant_label(str(v['main']))}“."
         )
-        bars = go.Figure(
-            go.Bar(x=table["Gewicht %"], y=table["Klasse"], orientation="h", marker_color="#1f77b4")
+    if not v.get("scenario"):
+        section_portfolio(ctx, rec, variant, currency)
+
+    st.markdown("### Empfohlene Gewichtung")
+    amount = st.number_input(
+        f"Anlagebetrag in {currency} (optional)", min_value=0.0, value=0.0, step=1000.0
+    )
+    table = allocation_table(rec, variant, amount or None)
+    show(table.set_index("Klasse"), {"Betrag": 0})
+    failed = [k for k, ok in v["checks"][variant].items() if not ok]
+    st.caption(
+        "Ampel: grün = mindestens 1 Prozentpunkt über der Basis, rot = mindestens 1 darunter, "
+        "Pfeil = Veränderung zum Vormonat. "
+        f"Geschätzte Volatilität {pct(v['volatility'][variant])} pro Jahr. Prüfungen "
+        + ("eingehalten" if not failed else "VERLETZT: " + ", ".join(failed))
+        + ". Das Tool setzt eine Methode um; es ist keine Anlageberatung."
+    )
+    for note in v["target_notes"][variant]:
+        st.info(note)
+    st.plotly_chart(weights_chart(table), width="stretch")
+
+
+def weights_chart(table: pd.DataFrame) -> go.Figure:
+    """Zielgewichte als Balken, Basis als Strich."""
+    fig = go.Figure(
+        go.Bar(
+            x=table["Ziel %"],
+            y=table["Klasse"],
+            orientation="h",
+            marker={"color": BLUE, "cornerradius": 4},
+            name="Ziel",
+            text=[de(x) for x in table["Ziel %"]],
+            textposition="inside",
+            insidetextanchor="start",
+            textangle=0,
+            textfont={"color": "#ffffff"},
+            hovertemplate="%{y}: Ziel %{x:.1f} %<extra></extra>",
         )
-        bars.update_layout(
-            height=520,
-            margin={"t": 10, "l": 10},
-            yaxis={"autorange": "reversed"},
-            xaxis_title="Gewicht %",
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=table["Basis %"],
+            y=table["Klasse"],
+            mode="markers",
+            marker={"symbol": "line-ns", "size": 16, "line": {"width": 2, "color": ORANGE}},
+            name="Basis",
+            hovertemplate="%{y}: Basis %{x:.1f} %<extra></extra>",
         )
-        right.plotly_chart(bars, use_container_width=True)
-        failed = [k for k, ok in v["checks"][key].items() if not ok]
+    )
+    fig.update_layout(
+        height=36 * len(table) + 90,
+        margin={"t": 40, "l": 10},
+        bargap=0.45,
+        yaxis={"autorange": "reversed"},
+        xaxis={"title": "Gewicht in %", "zeroline": True},
+        legend={"orientation": "h", "y": 1.06},
+        separators=",.",
+    )
+    return fig
+
+
+def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> None:
+    """Handlungsbedarf zum eigenen Portfolio und Eingabe des Portfolios."""
+    st.markdown("### Was ist zu tun?")
+    frame, error = portfolio_frame(ctx)
+    exists = ctx.paths.portfolio.exists()
+    if error:
+        st.error(f"Portfolio nicht lesbar: {error}")
+    elif not exists:
+        st.info("Noch kein Portfolio hinterlegt. Unten eintragen, dann steht hier, was zu tun ist.")
+    else:
+        plan = action_plan(ctx, rec, variant)
+        assert plan is not None
+        (st.warning if plan.needed else st.success)(plan.message)
+        for note in plan.notes:
+            st.caption(note)
+        moves = plan.table[plan.table["Aktion"] != "–"] if plan.needed else plan.table
+        columns = {
+            "Klasse": moves["Klasse"],
+            "Aktion": moves["Aktion"],
+            "Ist %": moves["Ist"] * 100,
+            "Neu %": moves["Neu"] * 100,
+            "Ziel %": moves["Ziel"] * 100,
+        }
+        if "Betrag" in moves.columns:
+            columns[f"Betrag {currency}"] = moves["Betrag"]
+        trades = pd.DataFrame(columns)
+        if plan.needed:
+            show(trades, {f"Betrag {currency}": 0}, key="trades_table")
+        else:
+            with st.expander("Vergleich Ist und Ziel"):
+                show(trades, {f"Betrag {currency}": 0}, key="trades_table")
+    with st.expander("Mein Portfolio", expanded=not exists or error is not None):
         st.caption(
-            f"Summe {table['Gewicht %'].sum():.1f} % · Tracking Error zur Basis "
-            f"{v['tracking_error'][key]:.2%} · Restriktionen "
-            + ("eingehalten" if not failed else "VERLETZT: " + ", ".join(failed))
+            f"Heutiger Wert je Klasse in {currency}, oder Prozentwerte, die zusammen 100 ergeben. "
+            f"Gespeichert wird nur auf diesem Rechner (`{ctx.paths.portfolio.name}`)."
         )
-    st.markdown("### Lage")
-    cols = st.columns(4)
-    cols[0].metric("Stichtag", v["asof"])
-    cols[1].metric("Überzeugung (A vs. B)", f"{v['conviction']:.2f}")
-    probs = rec.tables["probs"]
-    for i, method in enumerate(("a", "b")):
-        if method in probs.columns:
-            cols[2 + i].metric(
-                f"Regime {VARIANTS[method]}",
-                str(probs[method].idxmax()),
-                f"{probs[method].max():.0%}",
-            )
-    debt = ctx.csv("debt_history.csv", parse_dates=["date"])
-    if debt is not None and "phase" in debt.columns:
-        last = debt.sort_values("date").groupby("country").last()[["score", "phase"]]
-        st.markdown("**Schuldenzyklus (gemessen)**")
-        st.dataframe(last, use_container_width=True)
-    if f"detail:{key}" in rec.tables:
-        st.markdown(f"**Ampel ({key})**")
-        columns = [c for c in ("Klasse", "Ampel", "Begründung") if c in rec.tables[f"detail:{key}"]]
-        st.dataframe(
-            rec.tables[f"detail:{key}"][columns],
-            use_container_width=True,
-            column_config={"Begründung": st.column_config.TextColumn(width="large")},
+        edited = st.data_editor(
+            frame,
+            hide_index=True,
+            disabled=["Klasse"],
+            width="stretch",
+            height=35 * len(frame) + 38,
+            column_config={
+                "Betrag": st.column_config.NumberColumn(
+                    min_value=0.0, step=0.01, format="localized"
+                )
+            },
+            key="portfolio_editor",
         )
+        st.caption(f"Summe: {_cell(float(edited['Betrag'].fillna(0).sum()), 2)}")
+        if st.button("Portfolio speichern", type="primary"):
+            try:
+                save_portfolio(ctx, edited)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.rerun()
 
 
-def tab_regime(ctx: Context) -> None:
+def tab_regime(ctx: Context, rec: View | None) -> None:
     st.subheader("Regime")
+    if rec is not None:
+        st.markdown(str(rec.values["situation"]))
+        probs = rec.tables["probs"].rename(columns={"a": "Methode A %", "b": "Methode B %"}) * 100
+        show(probs, 0, index=True)
     a, b = regime_history(ctx)
     if a is None or b is None:
-        st.info("Noch keine Regime-Historie. Erst `navigator regime run --method both` ausführen.")
+        st.info("Noch keine Regime-Historie. Bitte `navigator monthly` ausführen.")
         return
-    st.plotly_chart(regime_bands(a["regime"], "Methode A (global)"), use_container_width=True)
-    st.plotly_chart(
-        regime_bands(b[("B", "regime")], "Methode B (USA, gefiltert)"), use_container_width=True
-    )
+    st.plotly_chart(regime_bands(a["regime"], "Methode A (Makrodaten weltweit)"), width="stretch")
+    st.plotly_chart(regime_bands(b[("B", "regime")], "Methode B (Statistik, USA)"), width="stretch")
     rate, table = agreement(b)
-    st.metric("Übereinstimmung A und B über die Historie", f"{rate:.0%}")
-    st.markdown("**Kreuztabelle (Zeilen: A, Spalten: B, Monate)**")
-    st.dataframe(table.rename(index=LABELS, columns=LABELS), use_container_width=True)
+    st.metric("Übereinstimmung von A und B über die Historie", pct(rate, 0))
     if ("vergleich", "begruendung") in b.columns:
         last = b[("vergleich", "begruendung")].dropna()
         if not last.empty:
-            st.markdown("**Begründung der Abweichung (aktuell)**")
+            st.markdown("**Warum die Methoden aktuell abweichen**")
             st.write(str(last.iloc[-1]))
+    with st.expander("Kreuztabelle (Zeilen: A, Spalten: B, Anzahl Monate)"):
+        show(table.rename(index=LABELS, columns=LABELS), 0, index=True)
     report = ctx.markdown("regime_b_latest.md")
     if report:
         with st.expander("Bericht Methode B und Vergleich"):
@@ -221,133 +333,201 @@ def tab_debt(ctx: Context) -> None:
     st.subheader("Schuldenzyklus")
     debt = ctx.csv("debt_history.csv", parse_dates=["date"])
     if debt is None:
-        st.info("Noch kein Schuldenzyklus. Erst `navigator debt run` ausführen.")
+        st.info("Noch kein Schuldenzyklus. Bitte `navigator monthly` ausführen.")
         return
+    st.caption(
+        "Der Schuldenzyklus ist in der Hauptempfehlung nicht enthalten. Einbeziehen lässt er sich "
+        "in den Experteneinstellungen."
+    )
     fig = go.Figure()
-    for country, frame in debt.groupby("country"):
+    for color, (country, frame) in zip(SERIES_COLORS, debt.groupby("country"), strict=False):
         fig.add_trace(
-            go.Scatter(x=frame["date"], y=frame["score"], name=str(country), mode="lines")
+            go.Scatter(
+                x=frame["date"],
+                y=frame["score"],
+                name=str(country),
+                mode="lines",
+                line={"width": 2, "color": color},
+            )
         )
-    fig.update_layout(height=320, title="Schuldenstress-Score 0–100", margin={"t": 30})
-    st.plotly_chart(fig, use_container_width=True)
+    fig.update_layout(
+        height=340,
+        title="Schuldenstress (0 = entspannt, 100 = kritisch)",
+        margin={"t": 40},
+        hovermode="x unified",
+        separators=",.",
+    )
+    st.plotly_chart(fig, width="stretch")
     last = debt.sort_values("date").groupby("country").last()
     rows = []
     for country in ctx.config.debt_cycle.score.countries:
         entry = ctx.config.debt_cycle.assessments.get(country, {})
-        measured = last["phase"].get(country) if "phase" in last else None
         rows.append(
             {
                 "Land": country,
                 "Score": last["score"].get(country),
-                "gemessen": measured,
+                "gemessen": last["phase"].get(country) if "phase" in last else None,
                 "manuell": entry.get("phase"),
                 "Gegenposition": entry.get("counter_position", ""),
             }
         )
-    st.dataframe(pd.DataFrame(rows).set_index("Land"), use_container_width=True)
+    show(pd.DataFrame(rows))
     report = ctx.markdown("debt_latest.md")
     if report and "## Warnungen" in report:
         warn = report.split("## Warnungen", 1)[1].split("## ", 1)[0]
         st.warning(warn.strip())
 
 
-def _variant_key(settings: dict[str, Any]) -> str:
-    return f"{settings['method']}{'+overlay' if settings['overlay'] else ''}"
-
-
-def tab_recommend(ctx: Context, rec: View | None, settings: dict[str, Any]) -> None:
-    st.subheader("Empfehlungen")
+def tab_recommend(rec: View | None, variant: str) -> None:
     if rec is None:
-        st.info("Noch keine Empfehlung. Erst `navigator recommend` ausführen.")
         return
-    if rec.values.get("scenario"):
-        st.warning(f"SZENARIO (nicht die Konfiguration): {rec.values['scenario']}")
-    key = _variant_key(settings)
-    if f"detail:{key}" not in rec.tables:
-        st.info(f"Variante {key} nicht vorhanden.")
-        return
-    st.markdown(f"**Ampel, Über-/Untergewichtung, Zielgewichte: {key}**")
-    st.dataframe(detail_display(rec, key), use_container_width=True, key="detail_table")
-    cols = st.columns(4)
-    cols[0].metric("Tracking Error", f"{rec.values['tracking_error'][key]:.2%}")
-    cols[1].metric("Umschlag", f"{rec.values['turnover'][key]:.1%}")
-    cols[2].metric("Active Share", f"{rec.values['active_share'][key]:.1%}")
-    failed = [k for k, ok in rec.values["checks"][key].items() if not ok]
-    cols[3].metric(
-        "Restriktionen", "eingehalten" if not failed else "verletzt: " + ", ".join(failed)
+    v = rec.values
+    st.subheader("Woher die Gewichte kommen")
+    if v.get("scenario"):
+        st.warning(f"SZENARIO (nicht die Konfiguration): {v['scenario']}")
+    st.caption(
+        f"Variante: {variant_label(variant)}. Ziel = Basis + Schuldenzyklus + Beiträge der vier "
+        "Umfelder, ohne Rest."
     )
-    without = settings["method"]
-    if settings["overlay"] and f"detail:{without}" in rec.tables:
-        compare = pd.DataFrame(
-            {
-                "ohne Overlay %": rec.tables["targets"][without] * 100,
-                "mit Overlay %": rec.tables["targets"][key] * 100,
-            }
-        )
-        st.markdown("**Mit und ohne Overlay**")
-        st.dataframe(compare, use_container_width=True)
-    parts = rec.tables[f"parts:{key}"]
-    asset = st.selectbox("Zerlegung für Klasse", list(parts.index))
+    detail = rec.tables[f"detail:{variant}"]
+    parts = rec.tables[f"parts:{variant}"]
+    names = detail["Klasse"].to_dict()
+    order = parts["Ziel"].sort_values(ascending=False).index
+    largest = str((parts["Ziel"] - parts["Basis"]).abs().idxmax())
+    asset = st.selectbox(
+        "Klasse", list(order), index=list(order).index(largest), format_func=lambda a: names[a]
+    )
     row = parts.loc[asset] * 100
+    st.write(str(detail.loc[asset, "Begründung"]))
+    steps = {"Schuldenzyklus": float(row["Overlay"])}
+    steps |= {QUADRANT_LABELS[q]: float(row[q]) for q in QUADRANTS}
+    if not variant.endswith("+overlay"):
+        steps.pop("Schuldenzyklus")
+    total = float(row["Ziel"] - row["Basis"])
     fig = go.Figure(
         go.Waterfall(
-            x=["Basis", "Regime", "Overlay", "Restriktionen", "Ziel"],
-            measure=["absolute", "relative", "relative", "relative", "total"],
-            y=[row["Basis"], row["Regime"], row["Overlay"], row["Restriktionen"], 0],
+            x=[*steps, "Abweichung gesamt"],
+            measure=["relative"] * len(steps) + ["total"],
+            y=[*steps.values(), 0],
+            text=[de(x, 2, True) for x in [*steps.values(), total]],
+            textposition="outside",
+            increasing={"marker": {"color": BLUE}},
+            decreasing={"marker": {"color": ORANGE}},
+            totals={"marker": {"color": GREY}},
+            connector={"line": {"width": 1, "color": "#c2c2c2"}},
         )
     )
-    fig.update_layout(height=300, title=f"Zerlegung {asset} (Pp.)", margin={"t": 30})
-    st.plotly_chart(fig, use_container_width=True)
-    st.markdown(f"**Währungen ({rec.values['base_currency']})**")
-    st.write(
-        "Exposure: "
-        + ", ".join(f"{k} {v:.1%}" for k, v in sorted(rec.values["exposure"].items()))
-        + f" · Anteil der Wechselkurse am Risiko: {rec.values['currency_risk']:.1%}"
+    fig.update_layout(
+        height=360,
+        title=f"{names[asset]}: Basis {de(row['Basis'])} %, Ziel {de(row['Ziel'])} % "
+        "(Beiträge in Prozentpunkten)",
+        margin={"t": 60},
+        separators=",.",
     )
-    st.dataframe(rec.tables["currency"], use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
+    st.markdown("**Zerlegung aller Klassen (Prozentpunkte)**")
+    full = parts.loc[order].rename(columns={**QUADRANT_LABELS, "Overlay": "Schuldenzyklus"}) * 100
+    full.insert(0, "Klasse", [names[a] for a in order])
+    show(full, 2, key="parts_table")
+    cols = st.columns(3)
+    cols[0].metric("Volatilität pro Jahr", pct(v["volatility"][variant]))
+    cols[1].metric("Tracking Error zur Basis", pct(v["tracking_error"][variant], 2))
+    cols[2].metric("Anteil anders als die Basis", pct(v["active_share"][variant]))
+    st.markdown("**Alle Varianten (Zielgewichte in %)**")
+    targets = rec.tables["targets"].loc[order] * 100
+    targets = targets[["base", *[c for c in targets.columns if c != "base"]]]
+    targets = targets.rename(columns=lambda c: "Basis" if c == "base" else variant_label(str(c)))
+    targets.insert(0, "Klasse", [names[a] for a in order])
+    show(targets, key="variants_table")
+    if "optimizer" in rec.tables:
+        with st.expander("Gegenprobe mit einem Optimierer (ohne Einfluss auf die Empfehlung)"):
+            check = rec.tables["optimizer"].reindex(order) * 100
+            check.insert(0, "Klasse", [names[a] for a in order])
+            st.caption("„von/bis“ zeigt, wie stark ein Optimierer allein durch Zufall schwankt.")
+            show(check)
+    st.markdown(f"**Währungen ({v['base_currency']})**")
+    st.write(
+        "Ungesicherter Anteil: "
+        + ", ".join(f"{k} {pct(x)}" for k, x in sorted(v["exposure"].items()))
+        + f" · Anteil der Wechselkurse am Risiko: {pct(v['currency_risk'])}"
+    )
+    currency = rec.tables["currency"].copy()
+    currency.insert(0, "Klasse", [names.get(str(a), str(a)) for a in currency.index])
+    show(currency)
 
 
 def tab_backtest(ctx: Context) -> None:
     st.subheader("Backtest")
     bt = ctx.view("backtest")
     if bt is None:
-        st.info("Noch kein Backtest. Erst `navigator backtest` ausführen.")
+        st.info("Noch kein Backtest. Bitte `navigator backtest` ausführen (einige Minuten).")
         return
+    if not bt.current:
+        st.warning(OUTDATED.format("navigator backtest"))
+        return
+    st.markdown(evidence_text(bt))
     returns = bt.tables["returns"]
     returns.index = pd.to_datetime(returns.index)
+    names = list(returns.columns)
+    default = [n for n in (BASE, MAIN, "60/40 (EUR)") if n in names]
+    chosen = st.multiselect("Strategien im Diagramm", names, default=default)
     fig = go.Figure()
-    for col in returns.columns:
+    for name in chosen:
         fig.add_trace(
-            go.Scatter(x=returns.index, y=(1 + returns[col].fillna(0)).cumprod(), name=col)
+            go.Scatter(
+                x=returns.index,
+                y=(1 + returns[name].fillna(0)).cumprod(),
+                name=name,
+                line={"width": 2, "color": SERIES_COLORS[names.index(name) % len(SERIES_COLORS)]},
+            )
         )
-    fig.update_layout(height=380, yaxis_type="log", title="Wertentwicklung", margin={"t": 30})
-    st.plotly_chart(fig, use_container_width=True)
+    fig.update_layout(
+        height=420,
+        yaxis={"type": "log", "dtick": "D2"},
+        title="Wertentwicklung von 1 (logarithmische Skala, nach Kosten)",
+        margin={"t": 40},
+        hovermode="x unified",
+        legend={"orientation": "h", "y": -0.15},
+        separators=",.",
+    )
+    st.plotly_chart(fig, width="stretch")
     regimes = bt.tables["regimes"]["regime"]
     regimes.index = pd.to_datetime(regimes.index)
     st.plotly_chart(
         regime_bands(regimes[regimes.index >= returns.index.min()], "Regime (Methode A)"),
-        use_container_width=True,
+        width="stretch",
     )
     for title, key in (
         ("Prüfzeitraum ab 2008", "metrics_test"),
-        ("Entwicklung bis 2007", "metrics_dev"),
+        ("Entwicklung bis 2007 (teils synthetische Daten)", "metrics_dev"),
         ("Gesamt", "metrics_all"),
     ):
         st.markdown(f"**{title}**")
-        st.dataframe(bt.tables[key], use_container_width=True)
-    v = bt.values
-    st.markdown(
-        f"**Placebo:** p-Wert {v['placebo_p']:.3f} (echte Sharpe {v['placebo_reference']:.3f}); "
-        f"**Deflated Sharpe** {v['deflated']:.3f} bei {v['n_trials']} Varianten."
+        show(metrics_display(bt.tables[key]), index=True)
+    st.caption(
+        "„Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis. "
+        "* = nicht umsetzbar."
     )
+    v = bt.values
     placebo = bt.tables["placebo"]
     if not placebo.empty:
-        hist = go.Figure(go.Histogram(x=placebo["Sharpe"], nbinsx=40))
-        hist.add_vline(x=v["placebo_reference"], line_color="red")
-        hist.update_layout(height=260, title="Placebo-Sharpe-Ratios", margin={"t": 30})
-        st.plotly_chart(hist, use_container_width=True)
-    st.markdown("**Sensitivität**")
-    st.dataframe(bt.tables["sensitivity"], use_container_width=True)
+        reference = float(v["reference"]["IR"])
+        hist = go.Figure(go.Histogram(x=placebo["IR"], nbinsx=40, marker_color=BLUE))
+        hist.add_vline(
+            x=reference, line_color=ORANGE, line_width=2, annotation_text="echte Strategie"
+        )
+        hist.update_layout(
+            height=300,
+            title=f"Zufallstest: Information Ratio bei zufälligem Timing "
+            f"(p-Wert {de(v['placebo_p'], 3)})",
+            margin={"t": 40},
+            bargap=0.05,
+            separators=",.",
+        )
+        st.plotly_chart(hist, width="stretch")
+    st.markdown(f"**Deflated Sharpe** {de(v['deflated'], 3)} bei {v['n_trials']} Varianten.")
+    st.markdown("**Sensitivität (Parameter ±50 %)**")
+    show(metrics_display(bt.tables["sensitivity"]))
 
 
 def tab_data(ctx: Context) -> None:
@@ -358,7 +538,7 @@ def tab_data(ctx: Context) -> None:
     if report:
         st.markdown(report)
     else:
-        st.info("Noch kein Validierungsbericht. Erst `navigator data validate` ausführen.")
+        st.info("Noch kein Validierungsbericht. Bitte `navigator monthly` ausführen.")
     store = PrivateInfraStore(ctx.paths.processed / "private_infra.json")
     pending = [v for v in store.load() if v.status == "pending"]
     st.markdown("**Private Infrastruktur: neu importierte Werte**")
@@ -385,33 +565,37 @@ def main() -> None:
         st.error(
             "DEMO-DATEN: synthetische Reihen, keine Aussage über Märkte, Regime oder Backtests."
         )
-    settings = sidebar(ctx)
     rec = ctx.view("recommend")
+    if rec is None:
+        st.info("Noch keine Empfehlung. Bitte `navigator monthly` ausführen.")
+    elif not rec.current:
+        st.warning(OUTDATED.format("navigator monthly"))
+        rec = None
+    settings = sidebar(ctx)
     if settings["run"]:
         with st.spinner("Szenario wird gerechnet …"):
-            st.session_state["scenario"] = scenario(
-                ctx,
-                float(settings["strength"]),
-                str(settings["base"]),
-                float(settings["te"]),
-                float(settings["turnover"]),
-                str(settings["currency"]),
+            st.session_state["scenario"] = (
+                settings["scenario"],
+                scenario(ctx, *settings["scenario"]),
             )
-    if settings["changed"] and "scenario" in st.session_state:
-        rec = st.session_state["scenario"]
-    elif not settings["changed"]:
-        st.session_state.pop("scenario", None)
+    if settings["changed"]:
+        key, view = st.session_state.get("scenario", (None, None))
+        if key == settings["scenario"]:
+            rec = view
+        else:
+            st.info("Noch nicht gerechnet: Gezeigt wird weiter die Konfiguration.")
+    variant = str(settings["variant"])
     tabs = st.tabs(
         ["Übersicht", "Regime", "Schuldenzyklus", "Empfehlungen", "Backtest", "Daten und Qualität"]
     )
     with tabs[0]:
-        tab_overview(ctx, rec, settings)
+        tab_overview(ctx, rec, variant)
     with tabs[1]:
-        tab_regime(ctx)
+        tab_regime(ctx, rec)
     with tabs[2]:
         tab_debt(ctx)
     with tabs[3]:
-        tab_recommend(ctx, rec, settings)
+        tab_recommend(rec, variant)
     with tabs[4]:
         tab_backtest(ctx)
     with tabs[5]:

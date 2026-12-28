@@ -17,10 +17,14 @@ from typing import Any
 import pandas as pd
 
 from navigator.allocation.base import risk_contributions
-from navigator.allocation.recommend import QUADRANT_LABELS, Recommendation
+from navigator.allocation.chain import QUADRANT_LABELS
+from navigator.allocation.recommend import Recommendation
 from navigator.config import AppConfig
+from navigator.formatting import de
 
 SNAPSHOT_DIR = "snapshot"
+CHAIN_VERSION = 2
+"""Version der Empfehlungskette; ältere Schnappschüsse sind nicht vergleichbar (E-90)."""
 
 
 @dataclass
@@ -30,6 +34,11 @@ class View:
     kind: str
     tables: dict[str, pd.DataFrame] = field(default_factory=dict)
     values: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def current(self) -> bool:
+        """Stammt der Schnappschuss aus der heutigen Fassung der Empfehlungskette?"""
+        return int(self.values.get("chain_version", 1)) == CHAIN_VERSION
 
     def save(self, path: Path) -> Path:
         """Schreibt den Schnappschuss als JSON."""
@@ -66,52 +75,51 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
     names = {k: a.name for k, a in config.universe.assets.items()}
     tables: dict[str, pd.DataFrame] = {}
     targets = pd.DataFrame({k: v.target.weights for k, v in rec.variants.items()})
-    targets["base"] = rec.base.weights
-    tables["targets"] = targets.fillna(0.0).rename_axis("asset")
+    targets["base"] = rec.variants[rec.main].target.parts["Basis"]
+    tables["targets"] = targets.rename_axis("asset")
     for key, v in rec.variants.items():
-        assets = list(v.lights.index)
+        parts = v.target.parts
         tables[f"detail:{key}"] = pd.DataFrame(
             {
-                "Klasse": [names.get(a, a) for a in assets],
-                "Ampel": v.lights.reindex(assets).to_numpy(),
-                "Begründung": v.reasons.reindex(assets).fillna("").to_numpy(),
-                "Signal": v.signal.reindex(assets).to_numpy(),
-                "Tilt_pp": v.tilt_pp.reindex(assets).to_numpy(),
-                "Basis": rec.base.weights.reindex(assets).to_numpy(),
-                "Ziel": v.target.weights.reindex(assets).to_numpy(),
-                "Band_low": v.target.low.reindex(assets).to_numpy(),
-                "Band_high": v.target.high.reindex(assets).to_numpy(),
+                "Klasse": [names.get(str(a), str(a)) for a in parts.index],
+                "Ampel": [v.light_text(str(a)) for a in parts.index],
+                "Begründung": v.reasons.reindex(parts.index).to_numpy(),
+                "Basis": parts["Basis"],
+                "Overlay": parts["Overlay"],
+                "Regime": parts["Regime"],
+                "Ziel": parts["Ziel"],
             },
-            index=pd.Index(assets, name="asset"),
+            index=parts.index,
         )
-        tables[f"parts:{key}"] = v.parts.rename_axis("asset")
-    probs = pd.DataFrame({k: v.probs for k, v in rec.variants.items() if "+" not in k})
-    tables["probs"] = probs.rename(index=QUADRANT_LABELS).rename_axis("Quadrant")
+        tables[f"parts:{key}"] = parts
+    tables["probs"] = pd.DataFrame(rec.probs).rename(index=QUADRANT_LABELS).rename_axis("Umfeld")
     rc = risk_contributions(rec.base.weights, rec.base.cov)
     tables["base"] = pd.DataFrame(
         {"Gewicht": rec.base.weights, "Risikobeitrag": rc.reindex(rec.base.weights.index)}
     ).rename_axis("asset")
-    tables["regime_returns"] = rec.regime_returns.rename(columns=QUADRANT_LABELS).rename_axis(
-        "asset"
-    )
     tables["currency"] = rec.currency.rename_axis("asset")
-    first = next(iter(rec.variants.values()))
+    if rec.diagnosis.optimizer is not None:
+        o = rec.diagnosis.optimizer
+        tables["optimizer"] = pd.DataFrame(
+            {"Optimierer": o.weights, "von": o.low, "bis": o.high}
+        ).rename_axis("asset")
+    variants = rec.variants
     values = {
+        "chain_version": CHAIN_VERSION,
+        "main": rec.main,
         "asof": str(rec.asof.date()),
         "base_currency": config.currency.base,
         "config_hash": config.config_hash,
-        "conviction": first.conviction,
+        "situation": rec.situation,
+        "conviction": rec.conviction,
         "base_volatility": rec.base.volatility(),
-        "shrinkage": rec.base.shrinkage,
         "currency_risk": rec.currency_risk,
-        "exposure": rec.usd_exposure,
-        "checks": {k: v.target.checks for k, v in rec.variants.items()},
-        "tracking_error": {k: v.target.tracking_error for k, v in rec.variants.items()},
-        "turnover": {k: v.target.turnover for k, v in rec.variants.items()},
-        "active_share": {
-            k: 0.5 * float((v.target.weights - rec.base.weights).abs().sum())
-            for k, v in rec.variants.items()
-        },
+        "exposure": rec.exposure,
+        "checks": {k: v.target.checks for k, v in variants.items()},
+        "tracking_error": {k: v.target.tracking_error for k, v in variants.items()},
+        "volatility": {k: v.target.volatility for k, v in variants.items()},
+        "active_share": {k: 0.5 * float(v.target.active.abs().sum()) for k, v in variants.items()},
+        "target_notes": {k: v.target.notes for k, v in variants.items()},
         "notes": rec.notes,
         "scenario": scenario,
     }
@@ -130,35 +138,20 @@ def backtest_view(result: Any, config: AppConfig) -> View:
         "metrics_dev": _period_table(result, None, str(p.get("development_end", "2007-12"))),
         "metrics_all": _period_table(result, None, None),
         "sensitivity": result.sensitivity,
-        "placebo": pd.DataFrame({"Sharpe": result.placebo_sharpes}),
+        "placebo": result.placebo,
         "regimes": result.regimes.rename("regime").to_frame().rename_axis("date"),
     }
     values = {
         "placebo_p": result.placebo_p,
-        "placebo_reference": result.placebo_reference,
+        "chain_version": CHAIN_VERSION,
+        "p_values": {k: result.p_value(k) for k in result.reference},
+        "reference": result.reference,
         "deflated": result.deflated,
         "n_trials": result.n_trials,
         "start": str(result.start.date()),
         "config_hash": config.config_hash,
     }
     return View("backtest", tables, values)
-
-
-def detail_display(view: View, variant: str) -> pd.DataFrame:
-    """Tabelle „Ampel, Tilts, Zielgewichte“ in Prozent, wie im Dashboard angezeigt."""
-    frame = view.tables[f"detail:{variant}"].copy()
-    for col in ("Signal", "Basis", "Ziel", "Band_low", "Band_high"):
-        frame[col] = frame[col] * 100
-    return frame.rename(
-        columns={
-            "Signal": "Signal % p. a.",
-            "Tilt_pp": "Tilt Pp.",
-            "Basis": "Basis %",
-            "Ziel": "Ziel %",
-            "Band_low": "Band von %",
-            "Band_high": "Band bis %",
-        }
-    )
 
 
 def allocation_table(view: View, variant: str, amount: float | None = None) -> pd.DataFrame:
@@ -170,14 +163,32 @@ def allocation_table(view: View, variant: str, amount: float | None = None) -> p
     frame = pd.DataFrame(
         {
             "Klasse": detail["Klasse"],
-            "Gewicht %": detail["Ziel"] * 100,
+            "Ziel %": detail["Ziel"] * 100,
             "Basis %": detail["Basis"] * 100,
             "Abweichung Pp.": (detail["Ziel"] - detail["Basis"]) * 100,
             "Ampel": detail["Ampel"],
-            "Begründung": detail.get("Begründung", ""),
+            "Begründung": detail["Begründung"],
         },
         index=detail.index,
-    ).sort_values("Gewicht %", ascending=False)
+    ).sort_values("Ziel %", ascending=False)
     if amount is not None and amount > 0:
-        frame.insert(2, "Betrag", frame["Gewicht %"] / 100 * amount)
+        frame.insert(2, "Betrag", frame["Ziel %"] / 100 * amount)
     return frame
+
+
+def evidence_text(backtest: View | None) -> str:
+    """Ein Satz dazu, ob der Mehrwert der Regime-Steuerung belegt ist."""
+    if backtest is None or not backtest.current:
+        return (
+            "Ob die Regime-Steuerung Mehrwert bringt, ist hier noch nicht geprüft: erst "
+            "`navigator backtest` ausführen."
+        )
+    p = float(backtest.values["placebo_p"])
+    if p < 0.05:
+        return (
+            f"Backtest: Das Timing der Regime-Steuerung war besser als Zufall (p-Wert {de(p, 2)})."
+        )
+    return (
+        "Backtest: Ein Mehrwert der Regime-Steuerung gegenüber der Basis ist statistisch nicht "
+        f"belegt (p-Wert {de(p, 2)}, belegt wäre unter 0,05)."
+    )

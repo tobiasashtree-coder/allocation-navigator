@@ -52,13 +52,18 @@ assessments:
 # Verschiebung der Basisgewichte bei Spätphase und lambda = 1 (6.4). Startwerte.
 overlay_vectors:
   US:
-    gold: {type: target_range, min: 0.10, max: 0.15}
-    bond_inflation_linked: {type: shift_pp, value: 5.0}
-    infrastructure: {type: shift_pp, value: 2.5}        # Spezifikation: +2 bis +3
-    bond_us_long: {type: shift_pp, value: -6.5}         # Spezifikation: -5 bis -8
-    equity_us: {type: shift_to_low_stress, share: 0.25} # Anteil: Entwurf, nicht beziffert
+    # why: Begründung im Klartext für Ampel und Berichte
+    gold:
+      type: target_range
+      min: 0.10
+      max: 0.15
+      why: Gold lässt sich nicht durch Geldschöpfung oder Zahlungsausfall entwerten
+    bond_inflation_linked: {type: shift_pp, value: 5.0, why: "Schutz, falls Schulden über Inflation entwertet werden"}
+    infrastructure: {type: shift_pp, value: 2.5, why: "Erträge steigen meist mit der Inflation"}  # Spezifikation: +2 bis +3
+    bond_us_long: {type: shift_pp, value: -6.5, why: "hohes Angebot an US-Staatsanleihen bei sinkender Nachfrage"}  # Spezifikation: -5 bis -8
+    equity_us: {type: shift_to_low_stress, share: 0.25, why: "weniger Gewicht im Land mit hohem Schuldenstress"}  # Anteil: Entwurf, nicht beziffert
     # Gold: Ziel ist die Mitte der Spanne (12,5 %), wenn die Basis darunter liegt.
-    bitcoin: {type: lift_to_cap}
+    bitcoin: {type: lift_to_cap, why: "begrenztes Angebot, ähnlich wie Gold"}
     unhedged_usd_cap: {type: cap, value: 0.30}          # Entwurf, nicht beziffert
 
 # Aktienklassen und die Länder, deren Schuldenstress für „shift_to_low_stress" zählt.

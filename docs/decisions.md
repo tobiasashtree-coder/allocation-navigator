@@ -124,6 +124,27 @@ Eintrag auf dem Lauf mit echten Daten vom 17.11.2026 beruht, steht „Live-Lauf"
 | --- | --- | --- | --- |
 | E-88 | `navigator monthly` ruft die Paketfunktionen der Einzelschritte direkt auf. Scheitert ein Schritt, laufen unabhängige Schritte weiter, abhängige werden als „übersprungen“ gemeldet; ohne Datenabruf entfallen alle Auswertungen. Rückgabewert 1 bei einem Fehler. Empfehlung und Monatsbericht werden je Stichtag archiviert; der Bericht zeigt die Änderung zum Vormonat. Backtest nur mit `--backtest`. Der GitHub-Workflow nutzt denselben Monatslauf. | Abbruch beim ersten Fehler; Backtest jeden Monat. | Abnahme M8 („ein vollständiger Lauf ohne manuelle Eingriffe“); Regel 10; der Backtest dauert rund 30 Minuten und ändert sich monatlich kaum. |
 
+## Umbau der Empfehlungskette (28.12.2026)
+
+Anlass: unabhängige Prüfung von Spezifikation und Code am 28.12.2026. Auftrag von Tobias:
+Fehler beheben, Kette umbauen (Ampel nach tatsächlichem Gewicht, Standard ohne Overlay, neuer
+Backtest). **Regeln und Parameter unten wurden vor dem neuen Backtest festgeschrieben** und
+danach nicht verändert.
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-90 | Additive Kette (`allocation/chain.py`): Ziel = Basis + Overlay-Verschiebung + Regime-Tilt. Signal je Klasse = Σ über die Umfelder (Wahrscheinlichkeit − 25 %) × Erwartung aus `regime_map.yaml`. Tilt = Skalierung × Überzeugung × Signal/2 × Grenze (±10 / ±5 Pp.); nie unter null oder über die Obergrenze; Summe null durch anteiliges Kürzen der größeren Seite; gemeinsame Stauchung auf höchstens 3 % Tracking Error. Vorzeichen bleiben immer erhalten, die Zerlegung je Umfeld geht ohne Rest auf. Black-Litterman, James-Stein und Resampling sind nur noch Gegenprobe. Ersetzt E-73 bis E-75. | Optimierer reparieren (Nutzenfunktion, weniger Rauschen). | Die Optimierung wich schon ohne jede Sicht von der Basis ab, das Schätzrauschen war größer als die Sichten, und „Restriktionen“ war ein Rest ohne Aussage. Ziel 1: makroökonomisch erklärbare Gewichte. |
+| E-91 | Umschichtung ist ein eigener Schritt vom Ist-Portfolio zum Ziel und verändert das Ziel nicht. Erst ab 2 Pp. Abstand (oder über einer Obergrenze) wird gehandelt, dann bis zum Ziel; die Gegenseite kommt anteilig aus Klassen, die ohnehin in diese Richtung abweichen. Umschlag = Verkäufe ohne Cash, höchstens 20 % je Quartal. Backtest und Umschichtungsliste nutzen dieselbe Funktion. Ersetzt E-82. | Band innerhalb der Optimierung. | Das alte Band wirkte umgekehrt: Kleine Änderungen wurden gehandelt, einzelne große zurückgedreht; Obergrenzen konnten verletzt werden. |
+| E-92 | Ampel aus der tatsächlichen Abweichung des Ziels von der Basis: grün ab +1,0, rot ab −1,0 Prozentpunkt (gerundet wie angezeigt). Die Begründung nennt die Treiber genau dieser Abweichung. | z-Wert des Signals (E-72). | Ampel und Zielgewicht widersprachen sich (Trendfolge grün, aber untergewichtet). |
+| E-93 | Hauptempfehlung ohne Schuldenzyklus-Overlay (`outputs.main_variant: ab`). Das Overlay bleibt als Vergleich, verschiebt dann direkt die Basis (SPEC 6.4) und nennt je Klasse einen makroökonomischen Grund. Liegt der USD-Anteil über der Obergrenze, wird der abzusichernde Anteil genannt. Löst den Vermerk E-85 ab. | Overlay als Standard. | Auftrag von Tobias; die manuelle Phase ist im Backtest nicht prüfbar. |
+| E-94 | Zusammenführung nach SPEC 5.4: Methode A (weltweit) gibt die Richtung vor, die Übereinstimmung mit B (USA) die Stärke. Die Wahrscheinlichkeiten werden nicht mehr gemittelt. | Mittelwert von A und B (bisher). | Die Spezifikation schließt das Mitteln ausdrücklich aus. |
+| E-95 | Placebo: Die Regime-Episoden von Methode A werden als ganze Blöcke umgeordnet, Wahrscheinlichkeiten und Überzeugung wandern mit. Hauptmaß ist die Information Ratio der Hauptstrategie gegen die Basis über die ganze Historie; Prüfzeitraum und Sharpe Ratio stehen daneben. Ersetzt den Placebo-Teil von E-81. | Zufällige Regime mit Wahrscheinlichkeit 1 auf einer vereinfachten Form. | Echte und zufällige Strategie haben jetzt dieselbe Größe der Abweichungen; geprüft wird nur das Timing. |
+| E-96 | Deflated Sharpe durchgehend mit Überrenditen und einschließlich der 15 Varianten des ersten Backtests. Neue Kennzahl „Mehrrendite risikogleich“ (M²: Vorsprung bei gleicher Volatilität wie die Basis). Sensitivität ±50 % auf der Hauptstrategie. Der Bericht nennt die Einschränkungen (Prüfzeitraum teils bekannt, Schwellen des Schuldenzyklus bis 2020 kalibriert). | – | Roh- und Überrenditen waren gemischt; der Vergleich mit der Basis war nicht risikobereinigt. |
+| E-97 | Bedienung: eigenes Portfolio als `portfolio.csv` im Projektordner (nicht in Git), auch im Dashboard eintragbar; unbekannte Klassen sind ein Fehler statt still zu entfallen. Datum als 2026-10-31 oder 31.10.2026. CSV-Ausgaben für deutsches Excel. Dashboard nur auf `localhost`, ohne Nutzungsstatistik, mit Knopf „Programm beenden“. Außerhalb des Projektordners werden keine Ordner angelegt. Scheitert die Empfehlung, kennzeichnet der Monatsbericht die alte als „VERALTET“ und das Archiv bleibt unverändert. Schnappschüsse der alten Kette werden nicht mehr angezeigt oder verglichen. | – | Ziel 2: hohe Nutzerfreundlichkeit; Regel 10. |
+
+Bewusst nicht enthalten: Anlegerprofil (Renditeziel, Verlusttoleranz), Neuzuschnitt der
+Körbe der Basis, Steuern und Produktauswahl (ISIN).
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

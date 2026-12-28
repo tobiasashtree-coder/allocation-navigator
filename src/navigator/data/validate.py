@@ -311,13 +311,18 @@ def check_universe(returns: pd.DataFrame, expected_assets: list[str], base: str)
 
 
 def markdown_table(frame: pd.DataFrame, float_format: str = "{:.3f}") -> str:
-    """Einfache Markdown-Tabelle (ohne Zusatzbibliothek)."""
+    """Einfache Markdown-Tabelle (ohne Zusatzbibliothek), Zahlen mit Dezimalkomma."""
     if frame.empty:
         return "_keine Einträge_\n"
 
     def cell(value: object) -> str:
         if isinstance(value, float):
-            return "" if np.isnan(value) else float_format.format(value)
+            if np.isnan(value):
+                return ""
+            text = float_format.format(value)
+            if not text.strip("-+0.%"):  # nie „-0.0“
+                text = text.lstrip("-+")
+            return text.replace(".", ",")
         return str(value).replace("|", "\\|").replace("\n", " ")
 
     table = frame.reset_index() if frame.index.name else frame

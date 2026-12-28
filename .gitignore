@@ -16,6 +16,8 @@ build/
 /data_demo/
 /reports/
 /reports_demo/
+/portfolio.csv
+/portfolio_demo.csv
 
 # Editor
 .vscode/

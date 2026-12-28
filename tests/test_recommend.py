@@ -1,4 +1,4 @@
-"""Empfehlungs-Engine (M5): Basis, Black-Litterman, Ausgabeformen, Zerlegung, Look-ahead."""
+"""Empfehlungskette: Basis, Regime-Tilt, Zerlegung, Ampel, Diagnose, Look-ahead."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ import pandas as pd
 import pytest
 
 from navigator.allocation.base import base_allocation, erc_weights, ledoit_wolf, risk_contributions
-from navigator.allocation.engine import black_litterman, tilts
+from navigator.allocation.chain import build_target, explain, lights
+from navigator.allocation.engine import black_litterman, optimizer_check
 from navigator.allocation.overlay import apply_overlay
 from navigator.allocation.recommend import run_recommendation
 from navigator.config import QUADRANTS, AppConfig
@@ -76,17 +77,56 @@ def test_stronger_conviction_moves_posterior_further(config: AppConfig) -> None:
     assert dist_high < dist_low
 
 
-def test_tilts_sum_to_zero_and_respect_limits(config: AppConfig) -> None:
+def test_optimizer_without_view_stays_at_base(config: AppConfig) -> None:
     base = base_allocation(_returns(config), config)
-    rng = np.random.default_rng(4)
-    signal = pd.Series(rng.normal(size=len(base.weights)), index=base.weights.index)
-    tilt = tilts(signal, 1.0, base.weights, config)
+    check = optimizer_check(black_litterman(base, config, None, 0.5, None), base, config, 5)
+    np.testing.assert_allclose(
+        check.weights.to_numpy(), base.weights.reindex(check.weights.index).to_numpy(), atol=1e-3
+    )
+
+
+def _certain(quadrant: str) -> pd.Series:
+    return pd.Series({q: float(q == quadrant) for q in QUADRANTS})
+
+
+NEUTRAL = pd.Series(0.25, index=list(QUADRANTS))
+
+
+def test_no_view_or_no_conviction_gives_the_base(config: AppConfig) -> None:
+    base = base_allocation(_returns(config), config)
+    for probs, conviction in ((NEUTRAL, 1.0), (_certain("stagflation"), 0.0)):
+        target = build_target(base, config, probs, conviction)
+        assert target.active.abs().max() < 1e-12
+        assert set(lights(target, config)) == {"gelb"}
+
+
+@pytest.mark.parametrize("quadrant", list(QUADRANTS))
+def test_clear_regime_moves_weights_in_the_assumed_direction(
+    config: AppConfig, quadrant: str
+) -> None:
+    """Ein klares Regime ergibt spürbare Abweichungen, deren Vorzeichen zur Annahme passt."""
+    base = base_allocation(_returns(config), config)
+    probs = _certain(quadrant)
+    target = build_target(base, config, probs, 1.0)
+    assert 0.5 * target.active.abs().sum() > 0.05
+    assert target.active.sum() == pytest.approx(0.0, abs=1e-12)
+    assert all(target.checks.values()), target.checks
+    assert target.tracking_error <= 0.03 + 1e-9
     small = set(config.base.outputs["tilts"]["small_classes"])
-    assert tilt.sum() == pytest.approx(0.0, abs=1e-8)
-    for asset, value in tilt.items():
-        cap = 5.0 if asset in small else 10.0
-        assert -cap - 1e-9 <= value <= cap + 1e-9
-        assert value >= -base.weights[asset] * 100 - 1e-9
+    light = lights(target, config)
+    text = explain(target, light, probs, config, None)
+    for asset, active in target.active.items():
+        assert active * target.signal[asset] >= -1e-12, f"{asset}: Richtung widerspricht Signal"
+        assert abs(active) <= (0.05 if asset in small else 0.10) + 1e-9
+        head = {"grün": "Übergewichtet", "rot": "Untergewichtet", "gelb": "Nahe an der Basis"}
+        assert text[asset].startswith(head[light[asset]])
+        if light[asset] == "grün":
+            assert active > 0
+            assert "stützt sie" in text[asset] or "würde sie belasten" in text[asset]
+        if light[asset] == "rot":
+            assert active < 0
+            assert "belastet sie" in text[asset] or "würde sie stützen" in text[asset]
+    assert "grün" in set(light) and "rot" in set(light)
 
 
 @pytest.fixture(scope="module")
@@ -113,13 +153,28 @@ def test_all_restrictions_hold(recommendation) -> None:  # type: ignore[no-untyp
 
 
 def test_decomposition_sums_exactly(recommendation) -> None:  # type: ignore[no-untyped-def]
+    """Basis + Overlay + Beiträge der vier Umfelder = Ziel, ohne Rest."""
     rec = recommendation[0]
     for variant in rec.variants.values():
-        parts = variant.parts
-        total = parts["Basis"] + parts["Regime"] + parts["Overlay"] + parts["Restriktionen"]
+        parts = variant.target.parts
+        total = parts["Basis"] + parts["Overlay"] + parts[list(QUADRANTS)].sum(axis=1)
         pd.testing.assert_series_equal(total, parts["Ziel"], check_names=False, atol=1e-12)
-    assert rec.variants["a"].parts["Overlay"].abs().max() == pytest.approx(0.0, abs=1e-12)
-    assert rec.variants["a+overlay"].parts["Overlay"].abs().max() > 0
+        pd.testing.assert_series_equal(
+            parts["Ziel"], variant.target.weights, check_names=False, atol=1e-12
+        )
+    assert rec.variants["a"].target.parts["Overlay"].abs().max() == pytest.approx(0.0, abs=1e-12)
+    assert rec.variants["a+overlay"].target.parts["Overlay"].abs().max() > 0
+
+
+def test_main_variant_is_a_scaled_by_conviction_without_overlay(  # type: ignore[no-untyped-def]
+    config: AppConfig, recommendation
+) -> None:
+    rec = recommendation[0]
+    assert rec.main == "ab"
+    main = rec.variants["ab"]
+    pd.testing.assert_series_equal(main.probs, rec.variants["a"].probs, check_names=False)
+    assert main.conviction == pytest.approx(0.6)
+    assert main.target.parts["Overlay"].abs().max() == pytest.approx(0.0, abs=1e-12)
 
 
 def test_no_lookahead_in_recommendation(  # type: ignore[no-untyped-def]
@@ -149,21 +204,19 @@ def test_no_lookahead_in_recommendation(  # type: ignore[no-untyped-def]
         pd.testing.assert_series_equal(
             variant.target.weights, perturbed.variants[key].target.weights
         )
-        pd.testing.assert_series_equal(variant.signal, perturbed.variants[key].signal)
+        pd.testing.assert_series_equal(variant.lights, perturbed.variants[key].lights)
+        pd.testing.assert_series_equal(variant.reasons, perturbed.variants[key].reasons)
     pd.testing.assert_frame_equal(original.base.cov, perturbed.base.cov)
 
 
-def test_every_light_has_a_reason(recommendation) -> None:  # type: ignore[no-untyped-def]
+def test_every_light_has_a_matching_reason(recommendation) -> None:  # type: ignore[no-untyped-def]
     rec = recommendation[0]
     for variant in rec.variants.values():
         assert set(variant.reasons.index) == set(variant.lights.index)
+        shown = (variant.target.active * 100).round(1)
         for asset, light in variant.lights.items():
-            text = variant.reasons[asset]
-            assert text.startswith("Signal ")
-            expected = {
-                "grün": "über dem Mittel",
-                "rot": "unter dem Mittel",
-                "gelb": "nahe am Mittel",
-            }
-            assert expected[light] in text
-    assert any("Overlay" in t for t in rec.variants["ab+overlay"].reasons)
+            expected = "grün" if shown[asset] >= 1 else "rot" if shown[asset] <= -1 else "gelb"
+            assert light == expected
+    texts = rec.variants["ab+overlay"].reasons
+    assert "entwerten" in texts["gold"], "Overlay braucht eine makroökonomische Begründung"
+    assert not any("λ" in t for t in texts)

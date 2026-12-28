@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from navigator.allocation.overlay import apply_overlay, provisional_base, usd_share
+from navigator.allocation.overlay import apply_overlay, usd_share
 from navigator.config import AppConfig, DebtInput, PublicationLag, SourceConfig
 from navigator.data.debt import debt_series_specs
 from navigator.data.pit import PitSeries, PitStore
@@ -196,21 +196,8 @@ def test_overlay_scales_with_lambda_and_vanishes_when_healthy(config: AppConfig)
     assert base["gold"] < half.weights["gold"] < full.weights["gold"]
 
 
-def test_provisional_base_respects_caps_and_excludes_cash(config: AppConfig) -> None:
-    rng = np.random.default_rng(1)
-    assets = list(config.universe.enabled_assets())
-    returns = pd.DataFrame(
-        rng.normal(0.005, 0.03, size=(80, len(assets))),
-        index=pd.date_range("2018-01-31", periods=80, freq="ME"),
-        columns=assets,
-    )
-    returns["cash"] = 0.001
-    returns["bitcoin"] = rng.normal(0.02, 0.0001, size=80)  # künstlich ruhig: Obergrenze greift
-    base = provisional_base(returns, config)
-    assert base.sum() == pytest.approx(1.0)
-    assert "cash" not in base.index
-    assert base["bitcoin"] <= 0.03 + 1e-9
-    assert 0 <= usd_share(base, config) <= 1
+def test_usd_share_is_a_share(config: AppConfig) -> None:
+    assert 0 < usd_share(_base(config), config) < 1
 
 
 # --------------------------------------------------------------------- Look-ahead
