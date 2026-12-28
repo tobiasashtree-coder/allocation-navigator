@@ -123,3 +123,16 @@ def test_html_report_escapes_and_renders() -> None:
     page = render_html("# T\n\n| A | B |\n| --- | --- |\n| <x> | -1,5 |\n\n- **a**\n> b", "T")
     assert "<h1>T</h1>" in page and "&lt;x&gt;" in page and '<td class="num">-1,5</td>' in page
     assert "<li><strong>a</strong></li>" in page and "<blockquote>" in page
+
+
+def test_optional_indicators_do_not_feed_the_regimes(config: AppConfig) -> None:
+    """Optional darf nur sein, was in keine Regime-Rechnung eingeht."""
+    optional = {k for k, i in config.indicators.indicators.items() if i.optional}
+    assert optional == {"us_credit_gap", "us_dsr_private"}
+    source = "".join(
+        p.read_text(encoding="utf-8") for p in (REPO_ROOT / "src" / "navigator").rglob("*.py")
+    )
+    regime_map = (REPO_ROOT / "config" / "regime_map.yaml").read_text(encoding="utf-8")
+    for key in optional:
+        assert key not in source and key not in regime_map
+        assert config.indicators.indicators[key].axis not in ("growth", "inflation", "market")

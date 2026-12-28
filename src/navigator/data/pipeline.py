@@ -174,6 +174,7 @@ def collect_specs(config: AppConfig) -> list[RawSpec]:
                 f"indicator.{key}",
                 "level" if indicator.frequency == "D" else "macro",
                 indicator.symbols,
+                optional=indicator.optional,
                 vintages=indicator.vintages,
                 pit=True,
                 frequency=indicator.frequency,

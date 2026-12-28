@@ -15,6 +15,10 @@ on:
         description: "Backtest ausfuehren (ja/nein, dauert rund 30 Minuten)"
         required: false
         default: "ja"
+      quellen:
+        description: "Jede Quelle einzeln pruefen (ja/nein, dauert rund 20 Minuten)"
+        required: false
+        default: "nein"
 
 jobs:
   live:
@@ -37,6 +41,7 @@ jobs:
           key: live-data-${{ github.run_id }}
           restore-keys: live-data-
       - name: Quellen pruefen (Ticker, Reihen-IDs, Startdaten)
+        if: ${{ inputs.quellen == 'ja' }}
         run: uv run navigator data sources --probe | tee sources.log
         continue-on-error: true
       - name: Monatslauf (Datenabruf, Validierung, Regime, Schuldenzyklus, Empfehlung, Bericht)

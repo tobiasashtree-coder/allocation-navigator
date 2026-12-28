@@ -188,6 +188,8 @@ Abweichungen sind erwartbar und werden **jeden Monat automatisch begründet**. T
 
 Die Methoden werden nicht gemittelt, sondern bestimmen gemeinsam die **Überzeugung**: Je ähnlicher die beiden Wahrscheinlichkeitsvektoren, desto größer die zulässigen aktiven Abweichungen. Gemessen wird das über 1 minus die Totalvariationsdistanz der Vektoren. Bei Uneinigkeit bleibt die Allokation näher an der Basis.
 
+*Präzisiert am 28.12.2026 (E-94):* Die Richtung kommt von Methode A (Makrodaten weltweit), Methode B (USA) bestätigt oder bremst über die Überzeugung.
+
 ## 6. Langfristiger Schuldenzyklus als Overlay
 
 Das Overlay verschiebt die **strategische Basisallokation selbst**, nicht nur die zyklischen Abweichungen. Es wirkt damit stärker und dauerhafter als die Regime aus Abschnitt 4 und 5. Standardeinstellung ist „hohe Wirkung“, entsprechend Dalios aktueller Einschätzung.
@@ -235,11 +237,13 @@ Die Basisgewichte werden um einen Overlay-Vektor verschoben, skaliert mit der Ph
 | Aktien USA | zugunsten von Ländern mit niedrigem Schuldenstress umschichten |
 | Ungesichertes USD-Exposure | Obergrenze senken |
 
-Die Zahlen sind Startwerte in der Konfiguration. Das Dashboard zeigt jede Empfehlung zusätzlich **ohne Overlay**, damit dessen Einfluss sichtbar bleibt. Weil es nur wenige historische Episoden gibt, lässt sich das Overlay nicht statistisch belastbar backtesten; es wird mit den jährlichen JST-Daten nur qualitativ plausibilisiert.
+Die Zahlen sind Startwerte in der Konfiguration. Das Dashboard zeigt jede Empfehlung zusätzlich **ohne Overlay**, damit dessen Einfluss sichtbar bleibt. *Geändert am 28.12.2026 (E-93):* Die Hauptempfehlung ist die Variante **ohne** Overlay; mit Overlay ist sie Vergleich. Weil es nur wenige historische Episoden gibt, lässt sich das Overlay nicht statistisch belastbar backtesten; es wird mit den jährlichen JST-Daten nur qualitativ plausibilisiert.
 
 ## 7. Empfehlungs-Engine
 
-Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlichkeiten → erwartete Regime-Renditen je Klasse → Ausgabeform. Jede Form wird für Methode A, Methode B und die Zusammenführung berechnet, jeweils mit und ohne Schuldenzyklus-Overlay.
+*Abschnitte 7.2 bis 7.4 neu gefasst am 28.12.2026 nach unabhängiger Prüfung (E-90 bis E-94).*
+
+Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlichkeiten → ökonomische Erwartung je Klasse → Abweichung von der Basis → Zielgewicht. Jede Form wird für Methode A, Methode B und die Zusammenführung berechnet, jeweils mit und ohne Schuldenzyklus-Overlay.
 
 ### 7.1 Basisallokation
 
@@ -247,23 +251,26 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 - **Bitcoin** nimmt an der Risikoparität teil, ist aber bei 3 % gedeckelt.
 - **Risikoschätzung:** Kovarianz aus 5 Jahren Monatsdaten, exponentiell gewichtet, mit Ledoit-Wolf-Schrumpfung. Berechnet in der Basiswährung, damit das Währungsrisiko in die Risikobeiträge eingeht.
 
-### 7.2 Erwartete Renditen: Black-Litterman mit Regime-Sichten
+### 7.2 Vom Regime zum Gewicht
 
-Ausgangspunkt (Prior) sind die impliziten Renditen der Risikoparitäts-Basis, gewonnen durch Reverse Optimization. Die Regime-Einschätzung geht als Black-Litterman-Sicht ein: Für jede Klasse ist das die Summe über die Quadranten aus Wahrscheinlichkeit des Quadranten mal Regime-Rendite der Klasse. Die Regime-Renditen mischen die ökonomische Annahme (4.4) mit dem historischen Mittel je Regime, geschrumpft nach James-Stein.
+**Ziel = Basis + Overlay-Verschiebung (6.4, nur in den Overlay-Varianten) + Regime-Tilt.**
 
-Die Unsicherheit der Sichten (Omega) sinkt mit der Überzeugung aus 5.4: Stimmen A und B überein, wirken die Sichten stärker. Das Schuldenzyklus-Overlay geht als eigene Sicht ein, damit sein Beitrag getrennt sichtbar bleibt.
+- **Signal je Klasse:** Summe über die vier Umfelder aus (Wahrscheinlichkeit − 25 %) mal ökonomischer Erwartung aus 4.4 (−2 bis +2). Sind alle Umfelder gleich wahrscheinlich, ist das Signal null und das Ziel gleich der Basis.
+- **Tilt:** Skalierung × Überzeugung (5.4) × Signal/2 × Grenze je Klasse (Standard ±10 Pp., kleine Klassen ±5 Pp.). Kein Gewicht unter null oder über der Obergrenze; Summe null; Tracking Error zur Basis höchstens 3 % p. a.
+- **Vorzeichen:** Keine Begrenzung kehrt die Richtung um. Eine Klasse mit positivem Signal wird nie untergewichtet.
+- **Gegenprobe ohne Einfluss auf die Gewichte:** Black-Litterman mit denselben Sichten, Michaud-Resampling und die historischen Regime-Renditen (James-Stein) zeigen, wo Annahme und Historie auseinanderliegen und wie unsicher ein Optimierer wäre.
 
 ### 7.3 Die drei Ausgabeformen
 
 | Form | Inhalt | Regeln |
 | --- | --- | --- |
-| (i) Regime-Ampel | je Klasse grün / gelb / rot plus kurze Begründung | Grenzen bei ±0,5 Standardabweichungen der erwarteten Überrendite; zusätzlich Pfeil für Veränderung zum Vormonat |
-| (ii) Über-/Untergewichtung | aktive Abweichung je Klasse in Prozentpunkten zur Basis | Abweichung = Skalierung × Überzeugung (5.4) × Signal; je Klasse begrenzt (Standard ±10 Pp., kleine Klassen ±5 Pp.); Summe null |
-| (iii) Zielgewichte | konkrete Gewichte je Klasse und, falls ein aktuelles Portfolio als CSV hinterlegt ist, Umschichtungsliste | Optimierung (cvxpy) mit Black-Litterman-Renditen, stabilisiert durch Michaud-Resampling (500 Simulationen): maximiere erwartete Überrendite, Tracking Error zur Basis höchstens 3 % p. a., nur Long, Obergrenzen je Klasse, Umschlag höchstens 20 % pro Quartal, No-Trade-Band 2 Pp. |
+| (i) Regime-Ampel | je Klasse grün / gelb / rot plus kurze Begründung | nach der tatsächlichen Abweichung des Ziels von der Basis: grün ab +1 Pp., rot ab −1 Pp.; Pfeil für Veränderung zum Vormonat |
+| (ii) Über-/Untergewichtung | Abweichung je Klasse in Prozentpunkten zur Basis | nach 7.2 |
+| (iii) Zielgewichte | konkrete Gewichte je Klasse und, falls ein eigenes Portfolio hinterlegt ist, Umschichtungsliste mit „Handlungsbedarf ja/nein“ | Umschichtung erst ab 2 Pp. Abstand zum Ziel, dann bis zum Ziel; Umschlag höchstens 20 % je Quartal |
 
 ### 7.4 Nachvollziehbarkeit
 
-Jede Empfehlung zerlegt sich in drei Beiträge: zyklisches Regime, Schuldenzyklus-Overlay und bindende Restriktionen. Das Dashboard und der Monatsbericht zeigen diese Zerlegung als Wasserfall je Klasse.
+Jedes Zielgewicht zerlegt sich ohne Rest in Basis, Schuldenzyklus und die Beiträge der vier Umfelder. Dashboard, Empfehlungsbericht und CSV zeigen diese Zahlen; die Begründung der Ampel nennt die größten Treiber.
 
 ### 7.5 Methoden aus „Quant Portfolio Management mit Python“
 
@@ -271,12 +278,12 @@ Der Kurs von Prof. Dr. Thomas Mählmann (KU Eichstätt-Ingolstadt) deckt die Por
 
 | Kursmodul | Verwendung im Tool |
 | --- | --- |
-| Mean-Variance mit Restriktionen (cvxpy) | Grundlage der Zielgewichte (iii) |
+| Mean-Variance mit Restriktionen (cvxpy) | Gegenprobe zu den Zielgewichten (seit 28.12.2026) |
 | Relative Optimierung, Tracking Error, Active Share | Tracking-Error-Budget gegenüber der Risikoparitäts-Basis; Active Share als Kennzahl im Dashboard |
 | Schätzrisiko | Stabilitätskennzahl: Wie stark ändern sich die Zielgewichte bei kleinen Änderungen der Inputs? |
-| Schrumpfung (Ledoit-Wolf, James-Stein) | Kovarianz (Ledoit-Wolf) und Regime-Renditen (James-Stein) |
-| Black-Litterman | Regime- und Overlay-Sichten auf die Risikoparitäts-Basis (7.2) |
-| Resampling (Michaud) | Zielgewichte als Mittel über simulierte Input-Sätze; Bandbreite je Klasse im Dashboard |
+| Schrumpfung (Ledoit-Wolf, James-Stein) | Kovarianz (Ledoit-Wolf); Regime-Renditen (James-Stein) nur als Gegenprobe |
+| Black-Litterman | Gegenprobe mit denselben Regime-Sichten (7.2) |
+| Resampling (Michaud) | Gegenprobe: Bandbreite je Klasse zeigt die Unsicherheit eines Optimierers |
 | Risikoparität und Minimum-Varianz | Basisallokation (ERC); Minimum-Varianz als Vergleich im Backtest, ausgewertet je Marktphase |
 | Index-Tracking | Proxy-Qualität: Tracking Error zwischen Proxy-ETF und Referenzindex |
 
@@ -312,7 +319,7 @@ Der Backtest muss zeigen, ob die Regime-Steuerung nach Kosten einen Mehrwert geg
 6. 60/40 aus EUR-Sicht (MSCI-World-Proxy / EUR-Staatsanleihen).
 7. Gleichgewichtung aller Klassen sowie Minimum-Varianz-Portfolio.
 8. **Obergrenze:** Regime mit perfekter Voraussicht (geglättete, rückblickende Regime). Zeigt, wie viel Wert die Regime-Erkennung höchstens liefern könnte; klar als nicht umsetzbar markiert.
-9. **Placebo:** 1.000 zufällige Regimefolgen mit gleicher Verweildauer. Ergibt einen p-Wert dafür, ob die Ergebnisse besser als Zufall sind.
+9. **Placebo:** 1.000 zufällige Reihenfolgen der beobachteten Regime-Episoden (gleiche Verweildauer, gleiche Größe der Abweichungen, E-95), gemessen an der Information Ratio gegen die Basis. Ergibt einen p-Wert dafür, ob die Ergebnisse besser als Zufall sind.
 
 ### 8.3 Kennzahlen
 

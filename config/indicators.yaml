@@ -187,6 +187,7 @@ indicators:
     region: US
     axis: debt_cycle
     symbols: {bis: "WS_CREDIT_GAP/Q.US.P.A.C"}
+    optional: true                  # nur Anzeige; geht nicht in Methode A oder B ein (E-98)
     frequency: Q
     publication_lag: {months: 6}
     change: level
@@ -195,6 +196,7 @@ indicators:
     region: US
     axis: credit_cycle
     symbols: {bis: "WS_DSR/Q.US.P"}
+    optional: true
     frequency: Q
     publication_lag: {months: 6}
     change: level

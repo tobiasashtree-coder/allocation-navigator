@@ -4,14 +4,17 @@ Strategisches Asset-Allocation-Tool nach Ray Dalios Zyklenlogik: Es bestimmt mon
 makroökonomische Regime und leitet daraus Empfehlungen für 18 Assetklassen ab. Basiswährung
 EUR, umstellbar auf USD, CHF, GBP. Spezifikation: [`docs/SPEC.md`](docs/SPEC.md).
 
-**Stand:** Alle Meilensteine M0 bis M8 sind gebaut und getestet: Datenschicht, Regime-Erkennung
-(Methode A regelbasiert, Methode B mit Hidden-Markov-Modell), langfristiger Schuldenzyklus als
-Overlay, Empfehlungs-Engine, Backtest, Dashboard und Monatsbetrieb. Abnahmen und Prüfpunkte:
+**So entsteht ein Gewicht:** Basis (Risikoparität) plus Abweichung nach dem Regime. Methode A
+(Makrodaten weltweit) gibt die Richtung vor, die Übereinstimmung mit Methode B (statistisches
+Modell, USA) die Stärke. Jedes Zielgewicht lässt sich ohne Rest auf Basis und Umfelder
+zurückführen. Der langfristige Schuldenzyklus läuft als Vergleichsvariante mit.
+
+**Stand:** Meilensteine M0 bis M8 gebaut und getestet, Empfehlungskette am 28.12.2026 nach
+unabhängiger Prüfung umgebaut. Abnahmen, Prüfpunkte und Backtest:
 [`docs/checkpoints/`](docs/checkpoints/).
 
-Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlageberatung. Im
-Backtest war der Vorsprung der Regime-Steuerung gegenüber der Basis nicht statistisch
-gesichert (Placebo-p-Wert 0,11, siehe [`docs/checkpoints/M6.md`](docs/checkpoints/M6.md)).
+Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlageberatung.
+Der Mehrwert der Regime-Steuerung ist im Backtest nicht belegt (siehe unten).
 
 ## Kurzanleitung: der Monatslauf
 
@@ -22,6 +25,13 @@ uv run navigator monthly        # Datenabruf, Validierung, Regime, Schuldenzyklu
 uv run navigator dashboard      # Ergebnis ansehen: http://localhost:8501
 ```
 
+Unter Windows genügt ein Doppelklick auf **`Monatslauf.bat`** und danach auf
+**`Dashboard.bat`** im Projektordner.
+
+**Dein Portfolio:** im Dashboard unter *Übersicht → Mein Portfolio* je Klasse den heutigen Wert
+eintragen und speichern. Danach zeigen Dashboard und Monatsbericht, ob Handlungsbedarf besteht
+und was zu kaufen oder zu verkaufen ist. Die Datei `portfolio.csv` bleibt auf deinem Rechner.
+
 `navigator monthly` läuft ohne Eingriffe durch. Am Ende steht je Schritt der Status
 (`ok`, `Warnung`, `Fehler`, `übersprungen`). Scheitert ein Schritt, laufen die übrigen weiter,
 soweit sie nicht auf ihm aufbauen. Ohne erfolgreichen Datenabruf entfallen alle Auswertungen,
@@ -30,14 +40,14 @@ gescheitert ist.
 
 | Ergebnis | Inhalt |
 | --- | --- |
-| `reports/monthly_latest.md` und `.html` | Monatsbericht: Ablauf, **empfohlene Gewichtung zum Stichtag** mit Ampel, Begründung und Änderung zum Vormonat, Regime, Schuldenzyklus |
+| `reports/monthly_latest.md` und `.html` | Monatsbericht: Lage in Klartext, **empfohlene Gewichtung zum Stichtag** mit Ampel, Begründung und Änderung zum Vormonat, Umschichtungsliste, Regime, Schuldenzyklus, Ablauf |
 | `reports/monthly/<Stichtag>.md` | Archiv der Monatsberichte |
-| `reports/recommend_latest.md`, `recommend_targets.csv` | Empfehlung im Detail, alle Varianten |
+| `reports/recommend_latest.md`, `recommend_targets.csv` | Empfehlung im Detail mit Zerlegung, alle Varianten; CSV öffnet direkt in deutschem Excel |
 | `reports/validation_latest.html` | Datenqualität |
 | `reports/regime_a_latest.md`, `regime_b_latest.md`, `debt_latest.md` | Regime und Schuldenzyklus im Detail |
 
-Optionen: `--asof 2026-10-31` (Stichtag), `--backtest` (Backtest mitrechnen, rund
-30 Minuten), `--simulations 100` (schnelleres Resampling). `navigator report` schreibt den
+Optionen: `--asof 31.10.2026` (Stichtag, auch `2026-10-31`), `--backtest` (Backtest
+mitrechnen, einige Minuten), `--simulations 0` (Gegenprobe mit Optimierer weglassen). `navigator report` schreibt den
 Monatsbericht aus den vorhandenen Ergebnissen neu, ohne etwas neu zu rechnen.
 
 **Stichtag** ist das letzte Monatsende: Viele Reihen erscheinen nur monatlich.
@@ -59,19 +69,20 @@ uv run navigator data update                      # Daten laden
 uv run navigator data validate                    # Datenqualität prüfen
 uv run navigator regime run --method both         # Regime nach Methode A und B
 uv run navigator debt run                         # langfristiger Schuldenzyklus
-uv run navigator recommend [--portfolio ist.csv]  # Empfehlung; optional aktuelles Portfolio (asset,weight)
-uv run navigator backtest                         # Backtest aller Vergleichsstrategien (rund 30 Min.)
+uv run navigator recommend [--portfolio ist.csv]  # Empfehlung; Portfolio sonst aus portfolio.csv
+uv run navigator backtest                         # Backtest aller Vergleichsstrategien (einige Minuten)
 uv run navigator dashboard                        # Dashboard mit sechs Reitern
 ```
 
-Mit `--portfolio` bezieht sich das No-Trade-Band und die Umschlaggrenze auf dein tatsächliches
-Portfolio statt auf die Basis. Die Datei hat die Spalten `asset,weight`; die Kürzel stehen in
-`config/universe.yaml`.
+Die Portfolio-Datei hat die Spalten `Klasse;Betrag` (oder `Gewicht`), mit Klassennamen wie im
+Bericht oder Kürzeln aus `config/universe.yaml`. Semikolon, Komma und Tabulator, deutsche und
+englische Zahlen funktionieren; unbekannte Klassen meldet das Tool als Fehler. Umgeschichtet
+wird erst ab 2 Prozentpunkten Abstand zum Ziel, höchstens 20 % des Portfolios je Quartal.
 
-Im Dashboard ändern Einstellungen in der Seitenleiste (Methode, Overlay, Basis, Tracking Error,
-Umschlag, Basiswährung) nie die Konfiguration; sie werden als **Szenario** gerechnet und so
-gekennzeichnet. Das Dashboard beendest du mit Strg + C im Terminal (das Schließen des
-Browser-Tabs reicht nicht).
+Im Dashboard ändern die *Experteneinstellungen* (Methode, Schuldenzyklus, Basis, Tracking Error,
+Basiswährung) nie die Konfiguration; sie werden als **Szenario** gerechnet und so
+gekennzeichnet. Beenden mit dem Knopf „Programm beenden“ oder Strg + C im Terminal (das
+Schließen des Browser-Tabs reicht nicht).
 
 ## Einrichten
 
@@ -144,7 +155,9 @@ uv run navigator data infra add msci_private_infra_12m 2026-Q1 8.4 --source <URL
 | Meldung | Abhilfe |
 | --- | --- |
 | `No pyproject.toml found` | Im falschen Ordner: in den Ordner wechseln, in dem `pyproject.toml` liegt |
-| `failed to remove file …navigator.exe` (os error 32) | Das Dashboard läuft noch: Strg + C im Terminal oder `navigator.exe` im Task-Manager beenden |
+| `failed to remove file …navigator.exe` (os error 32) | Das Dashboard läuft noch: „Programm beenden“, Strg + C im Terminal oder `navigator.exe` im Task-Manager beenden |
+| „In … liegt kein Allokations-Navigator“ | Im falschen Ordner gestartet; oder `Monatslauf.bat` benutzen |
+| „Dieses Ergebnis stammt aus einer früheren Programmfassung“ | `navigator monthly` (bzw. `navigator backtest`) einmal neu ausführen |
 | `HTTP 403` bei `imf` | Der IMF blockt Abrufe aus manchen Netzen; der Schuldenzyklus rechnet dann mit JST, BIS und FRED weiter |
 | `manuelle Datei fehlt … gold_reserves_manual.csv` | Erwartet: optionale Datei, siehe oben |
 
@@ -162,7 +175,7 @@ uv run navigator data infra add msci_private_infra_12m 2026-Q1 8.4 --source <URL
 ## Entwicklung
 
 ```bash
-uv run pytest                                   # rund 180 Tests, ohne Netz
+uv run pytest                                   # rund 220 Tests, ohne Netz
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pre-commit install                       # Prüfungen vor jedem Commit

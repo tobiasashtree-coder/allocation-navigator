@@ -262,6 +262,7 @@ class Indicator(StrictModel):
     publication_lag: PublicationLag = Field(default_factory=PublicationLag)
     change: Literal["pct", "diff", "level", "core_momentum"] = "pct"
     invert: bool = False
+    optional: bool = False  # Ausfall stoppt den Monatslauf nicht (geht in kein Regime ein)
     verified: bool = False
     note: str = ""
 

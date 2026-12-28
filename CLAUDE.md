@@ -15,6 +15,9 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
 - Fertig: **M7** (Dashboard, `navigator dashboard`, `docs/checkpoints/M7.md`).
 - Fertig: **M8** (Monatsbetrieb, `navigator monthly`, `docs/checkpoints/M8.md`). Alle
   Meilensteine abgeschlossen; weitere Änderungen nur auf Wunsch von Tobias.
+- Fertig: **Umbau der Empfehlungskette** (28.12.2026, E-90 bis E-97,
+  `docs/checkpoints/Umbau-2026-12-28.md`): additive Kette, Ampel nach tatsächlichem Gewicht,
+  Hauptvariante ohne Overlay. Offen und nicht beauftragt: Anlegerprofil, Neuzuschnitt der Basis.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -85,14 +88,17 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `regimes/method_b.py` | Methode B gesamt und Bericht (`navigator regime run --method both`) |
 | `data/debt.py` | Rohreihen des Schuldenstress-Scores (Schlüssel `debt.*`) |
 | `features/debt_stress.py` | Langfristiger Schuldenzyklus: Score 0–100, Perzentile, Phasen, Kalibrierung |
-| `allocation/overlay.py` | Overlay-Vektoren mit λ je Phase, vorläufige Basis bis M5 |
+| `allocation/overlay.py` | Overlay-Vektoren mit λ je Phase und Begründung je Klasse |
 | `reporting/debt.py` | Bericht Schuldenzyklus (`navigator debt run`) |
 | `allocation/base.py` | Risikoparitäts-Basis (Ledoit-Wolf, ERC je Korb und zwischen Körben) |
-| `allocation/engine.py` | Regime-Renditen (James-Stein), Black-Litterman, Ampel, Tilts, Zielgewichte, Zerlegung |
+| `allocation/chain.py` | **Empfehlungskette**: Regime-Tilt, Zielgewichte, Zerlegung, Ampel, Begründung, Umschichtung |
+| `allocation/portfolio.py` | Eigenes Portfolio (`portfolio.csv`) lesen, Umschichtungsliste |
+| `allocation/engine.py` | Nur Gegenprobe: Regime-Renditen (James-Stein), Black-Litterman, Resampling |
 | `allocation/recommend.py` | Empfehlung je Variante, Währungssicht, Bericht (`navigator recommend`) |
 | `backtest/engine.py` | Walk-Forward-Simulation, Strategien, Placebo-Folgen |
 | `backtest/metrics.py` | Kennzahlen, Deflated Sharpe Ratio |
 | `backtest/run.py` | Backtest gesamt, Zeiträume, Sensitivität, Bericht (`navigator backtest`) |
+| `formatting.py`, `reporting/html.py` | Deutsche Zahlenformate; Markdown-Berichte als HTML |
 | `reporting/views.py` | Gemeinsame Tabellen für CLI und Dashboard, Schnappschüsse (`reports/snapshot/`) |
 | `dashboard/` | Streamlit-Dashboard (`navigator dashboard`), liest nur Schnappschüsse oder rechnet Szenarien |
 | `monthly.py` | Monatslauf aller Schritte, Monatsbericht und Archiv (`navigator monthly`, `navigator report`) |
