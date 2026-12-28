@@ -41,7 +41,8 @@ class Level:
 
 def levels(config: AppConfig) -> dict[str, Level]:
     """Stufen laut ``base.yaml``; die erste ist die Fassung aus der Spezifikation."""
-    raw = config.base.outputs.get("influence", {}).get("levels", {})
+    raw = config.base.outputs.get("influence", {}).get("levels")
+    raw = raw or {"zurueckhaltend": {"label": "Zurückhaltend"}}  # ältere Konfiguration
     return {str(k): Level(key=str(k), **v) for k, v in raw.items()}
 
 

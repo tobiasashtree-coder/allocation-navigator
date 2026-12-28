@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import shutil
+from html import unescape
 from pathlib import Path
 
 import numpy as np
@@ -12,9 +14,15 @@ from streamlit.testing.v1 import AppTest
 from typer.testing import CliRunner
 
 from navigator.cli import app
-from navigator.dashboard.data import context_from_env, portfolio_frame, save_portfolio
+from navigator.config import AppConfig
+from navigator.dashboard.data import (
+    choose_level,
+    context_from_env,
+    portfolio_frame,
+    save_portfolio,
+)
 from navigator.paths import ProjectPaths
-from navigator.reporting.views import View, snapshot_path
+from navigator.reporting.views import View, derivation, snapshot_path
 
 APP = Path(__file__).resolve().parents[1] / "src" / "navigator" / "dashboard" / "app.py"
 runner = CliRunner()
@@ -49,21 +57,19 @@ def test_dashboard_shows_cli_numbers(
     monkeypatch.setenv("NAVIGATOR_DEMO", "1")
     at = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not at.exception, at.exception
-    assert [t.label for t in at.tabs] == [
+    assert at.sidebar.radio[0].options == [
         "Übersicht",
-        "Regime",
+        "Umfeld",
+        "Wie die Gewichte entstehen",
         "Schuldenzyklus",
-        "Empfehlungen",
         "Backtest",
-        "Daten und Qualität",
+        "Daten",
+        "So funktioniert es",
     ]
     shown = _overview(at)
     cli = _cli_targets(cli_outputs)
     assert set(shown.index) == set(cli.index)
-    np.testing.assert_allclose(
-        (shown["Ziel %"] / 100).to_numpy(), cli.loc[shown.index, "ab"].to_numpy(), atol=1e-12
-    )
-    assert abs(shown["Ziel %"].sum() - 100) < 1e-9
+    np.testing.assert_allclose(shown, cli.loc[shown.index, "ab"] * 100, atol=0.0501)
     snapshot = View.load(snapshot_path(cli_outputs.reports, "recommend"))
     assert snapshot.current and snapshot.values["main"] == "ab"
     for key, ok in snapshot.values["checks"]["ab"].items():
@@ -71,8 +77,12 @@ def test_dashboard_shows_cli_numbers(
     assert any("DEMO-DATEN" in e.value for e in at.error)
 
 
-def _overview(at: AppTest) -> pd.DataFrame:
-    return next(t.value for t in at.table if "Ziel %" in t.value.columns)
+def _overview(at: AppTest) -> pd.Series:
+    """Zielgewichte in %, wie sie in der Übersicht stehen (eine Nachkommastelle)."""
+    pages = [e.proto.body for e in at.get("html")]
+    page = next(p for p in pages if "data-asset" in p)
+    found = re.findall(r'nv-name">([^<]+)<.*?nv-target">([\d,]+) %', page)
+    return pd.Series({unescape(k): float(v.replace(",", ".")) for k, v in found})
 
 
 def _cli_targets(paths: ProjectPaths) -> pd.DataFrame:
@@ -93,9 +103,7 @@ def test_dashboard_other_variant_matches(
     assert not at.exception
     shown = _overview(at)
     cli = _cli_targets(cli_outputs)
-    np.testing.assert_allclose(
-        (shown["Ziel %"] / 100).to_numpy(), cli.loc[shown.index, "a+overlay"].to_numpy(), atol=1e-12
-    )
+    np.testing.assert_allclose(shown, cli.loc[shown.index, "a+overlay"] * 100, atol=0.0501)
     assert not at.sidebar.warning, "keine Szenario-Warnung ohne Änderung der Einstellungen"
     assert any("nicht die Hauptempfehlung" in i.value for i in at.info)
 
@@ -143,3 +151,66 @@ def test_allocation_table_amounts() -> None:
     assert list(table.index) == ["b", "a"]
     assert table.loc["b", "Betrag"] == pytest.approx(7_500)
     assert table.loc["a", "Abweichung Pp."] == pytest.approx(-25)
+
+
+def test_every_page_renders(cli_outputs: ProjectPaths, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NAVIGATOR_ROOT", str(cli_outputs.root))
+    monkeypatch.setenv("NAVIGATOR_DEMO", "1")
+    at = AppTest.from_file(str(APP), default_timeout=120).run()
+    for page in at.sidebar.radio[0].options:
+        at.sidebar.radio[0].set_value(page).run()
+        assert not at.exception, (page, at.exception)
+
+
+def test_macro_level_is_applied_and_remembered(
+    cli_outputs: ProjectPaths, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Die gewählte Stufe gilt in Übersicht und Monatsbericht und bleibt gespeichert."""
+    root = tmp_path / "project"
+    shutil.copytree(cli_outputs.root, root)
+    monkeypatch.setenv("NAVIGATOR_ROOT", str(root))
+    monkeypatch.setenv("NAVIGATOR_DEMO", "1")
+    choose_level(context_from_env(), "stark")
+    ctx = context_from_env()
+    assert ctx.config.base.outputs["main_variant"] == "ab@stark"
+    at = AppTest.from_file(str(APP), default_timeout=120).run()
+    assert not at.exception, at.exception
+    cli = _cli_targets(cli_outputs)
+    shown = _overview(at)
+    np.testing.assert_allclose(shown, cli.loc[shown.index, "ab@stark"] * 100, atol=0.0501)
+    report = ctx.markdown("monthly_latest.md")
+    assert report and "Makro-Einfluss stark" in report
+
+
+def test_derivation_repeats_the_calculation(cli_outputs: ProjectPaths, config: AppConfig) -> None:
+    """Der gezeigte Rechenweg führt zu denselben Zahlen wie die Empfehlung."""
+    view = View.load(snapshot_path(cli_outputs.reports, "recommend"))
+    for variant in ("ab", "ab@ausgewogen", "ab@stark", "b"):
+        rows = [derivation(view, config, variant, str(a)) for a in view.tables["targets"].index]
+        for d in rows:
+            assert d.target == pytest.approx(d.base + d.overlay + d.tilt, abs=1e-9)
+            assert d.tilt == 0 or np.sign(d.tilt) == np.sign(d.raw)
+        # Eine Seite wird nur durch den Tracking Error gekürzt, die andere durch den Ausgleich
+        assert sum(d.tilt for d in rows) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_quadrant_map_position() -> None:
+    from navigator.allocation.chain import QUADRANT_LABELS
+    from navigator.dashboard.ui import map_position, quadrant_map
+
+    names = list(QUADRANT_LABELS.values())
+    neutral = pd.Series(0.25, index=names)
+    assert map_position(neutral) == pytest.approx((0.5, 0.5))
+    sure = pd.Series([1.0 if n == "Stagflation" else 0.0 for n in names], index=names)
+    assert map_position(sure) == (0.0, 1.0)
+    html = quadrant_map({"a": neutral, "b": sure}, {"a": "<A>", "b": "B"})
+    assert "&lt;A&gt;" in html and "<A>" not in html
+
+
+def test_html_is_escaped() -> None:
+    from navigator.dashboard.ui import weights_table
+
+    evil = "<script>x</script>"
+    row = {"Klasse": evil, "Ziel %": 1.0, "Basis %": 1.0, "Abweichung Pp.": 0.0}
+    table = pd.DataFrame([{**row, "Ampel": evil, "Begründung": evil}], index=["a"])
+    assert "<script>" not in weights_table(table, {"a": evil}, evil)

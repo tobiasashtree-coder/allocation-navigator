@@ -43,7 +43,21 @@ def dashboard_flags(port: int) -> dict[str, Any]:
         "client.toolbarMode": "viewer",
         "global.developmentMode": False,
         "theme.base": "light",
-        "theme.primaryColor": "#257de0",
+        "theme.primaryColor": "#1f6fd0",
+        "theme.font": "Hanken Grotesk, sans-serif",
+        "theme.textColor": "#17324d",
+        "theme.backgroundColor": "#ffffff",
+        "theme.secondaryBackgroundColor": "#f3f6f8",
+        "theme.borderColor": "#d8e0e6",
+        "theme.baseRadius": "7px",
+        "theme.headingFontWeights": [700, 700, 650, 650, 650, 650],
+        "theme.headingFontSizes": ["2.2rem", "2rem", "1.4rem", "1.15rem", "1rem", "1rem"],
+        "theme.dataframeHeaderBackgroundColor": "#f3f6f8",
+        "theme.sidebar.backgroundColor": "#17324d",
+        "theme.sidebar.secondaryBackgroundColor": "#24435f",
+        "theme.sidebar.textColor": "#eef3f7",
+        "theme.sidebar.borderColor": "#3b5873",
+        "theme.sidebar.primaryColor": "#2f82e6",
     }
 
 

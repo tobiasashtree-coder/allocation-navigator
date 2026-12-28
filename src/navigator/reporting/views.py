@@ -17,7 +17,12 @@ from typing import Any
 import pandas as pd
 
 from navigator.allocation.base import risk_contributions
-from navigator.allocation.chain import QUADRANT_LABELS, situation_text
+from navigator.allocation.chain import (
+    NEUTRAL,
+    QUADRANT_LABELS,
+    situation_text,
+    tilt_limits,
+)
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.recommend import Recommendation
 from navigator.config import AppConfig
@@ -42,6 +47,8 @@ class View:
     @property
     def current(self) -> bool:
         """Stammt der Schnappschuss aus der heutigen Fassung der Empfehlungskette?"""
+        if self.kind == "recommend" and "strength" not in self.values:
+            return False  # vor den Stufen des Makro-Einflusses (E-109)
         return int(self.values.get("chain_version", 1)) == CHAIN_VERSION
 
     def save(self, path: Path) -> Path:
@@ -248,3 +255,65 @@ def headline(view: View, variant: str) -> str:
 def _join(names: list[str]) -> str:
     short = [n.split(" (")[0] for n in names]
     return short[0] if len(short) == 1 else ", ".join(short[:-1]) + " und " + short[-1]
+
+
+@dataclass(frozen=True)
+class Derivation:
+    """Rechenweg vom Umfeld zum Zielgewicht einer Klasse (Anteile als Dezimalzahl)."""
+
+    table: pd.DataFrame  # je Umfeld: Wahrscheinlichkeit, Abstand zu 25 %, Annahme, Beitrag
+    signal: float
+    limit: float
+    strength: float
+    scale: float
+    raw: float  # Anpassung vor dem Ausgleich
+    tilt: float  # Anpassung nach dem Ausgleich
+    base: float
+    overlay: float
+    target: float
+
+
+def variant_probabilities(view: View, variant: str) -> pd.Series:
+    """Wahrscheinlichkeiten, mit denen die Variante rechnet (Index: Namen der Umfelder)."""
+    method, level = split_level(variant.partition("+")[0])
+    if level:
+        return view.tables["level_probs"][variant]
+    probs = view.tables["probs"]
+    return probs["b" if method == "b" or "a" not in probs.columns else "a"]
+
+
+def derivation(view: View, config: AppConfig, variant: str, asset: str) -> Derivation:
+    """Rechnet den Weg zum Zielgewicht nach: Signal, Grenze, Stärke, Ausgleich."""
+    parts = view.tables[f"parts:{variant}"].loc[asset]
+    probs = variant_probabilities(view, variant)
+    probs = probs / probs.sum()
+    views = config.regime_map.expectations.get(asset, {})
+    table = pd.DataFrame(
+        {
+            "Umfeld": list(QUADRANT_LABELS.values()),
+            "Wahrscheinlichkeit %": [float(probs[n]) * 100 for n in QUADRANT_LABELS.values()],
+            "Abstand zu 25 %": [
+                (float(probs[n]) - NEUTRAL) * 100 for n in QUADRANT_LABELS.values()
+            ],
+            "Annahme": [float(views.get(q, 0)) for q in QUADRANT_LABELS],
+        }
+    )
+    table["Beitrag zum Signal"] = table["Annahme"] * table["Abstand zu 25 %"] / 100
+    level = split_level(variant.partition("+")[0])[1]
+    scale = float(config.base.outputs["tilts"].get("scale", 1.0))
+    scale *= levels(config)[level].scale if level else 1.0
+    limit = float(tilt_limits(config, [asset])[0])
+    strength = float(view.values["strength"][variant])
+    signal = float(table["Beitrag zum Signal"].sum())
+    return Derivation(
+        table=table,
+        signal=signal,
+        limit=limit,
+        strength=strength,
+        scale=scale,
+        raw=scale * strength * signal / 2.0 * limit,
+        tilt=float(parts["Regime"]),
+        base=float(parts["Basis"]),
+        overlay=float(parts["Overlay"]),
+        target=float(parts["Ziel"]),
+    )
