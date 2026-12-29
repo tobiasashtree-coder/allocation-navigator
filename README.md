@@ -20,7 +20,7 @@ Mit den voreingestellten Kursquellen ist es für private Nutzung gedacht. Family
 Stiftungen brauchen eigene Datenrechte und können dafür
 [eigene Kursdateien](#dateien-die-du-von-hand-ablegen-kannst) verwenden.
 **Im Backtest brachte die Regime-Steuerung auf keiner Stufe einen belegten Mehrwert gegenüber der
-Basis** (Placebo-p-Wert 0,39 bis 0,58, siehe
+Basis** (Placebo-p-Wert 0,38 bis 0,61, siehe
 [`docs/checkpoints/Signale-2026-12-29.md`](docs/checkpoints/Signale-2026-12-29.md)).
 
 ## Windows-Anwendung (empfohlen)

@@ -112,18 +112,18 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
 }
 START_YEAR = 1973
 """Beginn von Backtest und Zufallstest."""
-REFERENCE_P = {"zurueckhaltend": 0.58, "ausgewogen": 0.55, "stark": 0.39}
-REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.006}
+REFERENCE_P = {"zurueckhaltend": 0.61, "ausgewogen": 0.55, "stark": 0.38}
+REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.005}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
-REFERENCE_SPLITS = {"risiko": 0.060, "markt": 0.065, "einfach": 0.062, "kompakt": 0.055}
+REFERENCE_SPLITS = {"risiko": 0.060, "markt": 0.065, "einfach": 0.063, "kompakt": 0.055}
 """Rendite pro Jahr der Basis seit 2008 je Umsetzung, Profil Ausgeglichen."""
 REFERENCE_BITCOIN = (0.060, 0.051)
 """Rendite der Basis seit 2008 mit und ohne Bitcoin."""
 REFERENCE_BACKTEST = {
     "Basis ohne Anpassung": (0.060, -0.100, 0.058),
     "Basis ohne Bitcoin": (0.051, -0.100, 0.054),
-    "Mit Makro-Anpassung": (0.057, -0.103, 0.057),
+    "Mit Makro-Anpassung": (0.057, -0.100, 0.057),
     "60/40 (EUR)": (0.074, -0.214, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""

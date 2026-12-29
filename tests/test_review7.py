@@ -32,7 +32,7 @@ from navigator.jobs import cli_command
 from navigator.monthly import MonthlyRun
 from navigator.paths import ProjectPaths
 from navigator.regimes.compare import conviction, direction
-from navigator.reporting.views import View, macro_advice, tested_with
+from navigator.reporting.views import CHAIN_VERSION, View, macro_advice, tested_with
 from navigator.settings import save_level, with_choice
 
 ROOT = Path(__file__).parents[1]
@@ -168,7 +168,9 @@ def test_captions_follow_the_selection(project: ProjectPaths) -> None:
 def test_bitcoin_hint_uses_the_shown_backtest(config: AppConfig) -> None:
     names = ["Basis (statisch)", "Basis ohne Bitcoin"]
     table = pd.DataFrame({"Rendite p. a.": [0.08, 0.07]}, index=names)
-    view = View("backtest", {"metrics_test": table}, {"chain_version": 6, "exclude": []})
+    view = View(
+        "backtest", {"metrics_test": table}, {"chain_version": CHAIN_VERSION, "exclude": []}
+    )
     assert view.current
     text = tested_with(view, with_choice(config, "ausgeglichen", ["bitcoin"], "risiko"))
     assert "7,0 %" in text and "8,0 %" in text and "5,1" not in text
@@ -180,7 +182,9 @@ def test_advice_follows_the_evidence() -> None:
     assert "„Ohne“" in macro_advice(None)
     names = ["Basis (statisch)", "A mit Bestätigung durch B"]
     table = pd.DataFrame({"Rendite p. a.": [0.05, 0.07]}, index=names)
-    view = View("backtest", {"metrics_test": table}, {"chain_version": 6, "placebo_p": 0.01})
+    view = View(
+        "backtest", {"metrics_test": table}, {"chain_version": CHAIN_VERSION, "placebo_p": 0.01}
+    )
     assert macro_advice(view) == ""
 
 

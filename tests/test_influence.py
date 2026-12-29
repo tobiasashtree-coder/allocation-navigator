@@ -20,6 +20,7 @@ from navigator.allocation.influence import (
 from navigator.backtest.engine import Decider, Inputs
 from navigator.config import QUADRANTS, AppConfig
 from navigator.paths import ProjectPaths
+from navigator.regimes.compare import conviction
 
 
 @pytest.fixture()
@@ -91,9 +92,10 @@ def _level_inputs(config: AppConfig, scores: pd.DataFrame) -> Inputs:
     b = pd.DataFrame(
         rng.dirichlet(np.full(4, 0.3), len(scores)), index=scores.index, columns=a.columns
     )
-    conviction = 1 - 0.5 * (a - b).abs().sum(axis=1)
+    plain = [x.rename(columns=lambda c: c.removeprefix("p_")) for x in (a, b)]
+    agreed = conviction(*plain)
     regimes = a.idxmax(axis=1).str.removeprefix("p_")
-    return Inputs(returns, {"a": a, "b": b}, conviction, regimes, scores=scores)
+    return Inputs(returns, {"a": a, "b": b}, agreed, regimes, scores=scores)
 
 
 def test_levels_in_the_backtest(config: AppConfig, scores: pd.DataFrame) -> None:

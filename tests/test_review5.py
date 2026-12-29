@@ -18,7 +18,7 @@ from navigator.allocation.base import (
     position_count,
     unbundle_world,
 )
-from navigator.allocation.chain import rebalance_core
+from navigator.allocation.chain import CAP_TOLERANCE, rebalance_core
 from navigator.allocation.portfolio import (
     Portfolio,
     parse_number,
@@ -102,7 +102,7 @@ def test_rebalance_with_caps_keeps_all_promises() -> None:
         new = rebalance_core(current, target, caps, 0.02, 0.2, is_cash)
         assert new.sum() == pytest.approx(1.0) and (new >= -1e-12).all()
         assert (np.abs(target - new) <= np.abs(target - current) + 1e-12).all()
-        assert (new <= np.maximum(caps, 0.0) + 1e-9).all(), "keine Obergrenze bleibt verletzt"
+        assert (new <= caps + CAP_TOLERANCE + 1e-9).all(), "keine Obergrenze bleibt verletzt"
 
 
 # ------------------------------------------------------- Quartalsgrenze (E-141)

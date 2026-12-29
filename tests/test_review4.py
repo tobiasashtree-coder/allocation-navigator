@@ -25,6 +25,7 @@ from navigator.monthly import MonthlyRun
 from navigator.paths import ProjectPaths
 from navigator.regimes.hmm import overlap_weight
 from navigator.reporting.views import (
+    CHAIN_VERSION,
     View,
     evidence_text,
     load_view,
@@ -98,7 +99,9 @@ def test_base_only_text_follows_the_numbers(config: AppConfig) -> None:
     from navigator.backtest.run import BASE, MAIN
 
     returns.index = pd.Index([BASE, MAIN])
-    view = View("backtest", {"metrics_test": returns}, {"chain_version": 5, "level_p": {}})
+    view = View(
+        "backtest", {"metrics_test": returns}, {"chain_version": CHAIN_VERSION, "level_p": {}}
+    )
     view.values["placebo_p"] = 0.5
     assert "weniger" in evidence_text(view, config, "ohne")
     returns.iloc[:, 0] = [0.06, 0.05]
