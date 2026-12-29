@@ -112,7 +112,7 @@ def test_debt_components_without_the_imf() -> None:
     assert last["private_credit_gap"] == pytest.approx(7.0)  # 15-Jahres-Mittel liegt 7 tiefer
     # Zins und Einnahmen verschiedener Quellen werden nie vermischt
     mixed = component_history(
-        {"interest_us": data["interest_us"], "revenue_eu": data["revenue_us"]}
+        {"interest_us": data["interest_us"], "revenue_gov": data["revenue_us"]}
     )
     assert "interest_revenue" not in mixed
 

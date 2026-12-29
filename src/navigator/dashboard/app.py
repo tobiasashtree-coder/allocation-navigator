@@ -25,7 +25,7 @@ from navigator import jobs
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.profile import expected_range, suggest_profile
-from navigator.allocation.recommend import CURRENCY_NOTE, month_end, variant_label
+from navigator.allocation.recommend import CURRENCY_NOTE, exposure_text, month_end, variant_label
 from navigator.backtest.metrics import metrics_display
 from navigator.backtest.run import BASE, MAIN
 from navigator.config import QUADRANTS
@@ -502,7 +502,7 @@ def page_regime(ctx: Context, rec: View | None, variant: str) -> None:
     if ("vergleich", "begruendung") in b.columns:
         last = b[("vergleich", "begruendung")].dropna()
         if not last.empty:
-            st.markdown("**Warum die Methoden aktuell abweichen**")
+            st.markdown("**Worauf sich die Methoden stützen**")
             st.write(str(last.iloc[-1]))
     if ("GMM", "regime") in b.columns:
         other = b[("GMM", "regime")].dropna()
@@ -762,7 +762,7 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
     st.markdown(f"### Währungen ({v['base_currency']})")
     st.write(
         "Ungesicherter Anteil: "
-        + ", ".join(f"{k} {pct(x)}" for k, x in sorted(v["exposure"].items()))
+        + exposure_text(v["exposure"])
         + f" · Anteil der Wechselkurse am Risiko: {pct(v['currency_risk'])}"
     )
     st.caption(CURRENCY_NOTE)
@@ -778,7 +778,8 @@ def level_display(table: pd.DataFrame) -> pd.DataFrame:
     for column in out.columns:
         if not str(column).startswith(ratios):
             out[column] = out[column] * 100
-    out = out.drop(columns=[c for c in out.columns if str(c).startswith("Information Ratio")])
+    hidden = ("Information Ratio", "Sharpe ab 2008", "Tracking Error")  # stehen im Bericht
+    out = out.drop(columns=[c for c in out.columns if str(c).startswith(hidden)])
     return out.rename(columns=lambda c: c if str(c).startswith(ratios) else f"{c} %")
 
 
@@ -908,6 +909,9 @@ def page_backtest(ctx: Context, variant: str) -> None:
             show(influence, 1, index=True)
     with st.expander("Sensitivität (Parameter ±50 %)"):
         show(metrics_display(bt.tables["sensitivity"]))
+    if report := ctx.markdown("backtest_latest.md"):
+        with st.expander("Vollständiger Backtest-Bericht"):
+            st.markdown(report)
 
 
 def page_data(ctx: Context) -> None:

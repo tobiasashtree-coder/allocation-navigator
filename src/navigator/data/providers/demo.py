@@ -63,7 +63,9 @@ class DemoProvider(Provider):
         kind = request.kind
         # Dieselbe Reihe aus zwei Quellen soll fast gleich sein (Kreuzprüfung),
         # daher hängt der Zufall nur am Symbol, nicht an der Quelle.
-        rng = np.random.default_rng(_seed(request.symbol.split(".")[0].upper(), kind))
+        # Börsenkürzel („SPY.US“) zählen nicht; bei Schlüsseln amtlicher Quellen zählt jeder Teil.
+        symbol = request.symbol if "/" in request.symbol else request.symbol.split(".")[0]
+        rng = np.random.default_rng(_seed(symbol.upper(), kind))
         start = pd.Timestamp(_STARTS[kind])
         if kind in ("price", "level", "yield", "fx") or (kind == "rate"):
             dates = pd.bdate_range(start, DEMO_END)

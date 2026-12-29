@@ -247,7 +247,7 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     burden = _chain(
         _ratio(interest, revenue),
         _ratio(g("interest_us"), g("revenue_us")),
-        _ratio(g("interest_eu"), g("revenue_eu")),
+        _ratio(g("interest_gov"), g("revenue_gov")),
     )
     if not burden.empty:
         out["interest_revenue"] = burden
@@ -276,7 +276,7 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     balance = _chain(
         g("primary_balance_fm"),
         _add(g("net_lending_us"), g("interest_us")),
-        _add(g("net_lending_eu"), g("interest_eu")),
+        _add(g("net_lending_gov"), g("interest_gov")),
         g("primary_balance_fpp"),
         jst_balance,
     )

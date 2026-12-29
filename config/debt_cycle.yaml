@@ -112,9 +112,9 @@ score:
     interest_us: {source: fred, symbols_by_country: {US: FYOIGDA188S}, countries: [US]}
     revenue_us: {source: fred, symbols_by_country: {US: FYFRGDA188S}, countries: [US]}
     net_lending_us: {source: fred, symbols_by_country: {US: FYFSGDA188S}, countries: [US]}
-    interest_eu: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.D41PAY.{iso2}", countries: [DE, FR, IT]}
-    revenue_eu: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.TR.{iso2}", countries: [DE, FR, IT]}
-    net_lending_eu: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.B9.{iso2}", countries: [DE, FR, IT]}
+    interest_gov: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.D41PAY.{iso2}", countries: [DE, FR, IT]}
+    revenue_gov: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.TR.{iso2}", countries: [DE, FR, IT]}
+    net_lending_gov: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.B9.{iso2}", countries: [DE, FR, IT]}
     # ---------------------------------------------------------- Zinsen, Notenbank (FRED)
     long_rate:
       source: fred

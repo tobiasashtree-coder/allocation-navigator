@@ -62,6 +62,15 @@ CURRENCY_NOTE = (
     "in denen die Anlagen stecken; Schwellenländer zählen näherungsweise wie USD, übrige "
     "Währungen zum lokalen Anteil."
 )
+CURRENCY_LABELS = {"EM": "Schwellenländer", "OTHER": "übrige"}
+
+
+def exposure_text(exposure: dict[str, float]) -> str:
+    """Ungesicherter Anteil je Währung, größter zuerst."""
+    ranked = sorted(exposure.items(), key=lambda item: -item[1])
+    return ", ".join(f"{CURRENCY_LABELS.get(k, k)} {pct(v)}" for k, v in ranked)
+
+
 BASE_ONLY = "ohne"
 """Variante ohne Makro-Anpassung: Ziel = Basis des Anlegerprofils."""
 
@@ -527,8 +536,7 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
     lines += [
         f"## Währungen ({config.currency.base})",
         "",
-        "Ungesicherter Anteil der Zielgewichte: "
-        + ", ".join(f"{k} {pct(v)}" for k, v in sorted(rec.exposure.items())),
+        "Ungesicherter Anteil der Zielgewichte: " + exposure_text(rec.exposure),
         "",
         f"Anteil der Wechselkurse am Portfoliorisiko (60 Monate): {pct(rec.currency_risk)}. "
         f"{CURRENCY_NOTE} "
