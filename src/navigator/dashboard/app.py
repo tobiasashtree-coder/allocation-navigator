@@ -621,12 +621,24 @@ def ask_fresh_values(ctx: Context, rec: View, stale: StaleValues) -> None:
                 st.rerun()
 
 
+SHORT_CLASSES = {
+    "EUR-Staatsanleihen": "EUR-Staatsanl.",
+    "US-Treasuries lang": "US-Treasuries",
+    "Inflationsindexierte Anleihen": "Inflationsanleihen",
+    "Unternehmensanleihen IG": "Untern.-Anl. IG",
+    "Schwellenländeranleihen": "Schwellenl.-Anl.",
+    "Aktien Schwellenländer": "Aktien Schwellenl.",
+}
+
+
 def order_table(trades: pd.DataFrame, keys: list[str], currency: str) -> list[str]:
     """Auftragsliste mit Kästchen je Auftrag; liefert die angekreuzten Klassen (E-162)."""
     shown = trades.copy()
     for column in shown.select_dtypes("number"):
         money = column == f"Betrag {currency}"
         shown[column] = [ui.thousands(x) if money else de(x) for x in shown[column]]
+    for long, short in SHORT_CLASSES.items():  # sonst wären „kurz“ und „lang“ abgeschnitten
+        shown["Klasse"] = shown["Klasse"].str.replace(long, short)
     shown.insert(0, "Erledigt", False)
     edited = st.data_editor(
         shown,
@@ -636,14 +648,14 @@ def order_table(trades: pd.DataFrame, keys: list[str], currency: str) -> list[st
         height=35 * len(shown) + 38,
         column_config={
             c: st.column_config.TextColumn(
-                alignment="right", width=92 if c == f"Betrag {currency}" else 58
+                alignment="right", width=88 if c == f"Betrag {currency}" else 50
             )
             for c in trades.select_dtypes("number").columns
         }
         | {
-            "Erledigt": st.column_config.CheckboxColumn(width=70),
-            "Klasse": st.column_config.TextColumn(width=150),
-            "Aktion": st.column_config.TextColumn(width=78),
+            "Erledigt": st.column_config.CheckboxColumn("Fertig", width=72),
+            "Klasse": st.column_config.TextColumn(width=142),
+            "Aktion": st.column_config.TextColumn(width=76),
         },
         key=f"orders_{st.session_state.get('portfolio_round', 0)}",
     )
@@ -736,9 +748,9 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
         if "Betrag" in moves.columns:
             columns[f"Betrag {currency}"] = moves["Betrag"].abs()
         columns |= {
-            "Ist %": moves["Ist"] * 100,
             "Neu %": moves["Neu"] * 100,
             "Ziel %": moves["Ziel"] * 100,
+            "Ist %": moves["Ist"] * 100,
         }
         columns["Beispiel (ISIN)"] = moves["ISIN"].to_numpy()
         trades = pd.DataFrame(columns)
