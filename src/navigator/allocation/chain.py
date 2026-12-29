@@ -96,6 +96,10 @@ def tilt_core(
     return np.asarray(contributions * factor[:, None])
 
 
+CAP_TOLERANCE = 0.005
+"""So weit darf eine Klasse durch Kursbewegungen über ihrer Obergrenze liegen (E-153)."""
+
+
 def rebalance_core(
     current: np.ndarray,
     target: np.ndarray,
@@ -118,15 +122,17 @@ def rebalance_core(
     nach ``spent`` (im Quartal schon verkauft) übrig ist, begrenzt den restlichen Schritt.
     """
 
+    slack = np.where(caps > 0, CAP_TOLERANCE, 1e-9)
+
     def outside(delta: np.ndarray, weights: np.ndarray) -> np.ndarray:
-        out = (np.abs(delta) >= band - 1e-12) | (weights > caps + 1e-9)
+        out = (np.abs(delta) >= band - 1e-12) | (weights > caps + slack)
         return np.asarray(out & (np.abs(delta) > 1e-12))
 
     delta = target - current
     movers = outside(delta, current)
     if not movers.any():
         return current.copy()
-    over = np.where(current > caps + 1e-9, np.maximum(-delta, 0.0), 0.0)
+    over = np.where(current > caps + slack, np.maximum(-delta, 0.0), 0.0)
     if over.sum() > 1e-12:
         wanted = np.maximum(delta, 0.0)
         current = current - over + wanted * min(1.0, float(over.sum() / wanted.sum()))
@@ -324,6 +330,22 @@ def clear_view(probs: pd.Series, distance: float = 0.1) -> bool:
     return bool(max(abs(growth - 0.5), abs(inflation - 0.5)) >= distance)
 
 
+def opposed(prob_a: pd.Series | None, prob_b: pd.Series | None) -> float | None:
+    """Kosinus der beiden Sichten auf die Umfelder: 1 gleich, −1 entgegengesetzt."""
+    if prob_a is None or prob_b is None:
+        return None
+    a, b = (p.reindex(list(QUADRANTS)).to_numpy(dtype=float) - NEUTRAL for p in (prob_a, prob_b))
+    size = float(np.linalg.norm(a) * np.linalg.norm(b))
+    return float(a @ b) / size if np.isfinite(size) and size > 1e-12 else None
+
+
+def agreement_words(cosine: float | None, conviction: float) -> str:
+    """Einigkeit der Methoden als Satzteil; Gegensätze werden ausdrücklich genannt (E-152)."""
+    if cosine is not None and cosine < -0.3:
+        return "Die Methoden zeigen in entgegengesetzte Richtungen"
+    return f"Die Methoden sind sich {conviction_word(conviction)} einig"
+
+
 def situation_text(
     prob_a: pd.Series | None,
     prob_b: pd.Series | None,
@@ -332,6 +354,7 @@ def situation_text(
 ) -> str:
     """Zwei bis vier Sätze zur Makrolage und dazu, was die Abweichungen klein oder groß macht."""
     parts = []
+    cosine = opposed(prob_a, prob_b)
     unclear = prob_a is not None and not clear_view(prob_a)
     if prob_a is not None and prob_a.notna().any():
         top = str(prob_a.idxmax())
@@ -353,31 +376,31 @@ def situation_text(
             f"({pct(float(prob_b[top]), 0)})."
         )
     if directional:  # Stufen „ausgewogen“ und „stark“: Vergleich der bevorzugten Anlagen (E-109)
+        common = 0.0 if cosine is None else cosine
         word = (
-            "bevorzugen weitgehend dieselben Anlagen"
-            if conviction >= 0.85
-            else "bevorzugen teilweise dieselben Anlagen"
-            if conviction >= 0.6
-            else "haben bei den Anlagen kaum Gemeinsamkeiten"
-            if conviction >= 0.4
-            else "bevorzugen gegensätzliche Anlagen"
+            "sehen weitgehend dasselbe"
+            if common >= 0.7
+            else "sehen teilweise dasselbe"
+            if common >= 0.2
+            else "haben kaum Gemeinsamkeiten"
+            if common >= -0.3
+            else "zeigen in entgegengesetzte Richtungen"
         )
         if unclear:
             parts.append("Ohne klare Richtung bleiben die Anpassungen klein.")
         parts.append(
             f"Beide Methoden {word}; die Anpassung wirkt mit {pct(conviction, 0)} ihrer Stärke "
-            "(höherer Wert aus gemeinsamer Richtung und Übereinstimmung der Wahrscheinlichkeiten)."
+            "(höherer Wert aus gemeinsamer Richtung und Ähnlichkeit der Wahrscheinlichkeiten)."
         )
         return " ".join(parts)
     if unclear:
         parts.append(
-            "Ohne klare Richtung bleibt die Empfehlung nahe an der Basis. Die Methoden sind sich "
-            f"{conviction_word(conviction)} einig (Überzeugung {de(conviction, 2)} von 1)."
+            "Ohne klare Richtung bleibt die Empfehlung nahe an der Basis. "
+            f"{agreement_words(cosine, conviction)} (Überzeugung {de(conviction, 2)} von 1)."
         )
         return " ".join(parts)
     parts.append(
-        f"Die Methoden sind sich {conviction_word(conviction)} einig (Überzeugung "
-        f"{de(conviction, 2)} von 1), "
+        f"{agreement_words(cosine, conviction)} (Überzeugung {de(conviction, 2)} von 1), "
         + (
             "deshalb bleibt die Empfehlung nahe an der Basis."
             if conviction < 0.35

@@ -62,12 +62,16 @@ STEPS = {
 """Schritte des Monatslaufs mit Bezeichnung für das Dashboard."""
 
 
+DONE = ("ok", "Hinweis", "Warnung")
+"""Gelungen. „Hinweis“ berührt die Hauptempfehlung nicht, „Warnung“ schon (E-155)."""
+
+
 @dataclass
 class Step:
     """Ergebnis eines Schritts."""
 
     name: str
-    status: str  # ok, Warnung, Fehler, übersprungen
+    status: str  # ok, Hinweis, Warnung, Fehler, übersprungen
     seconds: float
     message: str = ""
 
@@ -102,7 +106,7 @@ class MonthlyRun:
 
     @property
     def ok(self) -> bool:
-        return all(s.status in ("ok", "Warnung") for s in self.steps)
+        return all(s.status in DONE for s in self.steps)
 
     def run(
         self, name: str, func: Callable[[], str | None], needs: list[str] | None = None
@@ -125,13 +129,14 @@ class MonthlyRun:
             )
             self.steps.append(Step(name, "Fehler", time.monotonic() - start, detail))
             return False
-        status = "Warnung" if message.startswith("Warnung") else "ok"
+        status = next((x for x in ("Warnung", "Hinweis") if message.startswith(f"{x}:")), "ok")
+        message = message.removeprefix(f"{status}: ")
         self.steps.append(Step(name, status, time.monotonic() - start, message))
         return True
 
     def succeeded(self, name: str) -> bool:
         """Ist der Schritt gelungen (auch mit Warnung)?"""
-        return any(s.name == name and s.status in ("ok", "Warnung") for s in self.steps)
+        return any(s.name == name and s.status in DONE for s in self.steps)
 
 
 def run_monthly(
@@ -190,7 +195,7 @@ def run_monthly(
         if optional or stale:
             parts.append(f"{len(optional)} optionale fehlgeschlagen, {len(stale)} aus dem Cache")
             run.notes["data"] = data_notes(optional, stale)
-            return "Warnung: " + "; ".join(parts)
+            return ("Warnung: " if stale else "Hinweis: ") + "; ".join(parts)
         return "; ".join(parts)
 
     def step_validate() -> str:
@@ -200,7 +205,7 @@ def run_monthly(
         text = f"{errors} Fehler, {warnings} Warnungen, {report.count('Hinweis')} Hinweise"
         if errors:
             raise RuntimeError(text)
-        return ("Warnung: " if warnings else "") + text
+        return ("Hinweis: " if warnings else "") + text
 
     def step_regime() -> str:
         result = load_and_run(config, paths, "1960-01", asof)
@@ -220,7 +225,7 @@ def run_monthly(
         write_debt(config, paths, debt, asof)
         if debt.warnings:
             run.notes["debt_warnings"] = "\n".join(debt.warnings)
-            return f"Warnung: {len(debt.warnings)} Hinweise zum Schuldenzyklus"
+            return f"Hinweis: {len(debt.warnings)} Anmerkungen zum Schuldenzyklus"
         return "ok"
 
     def step_recommend() -> str:

@@ -378,7 +378,7 @@ def run_recommendation(
 # --------------------------------------------------------------------- Bericht
 def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
     """Umschichtungsliste als Markdown."""
-    lines = [f"**Verstoß gegen deine Vorgaben:** {v}" for v in trades.violations]
+    lines = list(trades.violations)
     lines += [""] if lines else []
     lines += [trades.message, ""]
     if trades.needed:
@@ -500,8 +500,7 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
         "## Regime-Wahrscheinlichkeiten",
         "",
         markdown_table(probs.rename_axis("Umfeld") * 100, "{:.0f}"),
-        f"Überzeugung (Übereinstimmung von A und B): {de(rec.conviction, 2)} von 1. "
-        f"{CONVICTION_NOTE}",
+        f"Überzeugung (Einigkeit von A und B): {de(rec.conviction, 2)} von 1. {CONVICTION_NOTE}",
         "",
         "## Alle Varianten (Zielgewichte %)",
         "",

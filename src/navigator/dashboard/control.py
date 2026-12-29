@@ -28,7 +28,7 @@ from navigator.setup_app import (
 )
 
 START = "Neue Daten laden"
-ICONS = {"ok": "✓", "Warnung": "✓", "Fehler": "✗", "übersprungen": "–"}
+ICONS = {"ok": "✓", "Hinweis": "✓", "Warnung": "!", "Fehler": "✗", "übersprungen": "–"}
 FRED_URL = "https://fredaccount.stlouisfed.org/apikeys"
 TIINGO_URL = "https://www.tiingo.com/account/api/token"
 

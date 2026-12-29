@@ -5,7 +5,8 @@
 - **Begründung je Monat:** Für A die Beiträge der Indikatoren zum Score; für B die Zerlegung
   der Log-Likelihood-Differenz zwischen den beiden wahrscheinlichsten Zuständen je Merkmal
   (bei diagonaler Kovarianz exakt summierbar). Daraus entsteht ein Satz nach fester Vorlage.
-- **Überzeugung:** 1 minus Totalvariationsdistanz der beiden Wahrscheinlichkeitsvektoren.
+- **Überzeugung:** der kleinere Wert aus Ähnlichkeit (1 minus Totalvariationsdistanz der beiden
+  Wahrscheinlichkeitsvektoren) und gemeinsamer Richtung (E-152).
   Verglichen wird B mit Methode A insgesamt, die auch die Richtung vorgibt (E-108).
   Je ähnlicher A und B, desto größer die später zulässigen aktiven Abweichungen.
 """
@@ -22,6 +23,8 @@ from navigator.regimes.rules import LABELS
 
 STATE_LABELS = {**LABELS, "financial_stress": "Finanzstress"}
 
+NEUTRAL = 1.0 / len(QUADRANTS)
+
 FEATURE_LABELS = {
     "stock_bond_corr_change_6m": "Gleichlauf von Aktien und Anleihen",
     "equity_vol_change_6m": "Schwankung der Aktien",
@@ -30,12 +33,30 @@ FEATURE_LABELS = {
 }
 
 
+def direction(probs_a: pd.DataFrame, probs_b: pd.DataFrame) -> pd.Series:
+    """Gemeinsame Richtung je Monat: 1 = gleich, ½ = ohne Bezug, 0 = entgegengesetzt.
+
+    Kosinus der Abweichungen von der neutralen Sicht (25 % je Umfeld), auf 0 bis 1 gebracht. Hat
+    eine Methode keine Sicht, ist der Wert ½.
+    """
+    a = probs_a[list(QUADRANTS)] - NEUTRAL
+    b = probs_b[list(QUADRANTS)] - NEUTRAL
+    size = np.sqrt((a**2).sum(axis=1, min_count=4) * (b**2).sum(axis=1, min_count=4))
+    cosine = ((a * b).sum(axis=1, min_count=4) / size.where(size > 1e-12)).where(size > 1e-12, 0.0)
+    return ((1.0 + cosine) / 2.0).clip(0.0, 1.0).where(size.notna())
+
+
 def conviction(probs_a: pd.DataFrame, probs_b: pd.DataFrame) -> pd.Series:
-    """1 − Totalvariationsdistanz der Quadranten-Wahrscheinlichkeiten je Monat."""
+    """Der kleinere Wert aus Ähnlichkeit der Wahrscheinlichkeiten und gemeinsamer Richtung (E-152).
+
+    Die Ähnlichkeit allein (1 − Totalvariationsdistanz) ist auch dann hoch, wenn Methode A unsicher
+    ist und B in die Gegenrichtung zeigt.
+    """
     a = probs_a[list(QUADRANTS)]
     b = probs_b[list(QUADRANTS)]
     tv = 0.5 * (a - b).abs().sum(axis=1, min_count=4)
-    return (1.0 - tv).where(a.notna().all(axis=1) & b.notna().all(axis=1))
+    value = np.minimum(1.0 - tv, direction(probs_a, probs_b))
+    return value.where(a.notna().all(axis=1) & b.notna().all(axis=1))
 
 
 def agreement(regime_a: pd.Series, regime_b: pd.Series) -> tuple[float, pd.DataFrame]:

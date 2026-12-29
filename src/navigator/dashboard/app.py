@@ -75,9 +75,11 @@ from navigator.data.own import (
     FOLDER,
     US_EQUITY,
     OwnFileError,
+    aliases,
     missing_own,
     own_names,
     read_own,
+    save_upload,
     template,
 )
 from navigator.formatting import de, pct, pp
@@ -93,6 +95,7 @@ from navigator.reporting.views import (
     evidence_text,
     headline,
     latest_debt,
+    macro_advice,
     profile_statistics_table,
     shown_phases,
     split_returns,
@@ -256,6 +259,8 @@ def sidebar(ctx: Context) -> dict[str, Any]:
         value=main.endswith("+overlay"),
         help="Verschiebt Gewichte nach der manuellen Einschätzung in config/debt_cycle.yaml.",
     )
+    if show_overlay and "@" in main:
+        box.caption("Mit Schuldenzyklus gilt die Stufe „Zurückhaltend“; deine Stufe pausiert.")
     strength = _percent_slider(
         box, "Stärke des Schuldenzyklus", 0, 100, 5, float(cfg.debt_cycle.overlay_strength)
     )
@@ -403,19 +408,23 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
 
 
 IMPLEMENTATION_TEXT = {
-    "risiko": "Schwellenländer wiegen mehr als die USA. Das folgt aus der Bauart (sie sind in zwei "
-    "Umfeldern eingeplant), nicht aus einer besseren Aussicht.",
+    "risiko": "Verteilt nur nach Risiko, nicht nach Marktgröße.",
     "markt": "Aktien wie im Weltmarkt: 62 % USA, 22 % Europa, 10 % Schwellenländer, 6 % Japan.",
     "einfach": "Weniger Aufträge, sonst wie Weltmarkt.",
-    "kompakt": "Ein Weltfonds und wenige Fonds für Anleihen, Gold, Infrastruktur und "
-    "Trendfolge. Am "
-    "einfachsten umzusetzen, passend für kleinere Beträge.",
+    "kompakt": "Ein Weltfonds und ein Fonds je Untergruppe. Für Privatanleger meist am "
+    "praktischsten.",
 }
+EM_TEXT = (
+    " Schwellenländer wiegen hier mehr als die USA. Das folgt aus der Bauart (sie sind in zwei "
+    "Umfeldern eingeplant), nicht aus einer besseren Aussicht."
+)
 
 
-def implementation_captions(ctx: Context) -> list[str]:
-    """Erklärung je Umsetzung mit der tatsächlichen Zahl der Positionen."""
-    facts = implementation_facts(ctx)
+def implementation_captions(
+    ctx: Context, profile: str | None = None, exclude: list[str] | None = None
+) -> list[str]:
+    """Erklärung je Umsetzung mit den Zahlen der aktuellen Auswahl (E-156)."""
+    facts = implementation_facts(ctx, profile, exclude)
     out = []
     for key in EQUITY_SPLITS:
         text = IMPLEMENTATION_TEXT[key]
@@ -425,17 +434,26 @@ def implementation_captions(ctx: Context) -> list[str]:
                 f"**{f.count} Positionen, Schwankung {pct(f.volatility)}**, größte: {f.largest} "
                 f"{pct(f.weight, 0)}. {text}"
             )
+            if key == "risiko" and f.em_over_us:
+                text += EM_TEXT
         out.append(text.replace(" %", "\u00a0%"))
     return out
 
 
 def split_history(ctx: Context) -> str:
     """Rückblick je Umsetzung in einem Satz, auch wenn er gegen eine Umsetzung spricht."""
-    returns = split_returns(ctx.view("backtest"))
+    own = ctx.view("backtest")
+    returns = split_returns(own)
     if not returns:
         return ""
     shown = ", ".join(f"{EQUITY_SPLITS[k].split(':')[0]} {pct(x)}" for k, x in returns.items())
-    text = f"Rendite der Basis pro Jahr seit 2008: {shown}. Das sagt wenig über die Zukunft."
+    known = ctx.config.base.profiles
+    tested = str(own.values.get("profile")) if own is not None and own.current else "ausgeglichen"
+    label = known[tested].label if tested in known else tested
+    text = (
+        f"Rendite der Basis pro Jahr seit 2008 beim Profil {label}: {shown}. Das sagt wenig über "
+        "die Zukunft."
+    )
     return text.replace(" %", "\u00a0%")
 
 
@@ -470,6 +488,8 @@ def ask_choices(ctx: Context, rec: View) -> None:
             key="first_level",
         )
         right.caption(evidence_text(ctx.view("backtest"), ctx.config, "ab"))
+        if advice := macro_advice(ctx.view("backtest")):
+            right.info(advice)
         if st.button("So einrichten", type="primary", disabled=split is None or level is None):
             try:
                 with st.spinner("Empfehlung wird neu gerechnet …"):
@@ -550,7 +570,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
         assert plan is not None
         for text in plan.violations:
             st.error(
-                f"**Verstoß gegen deine Vorgaben:** {text} Der Verkauf steht ganz oben und wird "
+                f"{text} Der Verkauf steht ganz oben und wird "
                 "nicht "
                 "durch die Umschlaggrenze gekürzt."
             )
@@ -1333,6 +1353,20 @@ def commercial_use(ctx: Context) -> None:
             st.rerun()
         if note := st.session_state.pop("commercial_note", None):
             st.success(note)
+        st.markdown("**Kurse übernehmen**")
+        upload = st.file_uploader(
+            "Datei mit allen Klassen (CSV oder Excel)",
+            type=["csv", "xlsx"],
+            key="own_upload",
+            help="Eine Spalte je Klasse oder eine Zeile je Kurs mit Datum, ISIN, Kurs und Währung.",
+        )
+        if upload is not None and st.button("Datei prüfen und übernehmen", type="primary"):
+            try:
+                found = save_upload(ctx.config, ctx.paths.static, upload.name, upload.getvalue())
+            except OwnFileError as exc:
+                st.error(f"Nicht übernommen. {exc}")
+            else:
+                st.success(f"Übernommen: {len(found)} Reihen ({', '.join(found)}).")
         last = month_end(None)
         st.download_button(
             "Vorlage für alle Klassen (alle.csv)",
@@ -1341,9 +1375,11 @@ def commercial_use(ctx: Context) -> None:
             mime="text/csv",
         )
         st.caption(
-            "Monatsendstände des Gesamtertragsindex eintragen und die Datei in "
-            f"`{ctx.paths.static / FOLDER}` ablegen. Die Währung in der Überschrift lässt sich je "
-            f"Klasse ändern. `{US_EQUITY}.csv` braucht Tageswerte und bleibt eine eigene Datei."
+            "Gebraucht werden Monatsendstände des Gesamtertragsindex. Als Überschrift geht auch "
+            "der "
+            "Klassenname oder die ISIN des Beispielfonds, jeweils mit Währung. "
+            f"`{US_EQUITY}.csv` (S&P 500) braucht Tageswerte und kommt als eigene Datei nach "
+            f"`{ctx.paths.static / FOLDER}`."
         )
         if not now:
             return
@@ -1372,7 +1408,7 @@ def own_files(ctx: Context) -> None:
     found, wrong = [], []
     for name in names:
         try:
-            item = read_own(ctx.paths.static, name)
+            item = read_own(ctx.paths.static, name, aliases(ctx.config))
         except OwnFileError as exc:
             wrong.append(str(exc))
         else:
@@ -1524,7 +1560,9 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         list(EQUITY_SPLITS),
         index=list(EQUITY_SPLITS).index(ctx.config.base.equity_split),
         format_func=lambda k: EQUITY_SPLITS[k],
-        captions=implementation_captions(ctx),
+        captions=implementation_captions(ctx, str(picked), exclude)
+        if check_exclusions(ctx.config, str(picked), exclude) is None
+        else [IMPLEMENTATION_TEXT[k] for k in EQUITY_SPLITS],
         key="split_choice",
     )
     st.caption(

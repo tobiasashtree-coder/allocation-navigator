@@ -332,7 +332,7 @@ def markdown_table(frame: pd.DataFrame, float_format: str = "{:.3f}") -> str:
             text = float_format.format(value)
             if not text.strip("-+0.%"):  # nie „-0.0“
                 text = text.lstrip("-+")
-            return text.replace(".", ",")
+            return text.replace(".", ",").replace("-", "−")
         return str(value).replace("|", "\\|").replace("\n", " ")
 
     table = frame.reset_index() if frame.index.name else frame

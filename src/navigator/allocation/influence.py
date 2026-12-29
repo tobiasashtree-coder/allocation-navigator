@@ -89,8 +89,9 @@ def combined_strength(
 ) -> float:
     """Stärke der Stufen „Ausgewogen“ und „Stark“ (E-132).
 
-    Der größere Wert aus gemeinsamer Richtung und Übereinstimmung der Wahrscheinlichkeiten. So
-    bremst eine höhere Stufe nie stärker als „Zurückhaltend“.
+    Der größere Wert aus gemeinsamer Richtung bei den Anlagen und Ähnlichkeit der
+    Wahrscheinlichkeiten; „Zurückhaltend“ nutzt den kleineren (E-152). Bei gleichen
+    Wahrscheinlichkeiten bremst eine höhere Stufe deshalb nie stärker.
     """
     overlap = 1.0 - 0.5 * float(np.abs(probs_a - probs_b).sum())
     return max(direction_agreement(expectations, limits, probs_a, probs_b), overlap)

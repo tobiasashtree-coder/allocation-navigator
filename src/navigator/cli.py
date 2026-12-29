@@ -80,7 +80,8 @@ def parse_date(text: str | None) -> pd.Timestamp | None:
     _fail(f"„{text}“ ist kein gültiges Datum. Bitte als 2026-10-31 oder 31.10.2026 angeben.")
 
 
-def _setup(root: Path | None, demo: bool) -> tuple[AppConfig, ProjectPaths]:
+def _setup_paths(root: Path | None, demo: bool) -> ProjectPaths:
+    """Ordner, Schlüssel und Protokoll; ohne Konfiguration, damit die Oberfläche immer startet."""
     paths = project_paths(root, demo=demo)
     load_dotenv(paths.root / ".env")
     try:
@@ -97,6 +98,11 @@ def _setup(root: Path | None, demo: bool) -> tuple[AppConfig, ProjectPaths]:
         ],
         force=True,
     )
+    return paths
+
+
+def _setup(root: Path | None, demo: bool) -> tuple[AppConfig, ProjectPaths]:
+    paths = _setup_paths(root, demo)
     return apply_settings(load_config(paths.config), paths), paths
 
 
@@ -451,14 +457,14 @@ def dashboard(
     demo: DemoOption = False,
     root: RootOption = None,
 ) -> None:
-    """Interaktives Dashboard (Streamlit) mit sechs Reitern; liest die Schnappschüsse."""
+    """Interaktives Dashboard (Streamlit) mit acht Seiten; liest die Schnappschüsse."""
     import subprocess
     import threading
 
     from navigator.desktop import open_when_ready
     from navigator.jobs import cli_command
 
-    _, paths = _setup(root, demo)
+    paths = _setup_paths(root, demo)
     command = [*cli_command(), "serve", "--port", str(port), "--root", str(paths.root)]
     if demo:
         command.append("--demo")
@@ -483,7 +489,7 @@ def serve(
     """Dashboard in diesem Prozess (intern, für ``dashboard`` und die Windows-Anwendung)."""
     from navigator.desktop import serve as run_server
 
-    _, paths = _setup(root, demo)
+    paths = _setup_paths(root, demo)
     run_server(paths, port)
 
 

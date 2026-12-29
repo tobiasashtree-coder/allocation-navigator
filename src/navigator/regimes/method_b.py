@@ -166,7 +166,8 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
             f"zurzeit am wahrscheinlichsten: {likely_a(cmp, when)}. Ein Wechsel gilt erst als "
             "bestätigt, wenn er anhält.",
             f"- Methode B (HMM): **{STATE_LABELS.get(cmp.b.label[when], '–')}**",
-            f"- Überzeugung (1 − Totalvariationsdistanz): **{de(cmp.conviction[when], 2)}**. "
+            "- Überzeugung (kleinerer Wert aus Ähnlichkeit und gemeinsamer Richtung): "
+            f"**{de(cmp.conviction[when], 2)}**. "
             "Methode B kennt nur US-Daten; läuft die Eurozone anders, sinkt der Wert "
             "auch ohne echten Widerspruch.",
             f"- Begründung: {cmp.explanations.get(when, '')}",

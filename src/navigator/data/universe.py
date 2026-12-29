@@ -328,7 +328,7 @@ class UniverseBuilder:
         series: list[SegmentSeries] = []
         effects: dict[str, pd.Series] = {}
         folder = self.loader.cache.own_folder
-        own = None if folder is None else read_own(folder, key)
+        own = None if folder is None else read_own(folder, key, self.loader.cache.own_aliases)
         if own is not None:  # eigene Datei vor allen anderen Quellen (E-134)
             local = to_month_end(own[0], asof).pct_change(fill_method=None).dropna()
             converted = self._to_base(local, own[1], base, asset.hedged, fx, cash)

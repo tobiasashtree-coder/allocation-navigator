@@ -73,6 +73,7 @@ class SeriesCache:
         self.price_overlap_days = price_overlap_days
         self._now = now
         self.own_folder: Path | None = None  # Ordner mit eigenen Kursdateien (E-134)
+        self.own_aliases: dict[str, str] = {}  # Name oder ISIN -> Kürzel der Klasse (E-157)
 
     def _paths(self, provider: str, symbol: str) -> tuple[Path, Path]:
         base = self.root / provider / safe_name(symbol)

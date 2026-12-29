@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from navigator.allocation.base import WORLD, WORLD_NAME, bundle_world, unbundle_world
-from navigator.allocation.chain import caps_array, rebalance_core
+from navigator.allocation.chain import CAP_TOLERANCE, caps_array, rebalance_core
 from navigator.config import AppConfig
 from navigator.formatting import de, pct
 
@@ -50,7 +51,10 @@ def parse_number(text: str) -> float:
         raw = raw.replace(",", "" if many else ".")
     elif re.fullmatch(r"[1-9]\d{0,2}(\.\d{3})+", raw):  # „50.000“ ist deutsch für 50000
         raw = raw.replace(".", "")
-    return float(raw)
+    value = float(raw)
+    if not math.isfinite(value):  # float("nan") und float("inf") gelten in Python als Zahl
+        raise ValueError(f"keine Zahl: {text}")
+    return value
 
 
 def asset_key(text: str, config: AppConfig) -> str | None:
@@ -206,7 +210,8 @@ def drop_small_trades(
     Verkäufe über einer Obergrenze bleiben immer. Bliebe eine Seite leer, gilt der volle Plan nur,
     wenn er mindestens ``band`` bewegt oder Pflichtverkäufe enthält; sonst entfällt er (E-148).
     """
-    forced = (current > caps + 1e-9) & (delta < 0)
+    room = np.where(caps > 0, CAP_TOLERANCE, 1e-9)
+    forced = (current > caps + room) & (delta < 0)
     out = np.asarray(delta, dtype=float)
     while True:  # das Kürzen einer Seite kann weitere Aufträge unter die Mindestgröße drücken
         keep = (np.abs(out) >= minimum - 1e-12) | forced
@@ -246,7 +251,7 @@ def trade_plan(
     is_cash = np.array([a == "cash" for a in assets])
     banned = np.array([a in config.base.exclude for a in assets])
     caps = np.where(banned, 0.0, caps_array(config, assets))
-    forced = cur > caps + 1e-6
+    forced = cur > caps + np.where(banned, 1e-6, CAP_TOLERANCE)
     new = rebalance_core(cur, tgt, caps, band, limit, is_cash, used)
     minimum = float(out.get("min_trade_pp", 0.0)) / 100.0
     small = drop_small_trades(new - cur, cur, caps, minimum, band)
@@ -278,9 +283,10 @@ def trade_plan(
     for i in np.flatnonzero(forced):
         name, share = names.get(assets[i], assets[i]), pct(cur[i])
         violations.append(
-            f"{name} ({share}) hast du ausgeschlossen."
+            f"**Verstoß gegen deine Vorgaben:** {name} ({share}) hast du ausgeschlossen."
             if banned[i]
-            else f"{name} ({share}) liegt über der Obergrenze von {pct(caps[i], 0)}."
+            else f"**Obergrenze überschritten:** {name} ({share}) liegt über der Grenze des "
+            f"Programms von {pct(caps[i], 0)}."
         )
     capped = not np.allclose(full, unbounded, atol=1e-9)
     if used > 5e-4:

@@ -258,10 +258,16 @@ class ImplementationFacts:
     volatility: float
     largest: str
     weight: float
+    em_over_us: bool  # Schwellenländer wiegen mehr als die USA
 
 
-def implementation_facts(ctx: Context) -> dict[str, ImplementationFacts]:
-    """Positionen, Schwankung und größte Position je Umsetzung; leer ohne Lauf (E-147)."""
+def implementation_facts(
+    ctx: Context, profile: str | None = None, exclude: list[str] | None = None
+) -> dict[str, ImplementationFacts]:
+    """Positionen, Schwankung und größte Position je Umsetzung; leer ohne Lauf (E-147).
+
+    Ohne Angabe gilt das gespeicherte Profil, sonst die Auswahl auf der Seite.
+    """
     from navigator.allocation.recommend import RecommendInputs, current_returns, inputs_folder
 
     rec = ctx.view("recommend")
@@ -273,7 +279,12 @@ def implementation_facts(ctx: Context) -> dict[str, ImplementationFacts]:
     out = {}
     base = ctx.config.base
     for split in EQUITY_SPLITS:
-        config = with_choice(ctx.config, base.profile, base.exclude, split)
+        config = with_choice(
+            ctx.config,
+            base.profile if profile is None else profile,
+            base.exclude if exclude is None else exclude,
+            split,
+        )
         try:
             known, _ = current_returns(inputs.returns, config, asof)
             chosen = profile_base(known, config)
@@ -286,6 +297,8 @@ def implementation_facts(ctx: Context) -> dict[str, ImplementationFacts]:
             chosen.volatility(),
             names[top].split(" (")[0],
             float(held[top]),
+            float(chosen.weights.get("equity_em", 0.0))
+            > float(chosen.weights.get("equity_us", 0.0)),
         )
     return out
 

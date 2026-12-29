@@ -23,7 +23,7 @@ import pandas as pd
 from navigator.config import AppConfig, PublicationLag, source_base
 from navigator.data.cache import SeriesCache
 from navigator.data.debt import debt_series_specs
-from navigator.data.own import US_EQUITY, read_own
+from navigator.data.own import US_EQUITY, aliases, read_own
 from navigator.data.pit import PitStore
 from navigator.data.providers import (
     Provider,
@@ -208,6 +208,7 @@ def make_cache(config: AppConfig, paths: ProjectPaths) -> SeriesCache:
     cache_cfg = config.sources.cache
     cache = SeriesCache(paths.raw, cache_cfg.max_age_hours, cache_cfg.price_overlap_days)
     cache.own_folder = paths.static
+    cache.own_aliases = aliases(config)
     return cache
 
 
@@ -229,7 +230,7 @@ def _own_series(spec: RawSpec, cache: SeriesCache) -> pd.Series | None:
         name = US_EQUITY
     else:
         return None
-    found = read_own(cache.own_folder, name)
+    found = read_own(cache.own_folder, name, cache.own_aliases)
     return None if found is None else found[0]
 
 

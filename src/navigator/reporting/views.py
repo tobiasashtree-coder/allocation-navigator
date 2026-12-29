@@ -127,7 +127,7 @@ REFERENCE_BACKTEST = {
     "60/40 (EUR)": (0.074, -0.214, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
-CHAIN_VERSION = 5
+CHAIN_VERSION = 6
 """Version von Kette und Signalen; ältere Schnappschüsse sind nicht vergleichbar (E-90, E-123)."""
 
 
@@ -385,6 +385,19 @@ def shown_phases(history: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
     return out
 
 
+def macro_advice(backtest: View | None) -> str:
+    """Klarer Rat zur Startauswahl, solange der Rückblick gegen die Anpassung spricht (E-154)."""
+    own = backtest if backtest is not None and backtest.current else None
+    gap = _return_gap(own, "ab", "zurueckhaltend")
+    p = REFERENCE_P["zurueckhaltend"] if own is None else float(own.values["placebo_p"])
+    if p < 0.05 and (gap or 0.0) > 0:
+        return ""
+    return (
+        "Unser Rat: Wer nur nutzen will, was sich im Rückblick bewährt hat, wählt „Ohne“. Die "
+        "anderen Stufen sind für Anleger, die der Makro-Idee aus eigener Überzeugung folgen."
+    )
+
+
 def split_returns(backtest: View | None) -> dict[str, float]:
     """Rendite der Basis seit 2008 je Umsetzung aus demselben Lauf; sonst Referenzlauf."""
     from navigator.backtest.run import BASE, BASE_SPLITS
@@ -411,10 +424,22 @@ def tested_with(backtest: View | None, config: AppConfig) -> str:
         f"berücksichtigen deine Auswahl nicht („{profile_text(config)}“)."
     )
     if "bitcoin" in base.exclude and "bitcoin" not in exclude:
-        with_it, without = REFERENCE_BITCOIN
+        with_it, without, source = *REFERENCE_BITCOIN, " (Referenzlauf)"
+        column = (
+            backtest.tables["metrics_test"]["Rendite p. a."]
+            if own and backtest is not None
+            else pd.Series(dtype=float)
+        )
+        if "Basis ohne Bitcoin" in column.index:
+            with_it, without = (
+                float(column["Basis (statisch)"]),
+                float(column["Basis ohne Bitcoin"]),
+            )
+            source = ""
         text += (
             f" Ohne Bitcoin brachte die Basis seit 2008 {pct(without)} statt {pct(with_it)} pro "
-            "Jahr; die gezeigten Renditen sind für dich also zu hoch."
+            f"Jahr{source}"
+            + ("; die gezeigten Renditen sind für dich also zu hoch." if without < with_it else ".")
         )
     return text + " Ein eigener Backtest auf der Seite „Backtest“ rechnet mit deiner Auswahl."
 
@@ -578,7 +603,8 @@ def strength_text(view: View, variant: str) -> str:
         )
     return (
         "Überzeugung (Einigkeit von A und B): "
-        f"{de(view.values['conviction'], 2)} von 1. {CONVICTION_NOTE}"
+        f"{de(view.values['conviction'], 2)} von 1. Es zählt der kleinere Wert aus Ähnlichkeit der "
+        f"Wahrscheinlichkeiten und gemeinsamer Richtung. {CONVICTION_NOTE}"
     )
 
 
