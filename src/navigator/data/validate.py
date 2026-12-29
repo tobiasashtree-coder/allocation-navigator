@@ -237,15 +237,24 @@ def cross_check_detail(
         return float((1.0 + series).prod() ** (1.0 / years) - 1.0)
 
     worst = over.abs().sort_values(ascending=False).index[:6]
+    first_year, second_year = cagr(joined["primary"]), cagr(joined["secondary"])
+    correlation = float(joined["primary"].corr(joined["secondary"]))
+    if over.empty or (correlation > 0.998 and abs(first_year - second_year) < 0.003):
+        verdict = "unbedeutend"
+    elif (over > 0).mean() >= 0.7 and first_year - second_year > 0.003:
+        verdict = "Zweitquelle vermutlich ohne alle Ausschüttungen"
+    else:
+        verdict = "ungeklärt"
     return {
+        "Einordnung": verdict,
         "Monate": len(joined),
         "von": joined.index.min().strftime("%Y-%m"),
         "über Toleranz": len(over),
         "davon vor 2000": int((over.index.year < 2000).sum()),
         "davon Dezember": int((over.index.month == 12).sum()),
-        "Rendite p.a. Erstquelle": cagr(joined["primary"]),
-        "Rendite p.a. Zweitquelle": cagr(joined["secondary"]),
-        "Korrelation": float(joined["primary"].corr(joined["secondary"])),
+        "Rendite p.a. Erstquelle": first_year,
+        "Rendite p.a. Zweitquelle": second_year,
+        "Korrelation": correlation,
         "größte Abweichungen": ", ".join(f"{d:%Y-%m} {over[d]:+.2%}" for d in sorted(worst)),
     }
 

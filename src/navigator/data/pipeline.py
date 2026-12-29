@@ -22,6 +22,7 @@ import pandas as pd
 from navigator.config import AppConfig, PublicationLag, source_base
 from navigator.data.cache import SeriesCache
 from navigator.data.debt import debt_series_specs
+from navigator.data.own import US_EQUITY, read_own
 from navigator.data.pit import PitStore
 from navigator.data.providers import (
     Provider,
@@ -204,7 +205,9 @@ def collect_specs(config: AppConfig) -> list[RawSpec]:
 def make_cache(config: AppConfig, paths: ProjectPaths) -> SeriesCache:
     """Cache mit den Einstellungen aus ``sources.yaml``."""
     cache_cfg = config.sources.cache
-    return SeriesCache(paths.raw, cache_cfg.max_age_hours, cache_cfg.price_overlap_days)
+    cache = SeriesCache(paths.raw, cache_cfg.max_age_hours, cache_cfg.price_overlap_days)
+    cache.own_folder = paths.static
+    return cache
 
 
 def make_providers(
@@ -212,6 +215,21 @@ def make_providers(
 ) -> dict[str, Provider]:
     """Provider laut Konfiguration; im Demo-Modus synthetische Quellen."""
     return build_providers(config.sources, paths, http, demo=paths.demo)
+
+
+def _own_series(spec: RawSpec, cache: SeriesCache) -> pd.Series | None:
+    """Eigene Kursdatei zu einer Rohreihe: Kurse einer Klasse oder der US-Aktienindex (E-134)."""
+    if cache.own_folder is None:
+        return None
+    parts = spec.key.split(".")
+    if parts[0] == "asset" and spec.kind == "price":
+        name = parts[1]
+    elif spec.key == f"indicator.{US_EQUITY}":
+        name = US_EQUITY
+    else:
+        return None
+    found = read_own(cache.own_folder, name)
+    return None if found is None else found[0]
 
 
 MAX_REFUSALS = 5
@@ -229,8 +247,18 @@ def _fetch_spec(
     all_sources: bool,
     now: datetime,
 ) -> FetchResult:
-    ranked = rank_providers(spec.symbol_map(), providers)
     result = FetchResult(spec.key, spec.kind, "fehlgeschlagen", optional=spec.optional)
+    own = _own_series(spec, cache)
+    if own is not None:
+        if spec.pit:
+            frame = pd.DataFrame({"obs_date": own.index, "value": own.to_numpy()})
+            pit.update(
+                spec.key, frame, spec.frequency, spec.lag(), pd.Timestamp(now), origin="eigene"
+            )
+        result.status, result.provider, result.rows = "ok", "eigene Datei", len(own)
+        result.first_obs, result.last_obs = (str(d.date()) for d in (own.index[0], own.index[-1]))
+        return result
+    ranked = rank_providers(spec.symbol_map(), providers)
     if not ranked:
         reasons = [
             f"{name}: {providers[source_base(name)].unavailable_reason() or 'unbekannt'}"
@@ -449,6 +477,11 @@ def run_validation(
     for spec in collect_specs(config):
         available = [(n, s, cache.read(n, s)) for n, s in spec.symbols]
         present = [(n, s, c) for n, s, c in available if c is not None]
+        own = _own_series(spec, cache)
+        if own is not None:
+            text = f"Kurse von {own.index[0]:%d.%m.%Y} bis {own.index[-1]:%d.%m.%Y}"
+            findings.append(Finding("Hinweis", spec.key, "Eigene Datei", text))
+            continue
         if not present:
             if spec.optional:
                 missing.setdefault(source_base(spec.symbols[0][0]), []).append(spec.key)

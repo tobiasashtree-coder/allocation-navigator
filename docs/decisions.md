@@ -217,6 +217,18 @@ festgelegt, nicht nach dessen Ergebnis.
 | E-130 | Dritte Umsetzung „Einfach“: Aktien nach Marktgröße, und Positionen unter 3 % gehen anteilig in den übrigen Anlagen ihrer Gruppe auf. Wählbar unter „Mein Profil“, nicht voreingestellt; der Backtest führt sie mit. | Kleine Klassen ausschließen und die Basis neu rechnen; kleine Gewichte streichen. | Positionen von 1 bis 2 % lohnen bei kleinen Vermögen kaum. Ein Ausschluss hätte den Aktienanteil stark gesenkt; das Zusammenlegen lässt die Gruppenanteile unverändert. 3 % ist eine einfache Faustregel, vor dem Backtest festgelegt. |
 | E-128 | Ein Szenario in anderer Währung baut nur die Renditen neu; die Lage bleibt dieselbe. | Alles neu rechnen. | Die Methoden A und B hängen nicht von der Basiswährung ab. |
 
+### 29.12.2026: Befunde einer dritten unabhängigen Prüfung
+
+E-132 und E-133 folgen aus der Konstruktion und standen **vor** dem neuen Backtest fest.
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-131 | Fehlt einer Klasse der jüngste Monat, rechnet die Basis für alle mit dem letzten gemeinsamen Monat und sagt das in Übersicht, Bericht und Prüfungen („Daten aktuell“). Ab vier fehlenden Monaten, bei Lücken im 60-Monats-Fenster oder veralteten Umfelddaten gibt es keine Empfehlung. Ein neues Profil wird erst nach gelungener Rechnung gespeichert; Berichte nennen das Profil ihrer Zahlen. | Klasse weglassen (bisher); letztes Gewicht einfrieren; Kurse fortschreiben. | Weglassen hieß „alles verkaufen“, ohne Hinweis. Fortgeschriebene Kurse wären erfundene Daten (Regel 10). |
+| E-132 | „Ausgewogen“ und „Stark“ nutzen den größeren Wert aus gemeinsamer Richtung und Übereinstimmung der Wahrscheinlichkeiten. | Nur die Richtung (E-109). | Bei gegensätzlichen Methoden wirkten sie schwächer als „Zurückhaltend“; das widerspricht ihrem Namen. |
+| E-133 | Methode B gewichtet Beobachtungen im Filter mit dem Anteil unabhängiger Merkmale (d / Σ ρ² aus den Trainingsdaten). Schätzung unverändert, Gegenmodell gleich behandelt. | Volle Kovarianzmatrix; Kalibrierung an Ergebnissen. | Zusammenlaufende Merkmale zählten mehrfach; die Wahrscheinlichkeiten sprangen auf 0 oder 100 %. Eine volle Matrix hat für diese Datenmenge zu viele Parameter. |
+| E-134 | Eigene Kursdateien je Klasse (`data/static/eigene/<Klasse>.csv`) haben Vorrang vor Yahoo und Tiingo. | Kostenpflichtigen Dienst einbauen; Zielgruppe auf Privatanleger begrenzen. | Family Offices und Stiftungen brauchen eigene Datenrechte. So bleibt Regel 7 gewahrt. |
+| E-135 | Im Schuldenzyklus-Overlay bleibt der Geldmarkt des Profils „Defensiv“ fest; nur die übrigen Anlagen verschieben sich. | Geldmarkt finanziert mit. | Der Geldmarktanteil ist die Zusage des Profils. |
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

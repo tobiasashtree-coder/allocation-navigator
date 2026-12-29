@@ -139,6 +139,22 @@ def variant_level(config: AppConfig, variant: str) -> str:
     return names.get(variant, variant)
 
 
+def with_choice(
+    config: AppConfig, profile: str, exclude: list[str], equity_split: str
+) -> AppConfig:
+    """Konfiguration mit einem anderen Profil, ohne etwas zu speichern."""
+    if profile not in config.base.profiles:
+        raise ValueError(f"unbekanntes Profil: {profile}")
+    if problem := check_exclusions(config, profile, exclude):
+        raise ValueError(problem)
+    if equity_split not in EQUITY_SPLITS:
+        raise ValueError(f"unbekannte Verteilung: {equity_split}")
+    out = config.model_copy(deep=True)
+    out.base.profile, out.base.exclude = profile, sorted(exclude)
+    out.base.equity_split = equity_split  # type: ignore[assignment]
+    return out
+
+
 def save_profile(
     config: AppConfig,
     paths: ProjectPaths,

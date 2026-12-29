@@ -56,17 +56,32 @@ class GaussianParams:
     weights: np.ndarray  # (k,) Startverteilung bzw. Mischgewichte
     transmat: np.ndarray | None = None  # (k, k) nur HMM
     loglik: float = float("nan")
+    tempering: float = 1.0  # Gewicht der Beobachtungen, siehe ``evidence_weight``
 
     def log_densities(self, x: np.ndarray) -> np.ndarray:
         """log N(x | μ_s, diag σ²_s) je Beobachtung und Zustand: (n, k); ohne fehlende Werte."""
         out: np.ndarray = log_density_terms(x, self.means, self.variances).sum(axis=2)
-        return out
+        return self.tempering * out
 
     def feature_loglik(self, x: np.ndarray, state: int) -> np.ndarray:
         """Beitrag jedes Merkmals zur Log-Dichte eines Zustands (diagonal: summierbar)."""
         terms = log_density_terms(np.atleast_2d(x), self.means[[state]], self.variances[[state]])
         out: np.ndarray = terms[:, 0, :].reshape(np.shape(x))
-        return out
+        return self.tempering * out
+
+
+def evidence_weight(train: pd.DataFrame) -> float:
+    """Gewicht der Beobachtungen im Filter: Anteil wirklich unabhängiger Merkmale (E-133).
+
+    Das Modell behandelt die Merkmale innerhalb eines Zustands als unabhängig. Tatsächlich laufen
+    viele gemeinsam (etwa Produktion und Umsätze); dieselbe Nachricht zählt dann mehrfach, und die
+    Wahrscheinlichkeiten springen auf 0 oder 100 %. Die wirksame Zahl der Merkmale ist
+    d² / Σ ρ² über alle Korrelationen; das Gewicht ist ihr Anteil an d. Nur Trainingsdaten.
+    """
+    corr = train.corr(min_periods=36).fillna(0.0).to_numpy().copy()
+    np.fill_diagonal(corr, 1.0)
+    d = len(corr)
+    return float(d / np.sum(corr**2))
 
 
 def prepare(features: pd.DataFrame, min_share: float) -> pd.DataFrame:
@@ -281,6 +296,7 @@ def run_method_b(
         train = data.loc[:fit_date].to_numpy()
         hmm = fit_hmm(train, config.n_states, config, number)
         gmm = fit_gmm(train, config.n_states, config, number)
+        hmm.tempering = gmm.tempering = evidence_weight(data.loc[:fit_date])
         assigned, names = name_states(hmm, columns, growth, inflation, config.stress_threshold)
         gmm_assigned, _ = name_states(gmm, columns, growth, inflation, config.stress_threshold)
         result.models[fit_date] = hmm

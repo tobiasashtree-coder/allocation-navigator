@@ -23,7 +23,13 @@ from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths, project_paths
 from navigator.reporting.views import View, recommendation_view, snapshot_path
-from navigator.settings import apply_settings, level_variant, save_level, save_profile
+from navigator.settings import (
+    apply_settings,
+    level_variant,
+    save_level,
+    save_profile,
+    with_choice,
+)
 
 BASES = {"risk_parity": "Risikoparität", "equal_weight": "Gleichgewichtung"}
 
@@ -97,8 +103,11 @@ def needs_recompute(ctx: Context, rec: View) -> bool:
     return stored != (base.profile, sorted(base.exclude), base.equity_split)
 
 
-def recompute(ctx: Context) -> None:
-    """Rechnet die Empfehlung aus den Eingaben des letzten Laufs neu (gleicher Stichtag)."""
+def recompute(ctx: Context, config: AppConfig | None = None) -> None:
+    """Rechnet die Empfehlung aus den Eingaben des letzten Laufs neu (gleicher Stichtag).
+
+    Erst wenn alles gerechnet ist, werden Bericht und Schnappschuss ersetzt.
+    """
     from navigator.allocation.recommend import (
         RecommendInputs,
         inputs_folder,
@@ -107,29 +116,32 @@ def recompute(ctx: Context) -> None:
         write_report,
     )
 
+    config = config or ctx.config
     path = snapshot_path(ctx.paths.reports, "recommend")
     asof = pd.Timestamp(str(View.load(path).values["asof"])) if path.exists() else None
     portfolio = None
     if ctx.paths.portfolio.exists():
-        portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+        portfolio = read_portfolio(ctx.paths.portfolio, config)
     inputs = RecommendInputs.load(inputs_folder(ctx.paths))
-    if inputs is not None and asof is not None and inputs.currency == ctx.config.currency.base:
-        rec = recommend_from(inputs, ctx.config, asof, True, portfolio)
+    if inputs is not None and asof is not None and inputs.currency == config.currency.base:
+        rec = recommend_from(inputs, config, asof, True, portfolio)
     else:
-        rec = load_and_recommend(ctx.config, ctx.paths, asof, True, portfolio, keep=True)
-    write_report(ctx.config, ctx.paths, rec)
-    recommendation_view(rec, ctx.config).save(path)
-    refresh_report(ctx)
+        rec = load_and_recommend(config, ctx.paths, asof, True, portfolio, keep=True)
+    view = recommendation_view(rec, config)
+    write_report(config, ctx.paths, rec)
+    view.save(path)
 
 
 def choose_profile(
     ctx: Context, profile: str, exclude: list[str], equity_split: str = "risiko"
 ) -> None:
-    """Speichert Profil und Ausschlüsse und rechnet die Empfehlung neu."""
-    save_profile(ctx.config, ctx.paths, profile, exclude, equity_split)
-    ctx.config = apply_settings(load_config(ctx.paths.config), ctx.paths)
+    """Rechnet mit dem neuen Profil und speichert es erst, wenn das gelungen ist."""
+    config = with_choice(ctx.config, profile, exclude, equity_split)
     if snapshot_path(ctx.paths.reports, "recommend").exists():
-        recompute(ctx)
+        recompute(ctx, config)
+    save_profile(ctx.config, ctx.paths, profile, exclude, equity_split)
+    ctx.config = config
+    refresh_report(ctx)
 
 
 def funds_table(ctx: Context, view: View, variant: str) -> tuple[pd.DataFrame, float | None]:

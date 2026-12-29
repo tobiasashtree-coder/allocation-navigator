@@ -24,6 +24,7 @@ from navigator.data.fx import (
     hedged_return,
     to_month_end,
 )
+from navigator.data.own import read_own
 from navigator.data.providers import Provider
 from navigator.data.synthetic import (
     blend_returns,
@@ -326,6 +327,16 @@ class UniverseBuilder:
     ) -> tuple[Spliced, pd.Series] | None:
         series: list[SegmentSeries] = []
         effects: dict[str, pd.Series] = {}
+        folder = self.loader.cache.own_folder
+        own = None if folder is None else read_own(folder, key)
+        if own is not None:  # eigene Datei vor allen anderen Quellen (E-134)
+            local = to_month_end(own[0], asof).pct_change(fill_method=None).dropna()
+            converted = self._to_base(local, own[1], base, asset.hedged, fx, cash)
+            if converted is None or converted[0].empty:
+                issues.append(f"{key}/eigene: Umrechnung {own[1]}->{base} nicht möglich")
+            else:
+                series.append(SegmentSeries("eigene", converted[0], "original", False))
+                effects["eigene"] = converted[1]
         for segment in asset.segments:
             local = self.segment_returns(segment, base, cash, asof)
             if local is None or local.empty:

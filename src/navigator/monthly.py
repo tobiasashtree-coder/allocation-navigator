@@ -39,7 +39,7 @@ from navigator.reporting.views import (
     View,
     allocation_table,
     evidence_text,
-    latest_debt,
+    shown_phases,
     snapshot_path,
     strength_text,
     variant_probabilities,
@@ -203,6 +203,8 @@ def run_monthly(
         failed = [k for k, ok in view.values["checks"][rec.main].items() if not ok]
         if failed:
             return "Warnung: Prüfungen verletzt: " + ", ".join(failed)
+        if rec.notes:
+            return "Warnung: " + " ".join(rec.notes)
         return f"Stichtag {rec.asof:%d.%m.%Y}" + (
             "" if rec.trades is None else f"; {rec.trades.message.split(':')[0]}"
         )
@@ -329,11 +331,20 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             ]
         situation = view.values.get("situations", {}).get(variant, view.values["situation"])
         lines += [
-            f"**Stichtag:** {stamp:%d.%m.%Y} · **Anlegerprofil:** {profile_text(config)} "
-            f"({config.base.chosen_profile.text}) · **Makro-Einfluss:** "
+            f"**Stichtag:** {stamp:%d.%m.%Y} · **Anlegerprofil:** {view.values['profile_text']} "
+            f"({view.values['profile_mix']}) · **Makro-Einfluss:** "
             f"{variant_level(config, variant)}",
             "",
         ]
+        if view.values["profile_text"] != profile_text(config):
+            lines += [
+                f"> **Achtung:** Eingestellt ist inzwischen das Profil {profile_text(config)}. "
+                "Die Zahlen unten gelten noch für das oben genannte.",
+                "",
+            ]
+        if view.values["notes"]:
+            notes = " ".join(view.values["notes"])
+            lines += [f"> **Daten nicht vollständig aktuell.** {notes}", ""]
         lines += ["## Lage", "", str(situation), ""]
         lines += [evidence_text(_load_view(paths.reports, "backtest"), config, variant), ""]
         table = allocation_table(view, variant).set_index("Klasse")
@@ -385,11 +396,12 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
     debt = paths.reports / "debt_history.csv"
     if debt.exists() and debt.stat().st_size > 0:
         frame = pd.read_csv(debt, parse_dates=["date"])
-        last = latest_debt(frame)[["score", "phase"]]
+        last = shown_phases(frame, config)
         manual = {c: e.get("phase", "") for c, e in config.debt_cycle.assessments.items()}
-        last["phase"] = last["phase"].where(last["phase"].notna(), "keine aktuellen Daten")
         last["manuell"] = [manual.get(str(c)) or "" for c in last.index]
-        last = last.rename(columns={"score": "Score", "phase": "gemessen"})
+        last = last.rename(
+            columns={"score": "Score", "components": "Bestandteile", "phase": "gemessen"}
+        )
         lines += ["## Schuldenzyklus", "", markdown_table(last.rename_axis("Land"), "{:.1f}")]
     if run is not None and run.notes.get("debt_warnings"):
         lines += [f"- {w}" for w in run.notes["debt_warnings"].splitlines()] + [""]

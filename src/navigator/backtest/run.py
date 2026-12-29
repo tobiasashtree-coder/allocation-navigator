@@ -35,6 +35,7 @@ from navigator.runlog import utc_now, write_run
 MAIN = "A mit Bestätigung durch B"
 MAIN_OVERLAY = MAIN + " + Schuldenzyklus"
 BASE = "Basis (statisch)"
+BASE_NO_BITCOIN = "Basis ohne Bitcoin"
 BASE_SPLITS = {
     "markt": "Basis, Aktienregionen nach Marktgröße",
     "einfach": "Basis, einfache Umsetzung",
@@ -149,6 +150,10 @@ def run_backtest(
             other = Decider(custom, inputs)
             other._core = decider._core
             add(name, other.static_base)
+    if "bitcoin" in returns.columns and "bitcoin" not in config.base.exclude:
+        custom = config.model_copy(deep=True)
+        custom.base.exclude = [*config.base.exclude, "bitcoin"]
+        add(BASE_NO_BITCOIN, Decider(custom, inputs).static_base)
     if b.get("combined_with_overlay", True):
         add(MAIN_OVERLAY, decider.regime("ab", True))
     if b.get("method_a", True):
@@ -524,7 +529,11 @@ def write_report(
         "Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im heutigen, "
         "nachträglich revidierten Stand; sie gelten erst nach ihrer Veröffentlichungsfrist als "
         "bekannt. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, "
-        "lange EUR-Staatsanleihen bis 2009 auf berechneten Renditen, Bitcoin gibt es ab 2010. Wo "
+        "lange EUR-Staatsanleihen bis 2009 auf berechneten Renditen, Bitcoin gibt es ab 2010; "
+        "dass es heute dazugehört, ist Wissen im Nachhinein (Vergleich: Basis ohne "
+        "Bitcoin). Gold beruht bis 2004 auf Monatsdurchschnitten; das glättet die "
+        "Schwankung und kann sein Gewicht erhöhen. "
+        "Rückgänge sind aus Monatsendwerten gerechnet, innerhalb eines Monats waren sie höher. Wo "
         "Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach "
         "der Naht. Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 "
         "nach Ansicht von Episoden ab 2008 gewählt, die Kette im Dezember 2026 nach dem ersten "

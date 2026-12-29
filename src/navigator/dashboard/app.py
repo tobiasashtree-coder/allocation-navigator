@@ -15,6 +15,7 @@ import traceback
 from collections.abc import Mapping
 from functools import partial
 from html import escape
+from importlib import resources
 from typing import Any
 
 import pandas as pd
@@ -52,13 +53,17 @@ from navigator.dashboard.data import (
     parse_amounts,
     portfolio_frame,
     recompute,
+    refresh_report,
     regime_history,
     save_portfolio,
     scenario,
 )
 from navigator.dashboard.ui import AQUA, BLUE, GREY, INK, ORANGE, QUADRANT_COLORS, YELLOW
+from navigator.data.own import FOLDER, OwnFileError, own_names, read_own
 from navigator.formatting import de, pct, pp
 from navigator.reporting.views import (
+    REFERENCE_BACKTEST,
+    REFERENCE_DATE,
     Derivation,
     View,
     allocation_table,
@@ -67,6 +72,7 @@ from navigator.reporting.views import (
     headline,
     latest_debt,
     profile_statistics_table,
+    shown_phases,
     strength_text,
     variant_probabilities,
 )
@@ -75,7 +81,6 @@ from navigator.settings import (
     check_exclusions,
     level_labels,
     level_variant,
-    profile_text,
 )
 
 COLORS = {**QUADRANT_COLORS, "financial_stress": GREY}
@@ -116,6 +121,18 @@ def _cell(value: float, digits: int) -> str:
         return ""
     text = f"{round(float(value), digits) + 0.0:,.{digits}f}"
     return text.translate(str.maketrans(",.-", ".,−"))
+
+
+def _percent_slider(
+    box: Any, label: str, low: float, high: float, step: float, value: float
+) -> float:
+    """Schieberegler in Prozent mit deutschem Komma; Ergebnis als Anteil."""
+    options = [round(low + i * step, 4) for i in range(round((high - low) / step) + 1)]
+    current = min(options, key=lambda x: abs(x - value * 100))
+    picked = box.select_slider(
+        label, options, value=current, format_func=lambda x: f"{de(x, 1).removesuffix(',0')} %"
+    )
+    return float(picked) / 100
 
 
 def show(
@@ -188,12 +205,12 @@ def sidebar(ctx: Context) -> dict[str, Any]:
         value=main.endswith("+overlay"),
         help="Verschiebt Gewichte nach der manuellen Einschätzung in config/debt_cycle.yaml.",
     )
-    strength = box.slider(
-        "Stärke des Schuldenzyklus", 0.0, 1.0, float(cfg.debt_cycle.overlay_strength), 0.05
+    strength = _percent_slider(
+        box, "Stärke des Schuldenzyklus", 0, 100, 5, float(cfg.debt_cycle.overlay_strength)
     )
     base_method = box.selectbox("Basisallokation", list(BASES), format_func=lambda k: BASES[k])
-    te = box.slider(
-        "Tracking Error höchstens", 0.005, 0.08, float(target["tracking_error_max"]), 0.005
+    te = _percent_slider(
+        box, "Tracking Error höchstens", 0.5, 8, 0.5, float(target["tracking_error_max"])
     )
     currency = box.selectbox("Basiswährung", currencies, index=currencies.index(cfg.currency.base))
     changed = (
@@ -238,10 +255,15 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     left, right = st.columns([1.35, 1], gap="large")
     with left:
         ui.hero(
-            f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {profile_text(ctx.config)}",
+            f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {v['profile_text']}",
             headline(rec, variant),
             str(v["situations"][variant]),
-            evidence_text(ctx.view("backtest"), ctx.config, variant),
+            evidence_text(ctx.view("backtest"), ctx.config, variant)
+            + (
+                ""
+                if currency == ctx.config.currency.base
+                else f" Der Backtest wurde in {ctx.config.currency.base} gerechnet."
+            ),
         )
         chosen = level_choice(ctx, rec, variant)
     with right:
@@ -259,6 +281,8 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             f"Angezeigt wird die Variante „{variant_label(variant)}“ aus den "
             "Experteneinstellungen, nicht die Hauptempfehlung."
         )
+    if v["notes"]:
+        st.warning("**Daten nicht vollständig aktuell.** " + " ".join(v["notes"]))
     failed = [k for k, ok in v["checks"][variant].items() if not ok]
     ui.facts(
         {
@@ -300,6 +324,11 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             "und keine Empfehlung: Kosten, Handelbarkeit und Steuern vor dem Kauf selbst prüfen."
         )
         show(funds, {"Ziel %": 1}, key="funds_table")
+        if currency != "EUR":
+            st.warning(
+                f"Die Beispiele passen zu EUR als Basiswährung. Für {currency} brauchst du bei "
+                f"abgesicherten Anleihen eine Anteilsklasse, die gegen {currency} absichert."
+            )
         if cost is not None:
             st.caption(
                 f"Laufende Kosten dieser Mischung grob {de(cost, 2)} % pro Jahr (Angaben vom "
@@ -348,12 +377,6 @@ def level_choice(ctx: Context, rec: View, variant: str) -> bool:
         "Zurzeit anders verteilt als die Basis: "
         + ", ".join(f"{k} {ui.nbsp(pct(x))}" for k, x in now.items() if x is not None)
         + "."
-        + (
-            " „Ausgewogen“ und „Stark“ verschieben wenig, wenn A und B verschiedene Anlagen "
-            "bevorzugen, so wie zurzeit."
-            if len(values := [x or 0.0 for x in now.values()]) > 1 and values[1] < values[0]
-            else ""
-        )
     )
     if choice is not None and choice != current:
         choose_level(ctx, str(choice))
@@ -395,6 +418,11 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
         trades = pd.DataFrame(columns)
         if plan.needed:
             show(trades, {f"Betrag {currency}": 0}, key="trades_table")
+            st.caption(
+                "Vor dem Verkauf an Steuern denken: Gewinne können Abgeltungsteuer auslösen. Das "
+                "Tool rechnet ohne Steuern. Wer neues Geld anlegt, kann damit zuerst die "
+                "Untergewichte füllen und Verkäufe vermeiden."
+            )
             st.download_button(
                 "Auftragsliste als Datei speichern",
                 trades.to_csv(index=False, sep=";", decimal=",", float_format="%.2f").encode(
@@ -573,10 +601,9 @@ def page_debt(ctx: Context) -> None:
             "Für kein Land liegen aktuelle Messwerte vor; die Datenquelle war beim letzten Lauf "
             "nicht erreichbar. Die Hauptempfehlung ist davon nicht betroffen."
         )
-    last = latest_debt(debt)
+    last = shown_phases(debt, ctx.config)
     score = ctx.config.debt_cycle.score
     total = sum(c.enabled for c in score.components.values())
-    measured = last["components"].fillna(0).astype(int).to_dict() if "components" in last else {}
     rows, counter = [], []
     for country in ctx.config.debt_cycle.score.countries:
         entry = ctx.config.debt_cycle.assessments.get(country, {})
@@ -588,13 +615,9 @@ def page_debt(ctx: Context) -> None:
         rows.append(
             {
                 "Land": COUNTRIES.get(country, country),
-                "Gemessen": f"{measured.get(country, 0)} von {total}",
+                "Gemessen": f"{last['components'].get(country, 0)} von {total}",
                 "Score": last["score"].get(country),
-                "Phase, gemessen": (
-                    (last["phase"].get(country) if "phase" in last else None) or "–"
-                    if measured.get(country, 0) >= score.min_components_phase
-                    else "zu wenige Messwerte"
-                ),
+                "Phase, gemessen": last["phase"].get(country, "–"),
                 "Phase, eigene Einschätzung": entry.get("phase") or "–",
             }
         )
@@ -694,7 +717,7 @@ def waterfall(row: pd.Series, name: str, variant: str) -> go.Figure:
     )
     fig.update_layout(
         height=430,
-        title=f"{name}: Beitrag je Umfeld in Prozentpunkten",
+        title=f"{name}<br>Beitrag je Umfeld in Prozentpunkten",
         margin={"t": 60, "l": 10, "r": 10},
         yaxis={"showticklabels": False, "zeroline": True},
     )
@@ -789,15 +812,37 @@ def level_display(table: pd.DataFrame) -> pd.DataFrame:
     return out.rename(columns=lambda c: c if str(c).startswith(ratios) else f"{c} %")
 
 
+def reference_backtest(ctx: Context, variant: str) -> None:
+    """Mitgelieferter Lauf mit echten Daten, solange kein eigener Backtest vorliegt."""
+    st.markdown("### Das Wichtigste seit 2008")
+    ui.comparison(
+        [
+            (name, pct(growth), pct(loss), pct(vol))
+            for name, (growth, loss, vol) in REFERENCE_BACKTEST.items()
+        ],
+        ("Rendite pro Jahr", "Größter Rückgang", "Schwankung"),
+    )
+    st.write(evidence_text(None, ctx.config, variant))
+    st.caption(
+        f"Mitgelieferter Lauf mit echten Daten vom {REFERENCE_DATE} für das Profil Ausgeglichen in "
+        "Euro. Einen eigenen Backtest mit deinem Profil kannst du unten starten."
+    )
+    report = resources.files("navigator.dashboard").joinpath("assets/referenz_backtest.md")
+    if report.is_file():
+        with st.expander("Vollständiger Bericht zu diesem Lauf"):
+            st.markdown(report.read_text(encoding="utf-8"))
+
+
 def page_backtest(ctx: Context, variant: str) -> None:
     page_title(
         "Backtest",
         "Was die Methode in der Vergangenheit gebracht hätte: Monat für Monat gerechnet, nach "
-        "Kosten und nur mit Daten, die damals schon veröffentlicht waren.",
+        "Kosten und ohne spätere Daten. Einige Reihen liegen nur in heutiger, korrigierter "
+        "Fassung vor.",
     )
     bt = ctx.view("backtest")
     if bt is None:
-        st.info(evidence_text(None, ctx.config, variant))
+        reference_backtest(ctx, variant)
         if ctx.view("recommend") is not None:
             start_button(ctx, "backtest", BACKTEST, "run_backtest")
         return
@@ -831,7 +876,8 @@ def page_backtest(ctx: Context, variant: str) -> None:
     st.write(evidence_text(bt, ctx.config, variant))
     st.caption(
         "Nicht perfekt: Daten der Eurozone und der OECD-Frühindikator liegen nur im heutigen, "
-        "nachträglich korrigierten Stand vor. Trendfolge beruht bis 2019 auf "
+        "nachträglich korrigierten Stand vor. Gold beruht bis 2004 auf Monatsdurchschnitten, "
+        "Trendfolge bis 2019 auf "
         "einer Ersatzreihe. Einzelheiten stehen im Backtest-Bericht."
     )
     chosen = st.multiselect("Strategien im Diagramm", names, default=default)
@@ -926,9 +972,9 @@ def page_data(ctx: Context) -> None:
     page_title("Daten und Qualität", "Herkunft, Alter und Prüfung aller verwendeten Reihen.")
     st.info(
         "Nutzungsrechte: Mehrere Quellen (unter anderem Yahoo Finance, Tiingo und einzelne Reihen "
-        "bei FRED) sind nur für die private, nicht gewerbliche Nutzung frei. Ein Family Office "
-        "oder eine Stiftung sollte die Bedingungen vor dem Einsatz klären. Es werden nur Daten "
-        "auf diesem Rechner gespeichert."
+        "bei FRED) sind nur für die private, nicht gewerbliche Nutzung frei. Family Offices "
+        "und Stiftungen brauchen dafür eigene Rechte oder eigene Kursdateien (siehe unten). Es "
+        "werden nur Daten auf diesem Rechner gespeichert."
     )
     report = ctx.markdown("validation_latest.md")
     if report:
@@ -940,6 +986,7 @@ def page_data(ctx: Context) -> None:
                 st.markdown(body)
     else:
         st.info("Noch kein Prüfbericht. Bitte links auf „Neue Daten laden“ klicken.")
+    own_files(ctx)
     store = PrivateInfraStore(ctx.paths.processed / "private_infra.json")
     pending = [v for v in store.load() if v.status == "pending"]
     st.markdown("**Private Infrastruktur: neu importierte Werte**")
@@ -956,6 +1003,41 @@ def page_data(ctx: Context) -> None:
         if cols[2].button("Verwerfen", key=f"no-{value.id}"):
             store.set_status(value.id, "rejected")
             st.rerun()
+
+
+def own_files(ctx: Context) -> None:
+    """Erklärt eigene Kursdateien und zeigt, welche gefunden wurden."""
+    folder = ctx.paths.static / FOLDER
+    names = own_names(ctx.config)
+    found, wrong = [], []
+    for name in names:
+        try:
+            item = read_own(ctx.paths.static, name)
+        except OwnFileError as exc:
+            wrong.append(str(exc))
+        else:
+            if item is not None:
+                found.append(f"{name}.csv (bis {item[0].index[-1]:%d.%m.%Y})")
+    for text in wrong:
+        st.error(text)
+    with st.expander("Eigene Kurse verwenden, zum Beispiel aus einem lizenzierten Datendienst"):
+        st.markdown(
+            "Für den Einsatz in einem Family Office oder einer Stiftung lassen sich die Kurse von "
+            "Yahoo Finance und Tiingo durch eigene Dateien ersetzen:\n"
+            f"1. Je Anlageklasse eine CSV-Datei in `{folder}` ablegen, zum Beispiel `gold.csv`.\n"
+            "2. Erste Zeile `Datum;EUR`, danach je Zeile Datum und Gesamtertragsindex. Die zweite "
+            "Überschrift nennt die Währung. Für die laufende Empfehlung genügen 61 Monatswerte.\n"
+            "3. Links auf „Neue Daten laden“ klicken. Eigene Dateien haben Vorrang.\n"
+            "4. Wer Yahoo und Tiingo gar nicht abrufen will, stellt sie in `config/sources.yaml` "
+            "auf `enabled: false` und legt auch `us_equity_price.csv` ab (S&P 500, Tageswerte)."
+        )
+        st.caption("Mögliche Dateinamen: " + ", ".join(f"{n}.csv" for n in names))
+        st.write("Gefunden: " + (", ".join(found) if found else "keine eigenen Dateien."))
+
+
+def _years(value: float) -> str:
+    whole = max(1, round(value))
+    return f"{whole} Jahr" if whole == 1 else f"{whole} Jahre"
 
 
 def group_share(ctx: Context, rec: View, variant: str, group: str) -> float:
@@ -1025,7 +1107,7 @@ def page_profile(ctx: Context, rec: View | None) -> None:
                         )
                         + " %",
                         pct(history.loc[k, "Größter Verlust"], 0),
-                        f"{int(history.loc[k, 'Längste Durststrecke (Monate)']) / 12:.0f} Jahre",
+                        _years(float(history.loc[k, "Längste Durststrecke (Monate)"]) / 12),
                         pct(recent.loc[k, "Rendite p. a."]),
                         f"{p.min_years} Jahre",
                     ),
@@ -1045,8 +1127,9 @@ def page_profile(ctx: Context, rec: View | None) -> None:
             "Rückblick ohne Makro-Anpassung, in Euro, nach Handelskosten, vor Steuern; bis "
             "2019 teils aus Ersatzreihen. „Grobe Erwartung“ ist der heutige Geldmarktzins plus der "
             "halbe bis ganze frühere Vorsprung. Beim Vorschlag wird der größte Rückgang um ein "
-            "Viertel erhöht, weil die Zukunft schlechter sein kann. Das ist keine Prüfung, ob "
-            "eine Anlage für dich geeignet ist."
+            "Viertel erhöht, weil die Zukunft schlechter sein kann. Alle Rückgänge sind aus "
+            "Monatsendwerten gerechnet; innerhalb eines Monats kann es tiefer gehen. Das ist "
+            "keine Prüfung, ob eine Anlage für dich geeignet ist."
         )
     st.markdown("### Festlegen")
     keys = list(profiles)
@@ -1089,8 +1172,12 @@ def page_profile(ctx: Context, rec: View | None) -> None:
     base = ctx.config.base
     same = (picked, set(exclude), split) == (base.profile, set(base.exclude), base.equity_split)
     if st.button("Profil übernehmen", type="primary", disabled=same or problem is not None):
-        with st.spinner("Empfehlung wird neu gerechnet …"):
-            choose_profile(ctx, str(picked), exclude, str(split))
+        try:
+            with st.spinner("Empfehlung wird neu gerechnet …"):
+                choose_profile(ctx, str(picked), exclude, str(split))
+        except ValueError as exc:
+            st.error(f"Nicht übernommen, es gilt weiter das bisherige Profil. {exc}")
+            return
         st.session_state["setup_note"] = (
             "Profil übernommen. Die Übersicht zeigt die neue Aufteilung."
         )
@@ -1205,9 +1292,14 @@ def main() -> None:
     if rec is not None and not rec.values.get("scenario") and needs_recompute(ctx, rec):
         st.warning("Das Ergebnis gehört noch zu einem anderen Anlegerprofil.")
         if st.button("Mit meinem Profil neu rechnen", type="primary"):
-            with st.spinner("Empfehlung wird gerechnet …"):
-                recompute(ctx)
-            st.rerun()
+            try:
+                with st.spinner("Empfehlung wird gerechnet …"):
+                    recompute(ctx)
+                    refresh_report(ctx)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.rerun()
     if page == PROFILE:
         page_profile(ctx, rec)
     elif page == OVERVIEW:

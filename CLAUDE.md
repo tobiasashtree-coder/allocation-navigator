@@ -31,6 +31,9 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   vor dem Backtest festgelegt und werden nicht an Ergebnisse angepasst.
 - Fertig: **Befunde der zweiten Prüfung** (29.12.2026, E-122 bis E-128): Saisonmuster, Methode B mit
   fehlenden Werten, Schuldendaten ohne IMF, Berichte mit Profil, Aktienregionen nach Marktgröße.
+- Fertig: **Befunde der dritten Prüfung** (29.12.2026, E-131 bis E-135): keine Empfehlung mit
+  fehlenden Kursen, Profil im Schnappschuss, Methode B weniger übersicher, eigene Kursdateien.
+  `tests/test_review3.py` rechnet jedes Profil × Umsetzung × Stufe bis zum fertigen Bericht.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -85,6 +88,7 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `data/providers/` | Quellen hinter einer Schnittstelle (`fetch_series`, `capabilities`, `license`) |
 | `data/cache.py` | Parquet-Cache mit Abrufzeitpunkt, inkrementell, Rückfall mit Kennzeichen `stale` |
 | `data/pit.py` | Point-in-Time-Speicher: `obs_date`, `value`, `known_from` |
+| `data/own.py` | Eigene Kursdateien des Nutzers mit Vorrang (E-134) |
 | `data/fx.py` | Wechselkurse, Geldmarktrenditen, Währungssicherung |
 | `data/synthetic.py` | Synthetische Anleiherenditen aus Renditereihen |
 | `data/backfill.py` | Verkettung von Proxy und Backfill mit gleitender Kalibrierung |

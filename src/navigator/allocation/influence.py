@@ -84,6 +84,18 @@ def direction_agreement(
     return float(np.clip((1.0 + cosine) / 2.0, 0.0, 1.0))
 
 
+def combined_strength(
+    expectations: np.ndarray, limits: np.ndarray, probs_a: np.ndarray, probs_b: np.ndarray
+) -> float:
+    """Stärke der Stufen „Ausgewogen“ und „Stark“ (E-132).
+
+    Der größere Wert aus gemeinsamer Richtung und Übereinstimmung der Wahrscheinlichkeiten. So
+    bremst eine höhere Stufe nie stärker als „Zurückhaltend“.
+    """
+    overlap = 1.0 - 0.5 * float(np.abs(probs_a - probs_b).sum())
+    return max(direction_agreement(expectations, limits, probs_a, probs_b), overlap)
+
+
 def as_vector(probs: pd.Series | None) -> np.ndarray | None:
     """Wahrscheinlichkeiten als normierter Vektor; ``None`` bei fehlenden Werten."""
     if probs is None:

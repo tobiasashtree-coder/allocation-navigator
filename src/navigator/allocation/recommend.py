@@ -44,7 +44,7 @@ from navigator.allocation.engine import (
 from navigator.allocation.influence import (
     Level,
     as_vector,
-    direction_agreement,
+    combined_strength,
     level_probabilities,
     levels,
     split_level,
@@ -248,7 +248,7 @@ def level_inputs(
         return probs, 0.0
     if level.agreement == "direction":
         matrix, limits = expectation_matrix(config, assets), tilt_limits(config, assets)
-        return probs, direction_agreement(matrix, limits, a, b)
+        return probs, combined_strength(matrix, limits, a, b)
     return probs, 1.0 - 0.5 * float(np.abs(a - b).sum())
 
 
@@ -421,7 +421,8 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
         "Das Tool setzt eine Methode um; es ist keine Anlageberatung.",
         "",
     ]
-    lines += [f"- {n}" for n in rec.notes]
+    if rec.notes:
+        lines += ["> **Daten nicht vollständig aktuell.** " + " ".join(rec.notes), ""]
     lines += [f"## Zielgewichte ({variant_label(rec.main)})", ""]
     frame = pd.DataFrame(
         {
@@ -502,28 +503,29 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
         "",
     ]
     d = rec.diagnosis
+    risky = [a for a in order if a in d.assumption.index]  # Geldmarkt hat keine Annahme
     compare = pd.DataFrame(
         {
             QUADRANT_LABELS[q]: [
                 f"{de(d.assumption.at[a, q] * 100, 1, True)} "
                 f"({de(d.historical.at[a, q] * 100, 1, True)})"
-                for a in order
+                for a in risky
             ]
             for q in QUADRANTS
         },
-        index=pd.Index([names.get(a, a) for a in order], name="Klasse"),
+        index=pd.Index([names.get(a, a) for a in risky], name="Klasse"),
     )
     lines += [markdown_table(compare)]
     if d.optimizer is not None:
         o = d.optimizer
         check = pd.DataFrame(
             {
-                "Ziel %": target.weights[order].to_numpy() * 100,
-                "Optimierer %": o.weights[order].to_numpy() * 100,
-                "von %": o.low[order].to_numpy() * 100,
-                "bis %": o.high[order].to_numpy() * 100,
+                "Ziel %": target.weights[risky].to_numpy() * 100,
+                "Optimierer %": o.weights[risky].to_numpy() * 100,
+                "von %": o.low[risky].to_numpy() * 100,
+                "bis %": o.high[risky].to_numpy() * 100,
             },
-            index=pd.Index([names.get(a, a) for a in order], name="Klasse"),
+            index=pd.Index([names.get(a, a) for a in risky], name="Klasse"),
         )
         lines += [
             f"**Optimierer:** Black-Litterman mit denselben Sichten; „von/bis“ ist die Spanne aus "
@@ -589,6 +591,7 @@ class RecommendInputs:
     conviction: pd.Series
     measured: dict[str, str | None]
     debt_scores: dict[str, float]
+    notes: list[str] = field(default_factory=list)  # Hinweise zur Aktualität der Daten
 
     TABLES = ("returns", "effect", "a", "b")
 
@@ -604,6 +607,7 @@ class RecommendInputs:
             "currency": self.currency,
             "measured": self.measured,
             "debt_scores": {k: v for k, v in self.debt_scores.items() if not np.isnan(v)},
+            "notes": self.notes,
         }
         meta.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
@@ -622,6 +626,7 @@ class RecommendInputs:
             conviction=conviction,
             measured=state["measured"],
             debt_scores=state["debt_scores"],
+            notes=state["notes"],
         )
 
 
@@ -660,6 +665,7 @@ def gather_inputs(
         cmp.conviction,
         debt.measured(),
         debt.scores(),
+        indicator_notes(config, result_a.scores.z, end),
     )
 
 
@@ -680,6 +686,97 @@ def in_currency(
     )
 
 
+MAX_STALE_MONTHS = 3
+"""Älter dürfen Kurse und Umfelddaten für eine Empfehlung nicht sein (E-131)."""
+
+
+def _age(last: pd.Timestamp, end: pd.Timestamp) -> int:
+    return (end.year - last.year) * 12 + end.month - last.month
+
+
+def current_returns(
+    returns: pd.DataFrame, config: AppConfig, end: pd.Timestamp
+) -> tuple[pd.DataFrame, list[str]]:
+    """Renditen bis zum letzten Monat, für den jede verlangte Klasse einen Wert hat (E-131).
+
+    Fehlt einer Klasse der jüngste Monat, darf sie nicht still aus der Aufteilung fallen. Bis zu
+    ``MAX_STALE_MONTHS`` Monate rechnet die Basis für alle Klassen mit dem letzten gemeinsamen
+    Monat, mit Hinweis. Fehlt mehr, gibt es keine Empfehlung.
+    """
+    known = returns[returns.index <= end]
+    wanted = [a for a in config.universe.enabled_assets() if a not in config.base.exclude]
+    name = {a: config.universe.assets[a].name for a in wanted}
+    window = int(config.base.covariance.get("window_months", 60))
+    late, broken, young = {}, [], []
+    for asset in wanted:
+        series = known[asset] if asset in known.columns else pd.Series(dtype="float64")
+        first, last = series.first_valid_index(), series.last_valid_index()
+        if last is None or _age(last, end) > MAX_STALE_MONTHS:
+            broken.append(name[asset] + ("" if last is None else f" (seit {last:%m/%Y})"))
+            continue
+        if last < end:
+            late[asset] = last
+        if _age(first, last) + 1 < window:
+            young.append(name[asset])
+        elif series.loc[:last].iloc[-window:].isna().any():
+            broken.append(f"{name[asset]} (Lücke in den letzten {window} Monaten)")
+    if broken:
+        raise ValueError(
+            "Für diese Anlagen fehlen aktuelle Kurse: " + ", ".join(broken) + ". Ohne sie wäre "
+            "jede Aufteilung falsch. Bitte die Daten später neu laden oder die Anlagen unter "
+            "„Mein Profil“ ausschließen."
+        )
+    notes = []
+    if young:
+        notes.append(
+            f"Noch keine {window} Monate Kurse, deshalb ohne Gewicht: " + ", ".join(young) + "."
+        )
+    if late:
+        oldest = min(late.values())
+        notes.append(
+            "Kurse für "
+            + ", ".join(f"{name[a]} (bis {t:%m/%Y})" for a, t in late.items())
+            + f" sind nicht aktuell. Die Risiken aller Anlagen beruhen deshalb auf Daten bis "
+            f"{oldest:%m/%Y}."
+        )
+        known = known[known.index <= oldest]
+    return known, notes
+
+
+def regime_notes(inputs: RecommendInputs, end: pd.Timestamp) -> list[str]:
+    """Hinweise auf veraltete Umfelddaten; zu alte brechen die Empfehlung ab (E-131)."""
+    notes = []
+    for label, frame in (("A", inputs.a), ("B", inputs.b)):
+        columns = [f"p_{q}" for q in QUADRANTS]
+        valid = frame.loc[frame.index <= end, columns].dropna()
+        last = None if valid.empty else valid.index[-1]
+        if last is None or _age(last, end) > MAX_STALE_MONTHS:
+            raise ValueError(
+                f"Methode {label} hat keine aktuellen Umfelddaten"
+                + ("" if last is None else f" (letzter Stand {last:%m/%Y})")
+                + ". Bitte die Daten neu laden."
+            )
+        if last < end:
+            notes.append(f"Methode {label}: Umfelddaten nur bis {last:%m/%Y}.")
+    return notes
+
+
+def indicator_notes(config: AppConfig, z: pd.DataFrame, end: pd.Timestamp) -> list[str]:
+    """Welche Indikatoren der Methode A zum Stichtag fehlen; die übrigen zählen dann mehr."""
+    known = z[z.index <= end]
+    used = [
+        k
+        for k in z.columns
+        if config.indicators.indicators[k].axis in ("growth", "inflation")
+        and known[k].notna().any()
+    ]
+    missing = [k for k in used if known.empty or pd.isna(known[k].iloc[-1])]
+    if not missing:
+        return []
+    names = [config.indicators.indicators[k].name.split(" (")[0] for k in missing]
+    return [f"Methode A ohne aktuelle Werte für: {', '.join(names)}. Die übrigen zählen mehr."]
+
+
 def recommend_from(
     inputs: RecommendInputs,
     config: AppConfig,
@@ -692,14 +789,15 @@ def recommend_from(
     """Empfehlung aus fertigen Eingaben; nur Daten bis ``end``."""
     from navigator.allocation.overlay import apply_overlay
 
+    known, notes = current_returns(inputs.returns, config, end)
+    notes += regime_notes(inputs, end) + inputs.notes
     overlay = None
     if with_overlay:
-        known = inputs.returns[inputs.returns.index <= end]
         base = profile_base(known, config, base_method)
         overlay = apply_overlay(base.weights, config, inputs.measured, inputs.debt_scores)
-    return run_recommendation(
+    rec = run_recommendation(
         config,
-        inputs.returns,
+        known,
         inputs.effect,
         {"a": inputs.a[[f"p_{q}" for q in QUADRANTS]], "b": inputs.b},
         inputs.conviction,
@@ -711,6 +809,10 @@ def recommend_from(
         base_method,
         inputs.a[["growth", "inflation"]],
     )
+    rec.notes += notes
+    for variant in rec.variants.values():
+        variant.target.checks["Daten aktuell"] = not notes
+    return rec
 
 
 def load_and_recommend(

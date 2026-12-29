@@ -123,8 +123,8 @@ def setup_screen(ctx: Context) -> None:
     )
     st.info(
         "Nutzungsrechte: Einige Kursdaten (Yahoo Finance, Tiingo, AQR) sind nur für private, nicht "
-        "gewerbliche Zwecke frei. Family Offices, Stiftungen und Berater klären den Einsatz bitte "
-        "vorher mit den Anbietern."
+        "gewerbliche Zwecke frei. Family Offices, Stiftungen und Berater brauchen eigene Rechte "
+        "oder eigene Kursdateien; wie das geht, steht später auf der Seite „Daten“."
     )
     left, right = st.columns(2, gap="large")
     with left, st.container(border=True):

@@ -16,6 +16,9 @@ unabhängiger Prüfung umgebaut. Abnahmen, Prüfpunkte und Backtest:
 [`docs/checkpoints/`](docs/checkpoints/).
 
 Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlageberatung.
+Mit den voreingestellten Kursquellen ist es für private Nutzung gedacht. Family Offices und
+Stiftungen brauchen eigene Datenrechte und können dafür
+[eigene Kursdateien](#dateien-die-du-von-hand-ablegen-kannst) verwenden.
 **Im Backtest brachte die Regime-Steuerung auf keiner Stufe einen belegten Mehrwert gegenüber der
 Basis** (Placebo-p-Wert 0,33 bis 0,56, siehe
 [`docs/checkpoints/Signale-2026-12-29.md`](docs/checkpoints/Signale-2026-12-29.md)).
@@ -164,6 +167,7 @@ Das Tool meldet dann, welche Datei fehlt.
 
 | Datei | Inhalt |
 | --- | --- |
+| `data/static/eigene/<Klasse>.csv` | Eigene Kurse mit Vorrang vor allen Quellen, z. B. `gold.csv`; erste Zeile `Datum;EUR`, dann Datum und Gesamtertragsindex. Mögliche Namen und Hinweise: Seite „Daten“ |
 | `data/static/manual/<Datensatz>.<Endung>` | Ersatz für einen gescheiterten Download (z. B. `aqr_tsmom.xlsx`, `nareit.xls`) |
 | `data/static/manual/gold_monthly_usd.csv` | Optional: Monatsendpreise Gold des World Gold Council, Spalten `date,USD`; danach in `config/universe.yaml` beim Gold-Backfill `static: "gold_manual:USD"` eintragen |
 | `data/static/issuer_nav/<Fonds>.xls` | NAV-Historie eines UCITS-ETF von der Emittenten-Seite |

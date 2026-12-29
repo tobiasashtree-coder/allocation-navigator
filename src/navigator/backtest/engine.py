@@ -32,7 +32,7 @@ from navigator.allocation.chain import (
 from navigator.allocation.influence import (
     Level,
     as_vector,
-    direction_agreement,
+    combined_strength,
     level_probabilities,
 )
 from navigator.allocation.overlay import apply_overlay, enforce_caps
@@ -274,7 +274,7 @@ class Decider:
             return a, 0.0
         if level.agreement == "direction":
             f = self.frame(t)
-            return a, direction_agreement(f.expectations, f.limits, a, b)
+            return a, combined_strength(f.expectations, f.limits, a, b)
         return a, 1.0 - 0.5 * float(np.abs(a - b).sum())
 
     def level_strategy(self, level: Level) -> WeightFn:

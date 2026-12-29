@@ -72,6 +72,7 @@ class SeriesCache:
         self.max_age_hours = max_age_hours
         self.price_overlap_days = price_overlap_days
         self._now = now
+        self.own_folder: Path | None = None  # Ordner mit eigenen Kursdateien (E-134)
 
     def _paths(self, provider: str, symbol: str) -> tuple[Path, Path]:
         base = self.root / provider / safe_name(symbol)

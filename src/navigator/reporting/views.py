@@ -27,7 +27,8 @@ from navigator.allocation.chain import (
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.recommend import BASE_ONLY, Recommendation
 from navigator.config import AppConfig
-from navigator.formatting import de
+from navigator.formatting import de, pct
+from navigator.settings import profile_text
 
 SNAPSHOT_DIR = "snapshot"
 REFERENCE_DATE = "29.12.2026"
@@ -103,8 +104,16 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
     },
 }
 REFERENCE_P = {"zurueckhaltend": 0.39, "ausgewogen": 0.56, "stark": 0.33}
-"""p-Werte mit echten Daten, siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
-CHAIN_VERSION = 3
+REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.004}
+"""Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
+siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
+REFERENCE_BACKTEST = {
+    "Basis ohne Anpassung": (0.060, -0.100, 0.058),
+    "Mit Makro-Anpassung": (0.057, -0.102, 0.057),
+    "60/40 (EUR)": (0.074, -0.214, 0.087),
+}
+"""Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
+CHAIN_VERSION = 4
 """Version von Kette und Signalen; ältere Schnappschüsse sind nicht vergleichbar (E-90, E-123)."""
 
 
@@ -208,8 +217,11 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
                 v.conviction if split_level(k)[1] else rec.conviction,
                 directional=split_level(k)[1] is not None,
             )
+            + overlay_text(v, k)
             for k, v in variants.items()
         },
+        "profile_text": profile_text(config),
+        "profile_mix": config.base.chosen_profile.text,
         "profile": config.base.profile,
         "exclude": sorted(config.base.exclude),
         "equity_split": config.base.equity_split,
@@ -226,6 +238,17 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         "scenario": scenario,
     }
     return View("recommend", tables, values)
+
+
+def overlay_text(variant: Any, name: str) -> str:
+    """Was der Schuldenzyklus zusätzlich verschiebt; sonst leer."""
+    if not name.endswith("+overlay"):
+        return ""
+    moved = 0.5 * float(variant.target.parts["Overlay"].abs().sum())
+    return (
+        f" Das gilt nur für die Makrolage. Der Schuldenzyklus verschiebt zusätzlich {pct(moved)} "
+        "des Vermögens; er beruht auf der manuellen Einschätzung."
+    )
 
 
 def backtest_view(result: Any, config: AppConfig) -> View:
@@ -294,6 +317,37 @@ def latest_debt(history: pd.DataFrame) -> pd.DataFrame:
     return history.sort_values("date").groupby("country").tail(1).set_index("country").sort_index()
 
 
+def shown_phases(history: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
+    """Score, Zahl der Bestandteile und Phase je Land; zu wenige Messwerte ergeben keine Phase."""
+    last = latest_debt(history)
+    count = last["components"].fillna(0).astype(int) if "components" in last else 0
+    out = pd.DataFrame({"score": last["score"], "components": count})
+    phase = last["phase"] if "phase" in last else pd.Series(None, index=last.index, dtype=object)
+    enough = out["components"] >= config.debt_cycle.score.min_components_phase
+    out["phase"] = phase.where(phase.notna(), "–").where(enough, "zu wenige Messwerte")
+    return out
+
+
+def _return_gap(backtest: View | None, variant: str, level: str) -> float | None:
+    """Renditeabstand der Anpassung zur Basis seit 2008, eigener Backtest oder Referenz."""
+    if backtest is None:
+        return REFERENCE_GAP.get(level)
+    table = backtest.tables["metrics_test"]
+    names = {"ab": "A mit Bestätigung durch B"}
+    name = names.get(variant) or next(
+        (
+            str(n)
+            for n in table.index
+            if str(n).startswith("Einfluss: ") and level in str(n).lower()
+        ),
+        "",
+    )
+    if name not in table.index or "Basis (statisch)" not in table.index:
+        return None
+    column = table["Rendite p. a."]
+    return float(column[name] - column["Basis (statisch)"])
+
+
 def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab") -> str:
     """Ein Satz dazu, ob der Mehrwert der Regime-Steuerung belegt ist (je Stufe, E-109)."""
     method = split_level(variant.partition("+")[0])[0]
@@ -325,13 +379,21 @@ def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab")
     tested = DEFAULT_PROFILE if own is None or backtest is None else backtest.values.get("profile")
     if tested != config.base.profile and tested in config.base.profiles:
         source += f"geprüft mit dem Profil {config.base.profiles[str(tested)].label}, "
+    gap = _return_gap(backtest if own is not None else None, variant, level)
+    since = (
+        ""
+        if gap is None or abs(gap) < 0.0005
+        else f" Seit 2008 brachte sie {de(abs(gap) * 100, 1)} Prozentpunkte "
+        f"{'mehr' if gap > 0 else 'weniger'} Rendite pro Jahr als die Basis."
+    )
     if p < 0.05:
         return (
             f"Backtest: Das Timing der Anpassung war besser als Zufall ({source}p-Wert {de(p, 2)})."
+            + since
         )
     return (
         "Backtest: Ein Mehrwert der Makro-Anpassung gegenüber der Basis ist statistisch nicht "
-        f"belegt ({source}p-Wert {de(p, 2)}; belegt wäre unter 0,05)."
+        f"belegt ({source}p-Wert {de(p, 2)}; belegt wäre unter 0,05)." + since
     )
 
 

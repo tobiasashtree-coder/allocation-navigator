@@ -19,7 +19,7 @@ damit die Summe 1 bleibt.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
@@ -106,6 +106,12 @@ def apply_overlay(
 ) -> OverlayResult:
     """Verschiebt die Basisgewichte um die Overlay-Vektoren (λ je Land)."""
     base = base.astype("float64") / float(base.sum())
+    if base.get("cash", 0.0) > 0:  # Geldmarkt des Profils bleibt fest, nur der Rest verschiebt sich
+        cash = float(base["cash"])
+        rest = apply_overlay(base.drop("cash"), config, measured, scores)
+        shifted = (rest.weights * (1.0 - cash)).reindex(base.index).fillna(0.0)
+        shifted["cash"] = cash
+        return replace(rest, base=base, weights=shifted)
     weights = base.copy()
     reasons: dict[str, str] = {}
     explicit: set[str] = set()

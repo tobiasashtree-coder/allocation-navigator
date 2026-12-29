@@ -38,6 +38,19 @@ Write-Host "== Monatslauf mit Demo-Daten"
 & "$app\navigator-cli.exe" monthly --demo 2>$null
 if ($LASTEXITCODE -ne 0) { Get-Content "$data\data_demo\runs\navigator.log" -Tail 40; throw "Monatslauf Demo: $LASTEXITCODE" }
 
+foreach ($profil in "defensiv", "offensiv") {
+    Write-Host "== Profil $profil"
+    [IO.File]::WriteAllText("$data\demo_einstellungen.json", "{""profil"": ""$profil"", ""aktienregionen"": ""einfach""}")
+    & "$app\navigator-cli.exe" recommend --demo --simulations 0 2>$null | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Profil ${profil}: $LASTEXITCODE" }
+    & "$app\navigator-cli.exe" report --demo 2>$null | Out-Host
+    $kopf = Select-String -Path "$data\reports_demo\monthly_latest.md" -Pattern "Anlegerprofil" | Select-Object -First 1
+    if ($LASTEXITCODE -ne 0 -or $kopf.Line -notmatch $profil) { throw "Bericht nennt Profil $profil nicht" }
+}
+Remove-Item "$data\demo_einstellungen.json"
+& "$app\navigator-cli.exe" recommend --demo --simulations 0 2>$null | Out-Null
+& "$app\navigator-cli.exe" report --demo 2>$null | Out-Null
+
 if ($Live) {
     Write-Host "== Monatslauf mit echten Daten"
     & "$app\navigator-cli.exe" monthly 2>$null
