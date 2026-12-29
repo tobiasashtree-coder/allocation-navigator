@@ -20,7 +20,7 @@ Mit den voreingestellten Kursquellen ist es für private Nutzung gedacht. Family
 Stiftungen brauchen eigene Datenrechte und können dafür
 [eigene Kursdateien](#dateien-die-du-von-hand-ablegen-kannst) verwenden.
 **Im Backtest brachte die Regime-Steuerung auf keiner Stufe einen belegten Mehrwert gegenüber der
-Basis** (Placebo-p-Wert 0,38 bis 0,58, siehe
+Basis** (Placebo-p-Wert 0,39 bis 0,58, siehe
 [`docs/checkpoints/Signale-2026-12-29.md`](docs/checkpoints/Signale-2026-12-29.md)).
 
 ## Windows-Anwendung (empfohlen)
@@ -35,7 +35,8 @@ Basis** (Placebo-p-Wert 0,38 bis 0,58, siehe
    Lauf lässt sich dort abbrechen.
 4. Unter **Mein Profil** Verlustgrenze, Renditewunsch und Anlagedauer angeben und das Profil
    festlegen. Dort lassen sich auch einzelne Anlagen ausschließen und Aktien nach Marktgröße
-   verteilen, kleine Positionen zusammenlegen und die Basiswährung wählen.
+   verteilen, kleine Positionen zusammenlegen und die Basiswährung wählen. Beim ersten Start fragt
+   die Übersicht nach Umsetzung und Makro-Einfluss.
 5. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 
 Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen

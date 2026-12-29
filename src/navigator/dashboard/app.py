@@ -30,7 +30,13 @@ from navigator.allocation.base import WORLD, WORLD_NAME, world_members
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.profile import expected_range, suggest_profile
-from navigator.allocation.recommend import CURRENCY_NOTE, exposure_text, month_end, variant_label
+from navigator.allocation.recommend import (
+    BASE_ONLY,
+    CURRENCY_NOTE,
+    exposure_text,
+    month_end,
+    variant_label,
+)
 from navigator.backtest.metrics import metrics_display
 from navigator.backtest.run import BASE, BASE_NO_BITCOIN, MAIN
 from navigator.config import QUADRANTS
@@ -322,7 +328,11 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         {
             "Aktienanteil": pct(group_share(ctx, rec, variant, "Aktien")),
             "Anders verteilt als die Basis": pct(v["active_share"][variant]),
-            "Einigkeit der Methoden": pct(v["strength"][variant], 0),
+            **(
+                {}
+                if variant == BASE_ONLY
+                else {"Einigkeit der Methoden": pct(v["strength"][variant], 0)}
+            ),
             "Geschätzte Schwankung pro Jahr": pct(v["volatility"][variant]),
             "Prüfungen": "eingehalten" if not failed else "VERLETZT: " + ", ".join(failed),
         }
@@ -482,6 +492,11 @@ def level_choice(ctx: Context, rec: View, variant: str) -> bool:
     return True
 
 
+def fresh_editor() -> None:
+    """Verwirft getippte Werte; sonst überdeckten sie das neu gespeicherte Portfolio."""
+    st.session_state["portfolio_round"] = st.session_state.get("portfolio_round", 0) + 1
+
+
 def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> None:
     """Handlungsbedarf zum eigenen Portfolio und Eingabe des Portfolios."""
     st.markdown("### Was ist zu tun?")
@@ -544,7 +559,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
                 "auf die Grenze dieses Quartals an.",
             ):
                 confirm_plan(ctx, rec, plan)
-                st.session_state.pop("portfolio_editor", None)
+                fresh_editor()
                 st.rerun()
         else:
             with st.expander("Vergleich Ist und Ziel"):
@@ -569,7 +584,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
             column_config={
                 "Betrag": st.column_config.TextColumn(help="Zum Beispiel 50.000 oder 1.250,50")
             },
-            key="portfolio_editor",
+            key=f"portfolio_editor_{st.session_state.get('portfolio_round', 0)}",
         )
         amounts = None
         try:
@@ -588,6 +603,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
             except ValueError as exc:
                 st.error(str(exc))
             else:
+                fresh_editor()
                 st.rerun()
 
 
@@ -908,6 +924,8 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
         full = full.drop(columns=["Schuldenzyklus"])
     full.insert(0, "Klasse", [names[a] for a in order])
     show(full, 2, key="parts_table")
+    if world_members(ctx.config):
+        st.caption("Die Aktienregionen stecken alle in deinem Weltfonds; gekauft wird nur dieser.")
     ui.facts(
         {
             "Geschätzte Schwankung pro Jahr": pct(v["volatility"][variant]),
@@ -1170,6 +1188,8 @@ def page_data(ctx: Context, rec: View | None) -> None:
                 "Alle Daten für die Empfehlung zum "
                 f"{pd.Timestamp(str(rec.values['asof'])):%d.%m.%Y} sind vorhanden und aktuell."
             )
+        own_files(ctx)
+        commercial_use(ctx)
         st.markdown("### Technische Prüfung")
         st.caption(
             "Für Fachleute. Die meisten Warnungen betreffen kleine Unterschiede zwischen zwei "
@@ -1183,8 +1203,8 @@ def page_data(ctx: Context, rec: View | None) -> None:
                 st.markdown(body)
     else:
         st.info("Noch kein Prüfbericht. Bitte links auf „Neue Daten laden“ klicken.")
-    own_files(ctx)
-    commercial_use(ctx)
+        own_files(ctx)
+        commercial_use(ctx)
     store = PrivateInfraStore(ctx.paths.processed / "private_infra.json")
     pending = [v for v in store.load() if v.status == "pending"]
     st.markdown("**Private Infrastruktur: neu importierte Werte**")

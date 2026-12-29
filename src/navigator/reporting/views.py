@@ -42,7 +42,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Vorsprung vor Geldmarkt": 0.022,
             "Volatilität": 0.036,
             "Größter Verlust": -0.055,
-            "Schlechteste 12 M.": -0.051,
+            "Schlechteste 12 M.": -0.05,
             "Längste Durststrecke (Monate)": 26.0,
         },
         "ausgeglichen": {
@@ -76,7 +76,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Vorsprung vor Geldmarkt": 0.032,
             "Volatilität": 0.035,
             "Größter Verlust": -0.055,
-            "Schlechteste 12 M.": -0.051,
+            "Schlechteste 12 M.": -0.05,
             "Längste Durststrecke (Monate)": 26.0,
         },
         "ausgeglichen": {
@@ -105,7 +105,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
         },
     },
 }
-REFERENCE_P = {"zurueckhaltend": 0.58, "ausgewogen": 0.54, "stark": 0.38}
+REFERENCE_P = {"zurueckhaltend": 0.58, "ausgewogen": 0.55, "stark": 0.39}
 REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.006}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
