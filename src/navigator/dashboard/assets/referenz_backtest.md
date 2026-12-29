@@ -1,6 +1,6 @@
 # Backtest
 
-Erstellt: 29.12.2026 20:20 UTC · Basiswährung EUR · Konfigurations-Hash `a90ca6f7ad74` (Parameter vor dem Lauf festgeschrieben)
+Erstellt: 29.12.2026 21:57 UTC · Basiswährung EUR · Konfigurations-Hash `5444d6b6f4db` (Parameter vor dem Lauf festgeschrieben)
 
 Start 31.01.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
 
@@ -162,9 +162,9 @@ Die Information Ratio vergleicht mit der Basis; ändert der Parameter auch die B
 | Stärke der Anpassung (Skalierung oder Grenze je Klasse) | ×1,5 | 7,3 % | 0,58 | −0,01 | −9,8 % |
 | Tracking-Error-Grenze | ×0,5 | 7,3 % | 0,57 | −0,13 | −9,9 % |
 | Tracking-Error-Grenze | ×1,5 | 7,3 % | 0,57 | −0,10 | −9,8 % |
-| No-Trade-Band | ×0,5 | 7,3 % | 0,57 | −0,08 | −9,4 % |
-| No-Trade-Band | ×1,5 | 7,3 % | 0,58 | −0,02 | −9,8 % |
-| Umschlaggrenze | ×0,5 | 7,3 % | 0,57 | −0,10 | −9,8 % |
+| No-Trade-Band | ×0,5 | 7,3 % | 0,57 | 0,00 | −9,4 % |
+| No-Trade-Band | ×1,5 | 7,3 % | 0,58 | 0,04 | −9,8 % |
+| Umschlaggrenze | ×0,5 | 7,3 % | 0,57 | −0,05 | −9,8 % |
 | Umschlaggrenze | ×1,5 | 7,3 % | 0,57 | −0,10 | −9,8 % |
 | Schätzfenster der Kovarianz | ×0,5 | 7,4 % | 0,58 | −0,13 | −10,2 % |
 | Schätzfenster der Kovarianz | ×1,5 | 7,2 % | 0,55 | −0,09 | −10,1 % |
