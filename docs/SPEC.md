@@ -191,6 +191,8 @@ Die Methoden werden nicht gemittelt, sondern bestimmen gemeinsam die **Überzeug
 
 *Präzisiert am 28.12.2026 (E-94):* Die Richtung kommt von Methode A (Makrodaten weltweit), Methode B (USA) bestätigt oder bremst über die Überzeugung.
 
+*Ergänzt am 29.12.2026 (E-152):* Die Überzeugung ist der kleinere Wert aus dieser Ähnlichkeit und der gemeinsamen Richtung (Kosinus der Abweichungen von 25 %, auf 0 bis 1 gebracht). Die Ähnlichkeit allein ist auch dann hoch, wenn eine Methode unsicher ist und die andere in die Gegenrichtung zeigt.
+
 *Berichtigt am 28.12.2026 (E-108):* Verglichen wird B mit genau dem Stand von Methode A, der die Richtung vorgibt (weltweit). Grenze: B kennt nur US-Daten; regionale Unterschiede senken die Überzeugung auch ohne echten Widerspruch.
 
 ## 6. Langfristiger Schuldenzyklus als Overlay

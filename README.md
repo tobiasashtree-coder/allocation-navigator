@@ -209,7 +209,7 @@ uv run navigator data infra add msci_private_infra_12m 2026-Q1 8.4 --source <URL
 ## Entwicklung
 
 ```bash
-uv run pytest                                   # rund 370 Tests, ohne Netz
+uv run pytest                                   # rund 380 Tests, ohne Netz
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pre-commit install                       # Prüfungen vor jedem Commit

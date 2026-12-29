@@ -85,7 +85,7 @@ def _cell(value: object) -> str:
 
 def aliases(config: AppConfig) -> dict[str, str]:
     """Klassenname und ISIN des Beispielfonds je Klasse -> Kürzel (alles klein geschrieben)."""
-    out = {}
+    out: dict[str, str] = {}
     for key, asset in config.universe.assets.items():
         out |= {key.casefold(): key, asset.name.casefold(): key}
         if asset.example is not None:

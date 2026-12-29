@@ -267,6 +267,19 @@ E-147 stand **vor** dem neuen Backtest fest (`prior_trials` 108).
 | E-150 | Der Rechenweg erklärt das Basisgewicht mit Zahlen für Risikoparität, Profil und Umsetzung; der Aufklapptext richtet sich nach dem Profil. | Ein Text für alle (bisher). | Außerhalb des Standardprofils war die Begründung falsch. |
 | E-151 | Zahlen in den freien Abschnitten von `base.yaml` werden beim Laden geprüft. Weicht die Konfiguration von der des letzten Datenlaufs ab, bittet die Oberfläche um einen neuen Lauf. | – | Ein Tippfehler fiel erst beim Rechnen auf. |
 
+### 29.12.2026: Befunde einer siebten unabhängigen Prüfung
+
+E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`prior_trials` 120).
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-152 | Die Überzeugung ist der kleinere Wert aus Ähnlichkeit der Wahrscheinlichkeiten und gemeinsamer Richtung. Zeigen die Methoden auseinander, sagen Übersicht und Bericht das ausdrücklich. Ändert Spezifikation 5.4. | Nur die Worte ändern; nur die Richtung verwenden. | Ist Methode A unsicher, war die Ähnlichkeit fast immer mittel bis hoch, auch bei gegensätzlicher Sicht. „Zurückhaltend“ soll nur übereinstimmende Signale umsetzen. |
+| E-153 | Obergrenzen haben 0,5 Prozentpunkte Spielraum für Kursbewegungen; Ausschlüsse nicht. Eigene Vorgaben und Grenzen des Programms werden verschieden benannt. | Ohne Spielraum (bisher). | 3,05 statt 3 % Bitcoin löste einen Alarm und einen Verkauf über 50 € aus. |
+| E-154 | Die Startauswahl gibt einen klaren Rat, solange der Rückblick gegen die Makro-Anpassung spricht. Der Standard bleibt. | Standard „Ohne“ (entscheidet Tobias). | Der Hinweis „nicht belegt“ allein überlässt Laien die Deutung. |
+| E-155 | Der Monatslauf unterscheidet „Hinweis“ (berührt die Hauptempfehlung nicht) und „Warnung“. | Ein Zustand für beides (bisher). | Drei von fünf Schritten trugen ständig „Warnung“. |
+| E-156 | Kennzahlen und Texte zur Umsetzung richten sich nach der Auswahl auf der Seite. | Fester Text (bisher). | Beim Profil Offensiv war er falsch. |
+| E-157 | Eigene Kurse lassen sich als CSV oder Excel übernehmen: eine Spalte je Klasse oder eine Zeile je Kurs, zugeordnet über Kürzel, Name oder ISIN. Die Datei wird vor der Übernahme vollständig geprüft. | Kostenpflichtigen Anbieter anbinden (Regel 7). | Banken und Datendienste exportieren solche Formate; das Umbauen von Hand entfällt. |
+
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
 (0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt
