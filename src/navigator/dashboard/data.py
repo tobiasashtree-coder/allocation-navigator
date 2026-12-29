@@ -268,7 +268,7 @@ def scenario(
     else:
         rec = load_and_recommend(config, ctx.paths, None, True, None, simulations, base_method)
     label = (
-        f"Stärke des Schuldenzyklus {de(method_overlay_strength, 2)}, "
+        f"Stärke des Schuldenzyklus {pct(method_overlay_strength, 0)}, "
         f"Basis {BASES[base_method]}, Tracking Error höchstens {pct(tracking_error)}, "
         f"Währung {base_currency}"
     )

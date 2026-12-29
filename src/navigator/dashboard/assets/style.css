@@ -93,3 +93,4 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
  .nv-head{font-size:1.9rem}.nv-map{margin:0}}
 @media (max-width:1100px){.nv-facts{grid-template-columns:repeat(2,1fr)}
  .nv-facts div:nth-child(odd){border-left:0;padding-left:0}}
+[data-testid="stMain"]{overflow-anchor:none}

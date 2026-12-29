@@ -1261,6 +1261,13 @@ def main() -> None:
         key="page",
         label_visibility="collapsed",
     )
+    if st.session_state.get("last_page") != page:  # neue Seite immer von oben zeigen
+        st.session_state["last_page"] = page
+        st.html(
+            f"<script>/* {page} */ for (const wait of [0, 100, 300, 600]) setTimeout(() => "
+            "document.querySelector('[data-testid=stMain]')?.scrollTo(0, 0), wait)</script>",
+            unsafe_allow_javascript=True,
+        )
     if ctx.demo:
         st.error(
             "DEMO-DATEN: synthetische Reihen, keine Aussage über Märkte, Regime oder Backtests."
