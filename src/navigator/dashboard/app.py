@@ -547,19 +547,25 @@ def page_debt(ctx: Context) -> None:
             "nicht erreichbar. Die Hauptempfehlung ist davon nicht betroffen."
         )
     last = latest_debt(debt)
-    rows = []
+    rows, counter = [], []
     for country in ctx.config.debt_cycle.score.countries:
         entry = ctx.config.debt_cycle.assessments.get(country, {})
+        if entry.get("counter_position"):
+            name = COUNTRIES.get(country, country)
+            counter.append(
+                f"**Was gegen die Einschätzung für {name} spricht:** {entry['counter_position']}"
+            )
         rows.append(
             {
                 "Land": COUNTRIES.get(country, country),
                 "Score": last["score"].get(country),
-                "gemessen": (last["phase"].get(country) if "phase" in last else None) or "–",
-                "manuell": entry.get("phase") or "–",
-                "Gegenposition": entry.get("counter_position", ""),
+                "Phase, gemessen": (last["phase"].get(country) if "phase" in last else None) or "–",
+                "Phase, eigene Einschätzung": entry.get("phase") or "–",
             }
         )
     show(pd.DataFrame(rows))
+    for text in counter:
+        st.write(text)
     report = ctx.markdown("debt_latest.md")
     if report and "## Warnungen" in report:
         warn = report.split("## Warnungen", 1)[1].split("## ", 1)[0]
@@ -759,12 +765,20 @@ def page_backtest(ctx: Context, variant: str) -> None:
                 x=returns.index,
                 y=(1 + returns[name].fillna(0)).cumprod(),
                 name=name,
-                line={"width": 2, "color": SERIES_COLORS[names.index(name) % len(SERIES_COLORS)]},
+                opacity=0.55 if name == BASE else 1.0,  # liegt oft unter der Variante
+                line={
+                    "width": 5 if name == BASE else 2,
+                    "color": SERIES_COLORS[names.index(name) % len(SERIES_COLORS)],
+                },
             )
         )
     fig.update_layout(
         height=420,
-        yaxis={"type": "log", "dtick": "D2"},
+        yaxis={
+            "type": "log",
+            "tickvals": [0.5, 1, 2, 5, 10, 20, 50, 100, 200],
+            "ticktext": ["0,5", "1", "2", "5", "10", "20", "50", "100", "200"],
+        },
         title="Wertentwicklung von 1 (logarithmische Skala, nach Kosten)",
         margin={"t": 40},
         hovermode="x unified",
@@ -899,8 +913,12 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         format_func=lambda x: f"{x} %",
         key="q_loss",
     )
-    wanted = columns[1].slider(
-        "Welche Rendite brauchst du pro Jahr?", 0.0, 10.0, 4.0, 0.5, format="%.1f %%", key="q_ret"
+    wanted = columns[1].select_slider(
+        "Welche Rendite brauchst du pro Jahr, vor Steuern?",
+        [x / 2 for x in range(21)],
+        value=4.0,
+        format_func=lambda x: f"{de(x, 1)} %",
+        key="q_ret",
     )
     years = columns[2].select_slider(
         "Wie viele Jahre kann das Geld liegen bleiben?",

@@ -189,6 +189,17 @@ sinnvolle Verstärkung prüfen. **Stufen und Bausteine vor dem Backtest festgele
 | E-114 | Beträge werden als Text eingegeben und mit dem Zahlenleser der Portfolio-Datei gelesen; die Summe steht vor dem Speichern groß darunter. | Zahlenfelder von Streamlit. | Das Zahlenfeld las „50.000“ als 50 (Review vom 29.12.2026, siehe `checkpoints/Review-2026-12-29.md`). |
 | E-115 | Die Lage nennt den tatsächlichen Grund für kleine Abweichungen: keine klare Richtung (Wachstum und Inflation beide weniger als 10 Punkte neben 50 %) oder fehlende Einigkeit. Nur Text, keine Rechnung. | Immer die Überzeugung nennen. | Ende November wären die Abweichungen auch bei voller Überzeugung klein geblieben. |
 
+### 29.12.2026: Anlegerprofil und Praxis (nach der ersten Benotung, Runde 1)
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-116 | Vier feste Anlegerprofile: Defensiv (60 % Basis, 40 % Geldmarkt), Ausgeglichen (nur Basis, Standard), Wachstum (65 % Basis, 35 % Aktien weltweit), Offensiv (35/65); einzelne Anlagen lassen sich ausschließen. Regionen der Aktien wie im 60/40-Vergleich. **Anteile vor dem Backtest festgelegt.** Der Vorschlag behandelt Verlustgrenze (größter Rückgang × 1,25) und Anlagedauer als harte Grenzen, den Renditewunsch als Wunsch, und nimmt nicht mehr Risiko als nötig. Künftige Rendite: heutiger Geldmarktzins plus halber bis ganzer früherer Vorsprung. Der Geldmarkt bekommt keine Umfeld-Anpassung. Die Wahl liegt in `einstellungen.json`. | Hebel auf die Basis; Optimierung je Verlustgrenze; Volatilitätsziel. | Verlusttoleranz und Renditeziel waren die größte Lücke für die Praxis. Hebel ist ausgeschlossen, eine Optimierung würde an die Historie anpassen. Zuschlag und halber Vorsprung sind einfache Vorsichtsannahmen, keine Schätzung. |
+| E-117 | Aufträge unter 0,5 Prozentpunkten entfallen in der Umschichtungsliste. Verkäufe stehen zuerst, dann nach Größe. | Alle Aufträge ausgeben. | Kleinstaufträge kosten mehr, als sie bringen. Der Rest wird anteilig verteilt, Käufe und Verkäufe gleichen sich weiter aus. |
+| E-118 | Je Klasse ein Beispielfonds mit ISIN und laufenden Kosten (`universe.yaml`, Feld `example`), Stand 29.12.2026. | Nur Klassennamen; Marktvergleich. | Ohne Beispiel ist eine Klasse für Laien nicht kaufbar. Es ist keine Empfehlung; Prüfziffern werden getestet. |
+| E-119 | Staatsschulden und nominales BIP kommen ersatzweise über FRED, wenn IMF (403) oder BIS (503) nicht liefern. | IMF-Filter umgehen; Lücke lassen. | Erlaubte Quelle mit denselben Reihen; der Schutzfilter wird nicht umgangen. |
+| E-120 | Der Lauf speichert die Eingaben der Empfehlung (`reports/snapshot/inputs/`). Ein Wechsel von Profil oder Ausschluss rechnet daraus neu, ohne Datenabruf und Methoden. | Jedes Mal voll rechnen (rund 60 Sekunden). | Ergebnis identisch (Test), Dauer unter einer Sekunde. |
+| E-121 | Stufe „Ohne“ zeigt die Basis des Profils ohne Umfeld-Anpassung. | Nur drei Stufen. | Der Mehrwert der Anpassung ist nicht belegt; wer sie nicht will, soll sie abschalten können. |
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

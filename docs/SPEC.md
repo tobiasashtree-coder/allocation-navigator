@@ -210,7 +210,7 @@ Für USA, Eurozone (Deutschland, Frankreich, Italien einzeln), Japan, Vereinigte
 
 | Indikator | Quelle |
 | --- | --- |
-| Staatsverschuldung in % des BIP und deren Trend | BIS, IMF |
+| Staatsverschuldung in % des BIP und deren Trend | BIS, IMF; ersatzweise FRED (E-119) |
 | Zinsausgaben in % der Staatseinnahmen | OECD, CBO (USA) |
 | Realzins minus nominales Wachstum (r − g) | FRED, EZB, OECD |
 | Primärdefizit in % des BIP | IMF, OECD |
@@ -253,13 +253,15 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 - **Bitcoin** nimmt an der Risikoparität teil, ist aber bei 3 % gedeckelt.
 - **Risikoschätzung:** Kovarianz aus 5 Jahren Monatsdaten, exponentiell gewichtet, mit Ledoit-Wolf-Schrumpfung. Berechnet in der Basiswährung, damit das Währungsrisiko in die Risikobeiträge eingeht.
 
+- **Anlegerprofil** *(ergänzt am 29.12.2026, E-116)*: Die Risikoparität ist das Profil „Ausgeglichen“ und voreingestellt. „Defensiv“ mischt 40 % Geldmarkt bei, „Wachstum“ 35 % und „Offensiv“ 65 % Aktien weltweit. Einzelne Klassen lassen sich ausschließen. Umfeld-Anpassung und Ampel beziehen sich auf die Basis des gewählten Profils.
+
 ### 7.2 Vom Regime zum Gewicht
 
 **Ziel = Basis + Overlay-Verschiebung (6.4, nur in den Overlay-Varianten) + Regime-Tilt.**
 
 - **Signal je Klasse:** Summe über die vier Umfelder aus (Wahrscheinlichkeit − 25 %) mal ökonomischer Erwartung aus 4.4 (−2 bis +2). Sind alle Umfelder gleich wahrscheinlich, ist das Signal null und das Ziel gleich der Basis.
 - **Tilt:** Skalierung × Überzeugung (5.4) × Signal/2 × Grenze je Klasse (Standard ±10 Pp., kleine Klassen ±5 Pp.). Kein Gewicht unter null oder über der Obergrenze; Summe null; Tracking Error zur Basis höchstens 3 % p. a.
-- **Makro-Einfluss** *(ergänzt am 28.12.2026, E-109)*: drei Stufen für die Hauptvariante. „Zurückhaltend“ rechnet wie oben und ist voreingestellt. „Ausgewogen“ teilt die Scores durch ihren üblichen Ausschlag und misst die Übereinstimmung an den bevorzugten Anlagen statt an den Wahrscheinlichkeiten. „Stark“ verdoppelt zusätzlich den Maßstab. Alle Grenzen gelten unverändert.
+- **Makro-Einfluss** *(ergänzt am 28.12.2026, E-109)*: drei Stufen für die Hauptvariante. „Zurückhaltend“ rechnet wie oben und ist voreingestellt. „Ausgewogen“ teilt die Scores durch ihren üblichen Ausschlag und misst die Übereinstimmung an den bevorzugten Anlagen statt an den Wahrscheinlichkeiten. „Stark“ verdoppelt zusätzlich den Maßstab. Alle Grenzen gelten unverändert. „Ohne“ schaltet die Anpassung ab (E-121).
 - **Vorzeichen:** Keine Begrenzung kehrt die Richtung um. Eine Klasse mit positivem Signal wird nie untergewichtet.
 - **Gegenprobe ohne Einfluss auf die Gewichte:** Black-Litterman mit denselben Sichten, Michaud-Resampling und die historischen Regime-Renditen (James-Stein) zeigen, wo Annahme und Historie auseinanderliegen und wie unsicher ein Optimierer wäre.
 
@@ -269,7 +271,7 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 | --- | --- | --- |
 | (i) Regime-Ampel | je Klasse grün / gelb / rot plus kurze Begründung | nach der tatsächlichen Abweichung des Ziels von der Basis: grün ab +1 Pp., rot ab −1 Pp.; Pfeil für Veränderung zum Vormonat |
 | (ii) Über-/Untergewichtung | Abweichung je Klasse in Prozentpunkten zur Basis | nach 7.2 |
-| (iii) Zielgewichte | konkrete Gewichte je Klasse und, falls ein eigenes Portfolio hinterlegt ist, Umschichtungsliste mit „Handlungsbedarf ja/nein“ | Umschichtung erst ab 2 Pp. Abstand zum Ziel, dann bis zum Ziel; Umschlag höchstens 20 % je Quartal |
+| (iii) Zielgewichte | konkrete Gewichte je Klasse und, falls ein eigenes Portfolio hinterlegt ist, Umschichtungsliste mit „Handlungsbedarf ja/nein“ | Umschichtung erst ab 2 Pp. Abstand zum Ziel, dann bis zum Ziel; Umschlag höchstens 20 % je Quartal; Aufträge unter 0,5 Pp. entfallen (E-117); je Klasse ein Beispielfonds (E-118) |
 
 ### 7.4 Nachvollziehbarkeit
 
@@ -430,7 +432,7 @@ allocation-navigator/
 
 ### 9.4 Dashboard-Seiten
 
-*Geändert am 29.12.2026 (E-112):* Seitenmenü statt Reiter; „Regime“ heißt „Umfeld“, „Empfehlungen“ heißt „Wie die Gewichte entstehen“ und zeigt den Rechenweg je Klasse; neu ist „So funktioniert es“ mit Erklärvideo.
+*Geändert am 29.12.2026 (E-112):* Seitenmenü statt Reiter; „Regime“ heißt „Umfeld“, „Empfehlungen“ heißt „Wie die Gewichte entstehen“ und zeigt den Rechenweg je Klasse; neu sind „So funktioniert es“ mit Erklärvideo und „Mein Profil“ (Verlustgrenze, Renditewunsch, Anlagedauer, Ausschlüsse; E-116).
 
 1. **Übersicht:** Empfehlung in einem Satz, Umfeld-Karte mit A und B, Wahl des Makro-Einflusses, Umschichtung, Zielgewichte mit Ampel.
 2. **Regime:** Zeitsträhle beider Methoden, Wahrscheinlichkeiten, Kreuztabelle, automatische Begründung der Abweichungen.

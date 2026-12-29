@@ -17,7 +17,7 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Meilensteine abgeschlossen; weitere Änderungen nur auf Wunsch von Tobias.
 - Fertig: **Umbau der Empfehlungskette** (28.12.2026, E-90 bis E-97,
   `docs/checkpoints/Umbau-2026-12-28.md`): additive Kette, Ampel nach tatsächlichem Gewicht,
-  Hauptvariante ohne Overlay. Offen und nicht beauftragt: Anlegerprofil, Neuzuschnitt der Basis.
+  Hauptvariante ohne Overlay. Offen und nicht beauftragt: Neuzuschnitt der Basis.
 - Fertig: **Windows-Anwendung** (28.12.2026, E-100 bis E-103): Bau, Prüfung und Release über den
   Workflow „Windows-App“ (`packaging/`). Vor einem Release die Versionsnummer in
   `pyproject.toml` und `src/navigator/__init__.py` erhöhen.
@@ -26,6 +26,9 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
 - Fertig: **Makro-Einfluss, Oberfläche, Erklärvideo** (29.12.2026, E-109 bis E-113,
   `docs/checkpoints/Makro-Einfluss-2026-12-28.md`): drei Stufen, Standard „zurückhaltend“; den
   Standard ändert nur Tobias.
+- Fertig: **Anlegerprofil und Praxis** (29.12.2026, E-116 bis E-121): vier Profile, Ausschlüsse,
+  Stufe „Ohne“, Beispielfonds, Mindestauftrag, Schuldendaten über FRED. Anteile der Profile sind
+  vor dem Backtest festgelegt und werden nicht an Ergebnisse angepasst.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -101,6 +104,7 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `allocation/base.py` | Risikoparitäts-Basis (Ledoit-Wolf, ERC je Korb und zwischen Körben) |
 | `allocation/chain.py` | **Empfehlungskette**: Regime-Tilt, Zielgewichte, Zerlegung, Ampel, Begründung, Umschichtung |
 | `allocation/influence.py` | Stufen des Makro-Einflusses (`ab@ausgewogen`, `ab@stark`), E-109 |
+| `allocation/profile.py` | Kennzahlen und Vorschlag je Anlegerprofil (Seite „Mein Profil“), E-116 |
 | `settings.py` | Einstellungen des Nutzers (`einstellungen.json`), getrennt von `config/` |
 | `allocation/portfolio.py` | Eigenes Portfolio (`portfolio.csv`) lesen, Umschichtungsliste |
 | `allocation/engine.py` | Nur Gegenprobe: Regime-Renditen (James-Stein), Black-Litterman, Resampling |

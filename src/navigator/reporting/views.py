@@ -32,7 +32,76 @@ from navigator.formatting import de
 SNAPSHOT_DIR = "snapshot"
 REFERENCE_DATE = "28.12.2026"
 DEFAULT_PROFILE = "ausgeglichen"
-REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {"gesamt": {}, "ab 2008": {}}
+REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
+    "gesamt": {
+        "defensiv": {
+            "Rendite p. a.": 0.06,
+            "Vorsprung vor Geldmarkt": 0.021,
+            "Volatilität": 0.036,
+            "Größter Verlust": -0.056,
+            "Schlechteste 12 M.": -0.051,
+            "Längste Durststrecke (Monate)": 26.0,
+        },
+        "ausgeglichen": {
+            "Rendite p. a.": 0.074,
+            "Vorsprung vor Geldmarkt": 0.034,
+            "Volatilität": 0.059,
+            "Größter Verlust": -0.1,
+            "Schlechteste 12 M.": -0.098,
+            "Längste Durststrecke (Monate)": 26.0,
+        },
+        "wachstum": {
+            "Rendite p. a.": 0.082,
+            "Vorsprung vor Geldmarkt": 0.042,
+            "Volatilität": 0.087,
+            "Größter Verlust": -0.221,
+            "Schlechteste 12 M.": -0.178,
+            "Längste Durststrecke (Monate)": 55.0,
+        },
+        "offensiv": {
+            "Rendite p. a.": 0.088,
+            "Vorsprung vor Geldmarkt": 0.049,
+            "Volatilität": 0.121,
+            "Größter Verlust": -0.365,
+            "Schlechteste 12 M.": -0.272,
+            "Längste Durststrecke (Monate)": 73.0,
+        },
+    },
+    "ab 2008": {
+        "defensiv": {
+            "Rendite p. a.": 0.039,
+            "Vorsprung vor Geldmarkt": 0.031,
+            "Volatilität": 0.035,
+            "Größter Verlust": -0.056,
+            "Schlechteste 12 M.": -0.051,
+            "Längste Durststrecke (Monate)": 26.0,
+        },
+        "ausgeglichen": {
+            "Rendite p. a.": 0.06,
+            "Vorsprung vor Geldmarkt": 0.052,
+            "Volatilität": 0.058,
+            "Größter Verlust": -0.1,
+            "Schlechteste 12 M.": -0.086,
+            "Längste Durststrecke (Monate)": 26.0,
+        },
+        "wachstum": {
+            "Rendite p. a.": 0.075,
+            "Vorsprung vor Geldmarkt": 0.068,
+            "Volatilität": 0.076,
+            "Größter Verlust": -0.196,
+            "Schlechteste 12 M.": -0.173,
+            "Längste Durststrecke (Monate)": 25.0,
+        },
+        "offensiv": {
+            "Rendite p. a.": 0.091,
+            "Vorsprung vor Geldmarkt": 0.083,
+            "Volatilität": 0.101,
+            "Größter Verlust": -0.309,
+            "Schlechteste 12 M.": -0.258,
+            "Längste Durststrecke (Monate)": 33.0,
+        },
+    },
+}
 REFERENCE_P = {"zurueckhaltend": 0.63, "ausgewogen": 0.63, "stark": 0.45}
 """p-Werte mit echten Daten, siehe ``docs/checkpoints/Makro-Einfluss-2026-12-28.md``."""
 CHAIN_VERSION = 2

@@ -170,6 +170,14 @@ def quadrant_map(points: Mapping[str, pd.Series], names: Mapping[str, str]) -> s
         "deflationary_bust": ["Deflationäre", "Rezession"],
         "disinflationary_boom": ["Disinflationärer", "Aufschwung"],
     }
+    placed: list[tuple[float, float]] = []
+    for probs in points.values():
+        gx, gy = map_position(probs)
+        px, py = x0 + 16 + gx * (size - 32), y0 + size - 16 - gy * (size - 32)
+        for ox, oy in placed:
+            if abs(px - ox) < 30 and abs(py - oy) < 30:  # übereinander: nebeneinander zeigen
+                px = ox + (31 if ox < x0 + size - 60 else -31)
+        placed.append((px, py))
     out = []
     for q, (cx, cy) in cells.items():
         x, y = x0 + cx * (half + gap), y0 + cy * (half + gap)
@@ -177,23 +185,28 @@ def quadrant_map(points: Mapping[str, pd.Series], names: Mapping[str, str]) -> s
             f'<rect x="{x}" y="{y}" width="{half}" height="{half}" rx="6" '
             f'fill="{QUADRANT_COLORS[q]}" fill-opacity=".2"/>'
         )
-        # Zur Mitte hin: Eine sichere Methode liegt in einer Ecke und verdeckt so keinen Namen
-        ty = y + half * 0.62 - 18 * (len(lines[q]) - 1) if cy == 0 else y + half * 0.42
+        # Der Name steht dort, wo keine Methode ihn verdeckt, am liebsten zur Mitte hin
+        extra = 18 * (len(lines[q]) - 1)
+        inner = y + half * 0.62 - extra if cy == 0 else y + half * 0.42
         tx, anchor = x + half / 2, "middle"
+        ty = next(
+            (
+                spot
+                for spot in (inner, y + 30, y + half - 18 - extra)
+                if not any(
+                    abs(px - tx) < 78 and spot - 30 < py < spot + extra + 20 for px, py in placed
+                )
+            ),
+            inner,
+        )
         for i, text in enumerate(lines[q]):
             out.append(
                 f'<text x="{tx}" y="{ty + 18 * i}" text-anchor="{anchor}" font-size="15" '
                 f'font-weight="650" fill="{INK}">{text}</text>'
             )
-    placed: list[tuple[float, float]] = []
     described = []
-    for key, probs in points.items():
+    for (key, probs), (px, py) in zip(points.items(), placed, strict=True):
         gx, gy = map_position(probs)
-        px, py = x0 + 16 + gx * (size - 32), y0 + size - 16 - gy * (size - 32)
-        for ox, oy in placed:
-            if abs(px - ox) < 30 and abs(py - oy) < 30:  # übereinander: nebeneinander zeigen
-                px = ox + (31 if ox < x0 + size - 60 else -31)
-        placed.append((px, py))
         fill, text_color = (INK, WHITE) if key == "a" else (WHITE, INK)
         out.append(
             f'<circle cx="{px:.1f}" cy="{py:.1f}" r="15" fill="{fill}" stroke="{WHITE}" '

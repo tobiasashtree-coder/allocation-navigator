@@ -6,7 +6,9 @@ EUR, umstellbar auf USD, CHF, GBP. Spezifikation: [`docs/SPEC.md`](docs/SPEC.md)
 
 **So entsteht ein Gewicht:** Basis (Risikoparität) plus Abweichung nach dem Regime. Methode A
 (Makrodaten der USA und der Eurozone) gibt die Richtung vor, die Übereinstimmung mit Methode B
-(statistisches Modell, USA) die Stärke. Wie stark das Umfeld wirkt, ist in drei Stufen wählbar. Jedes Zielgewicht lässt sich ohne Rest auf Basis und Umfelder
+(statistisches Modell, USA) die Stärke. Wie stark das Umfeld wirkt, ist in drei Stufen wählbar und
+abschaltbar. Vier Anlegerprofile (Defensiv bis Offensiv) passen die Basis an Verlustgrenze,
+Renditewunsch und Anlagedauer an. Jedes Zielgewicht lässt sich ohne Rest auf Basis und Umfelder
 zurückführen. Der langfristige Schuldenzyklus läuft als Vergleichsvariante mit.
 
 **Stand:** Meilensteine M0 bis M8 gebaut und getestet, Empfehlungskette am 28.12.2026 nach
@@ -27,7 +29,9 @@ Basis** (Placebo-p-Wert 0,45 bis 0,63, siehe
 2. Das Programm öffnet sich in einem eigenen Fenster. Beim ersten Start den bisherigen
    Projektordner übernehmen (Schlüssel, Portfolio, Daten) oder den FRED-Schlüssel eintragen.
 3. Einmal im Monat auf **Neue Daten laden** klicken. Der Fortschritt steht oben im Fenster.
-4. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
+4. Unter **Mein Profil** Verlustgrenze, Renditewunsch und Anlagedauer angeben und das Profil
+   festlegen. Einzelne Anlagen lassen sich dort ausschließen.
+5. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 
 Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen
 unter `%LOCALAPPDATA%\Allokations-Navigator` und bleiben bei Updates und bei der Deinstallation
@@ -51,7 +55,9 @@ Unter Windows genügt ein Doppelklick auf **`Monatslauf.bat`** und danach auf
 
 **Dein Portfolio:** im Dashboard unter *Übersicht → Mein Portfolio* je Klasse den heutigen Wert
 eintragen und speichern. Danach zeigen Dashboard und Monatsbericht, ob Handlungsbedarf besteht
-und was zu kaufen oder zu verkaufen ist. Die Datei `portfolio.csv` bleibt auf deinem Rechner.
+und was zu kaufen oder zu verkaufen ist. Die Auftragsliste
+lässt sich als CSV speichern, und zu jeder Klasse steht ein Beispielfonds mit ISIN. Die Datei
+`portfolio.csv` bleibt auf deinem Rechner.
 
 `navigator monthly` läuft ohne Eingriffe durch. Am Ende steht je Schritt der Status
 (`ok`, `Warnung`, `Fehler`, `übersprungen`). Scheitert ein Schritt, laufen die übrigen weiter,
