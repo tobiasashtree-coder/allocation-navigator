@@ -69,6 +69,15 @@ equity_mix: {equity_us: 0.62, equity_europe: 0.22, equity_japan: 0.06, equity_em
 # Positionen unter smallest_position in den übrigen Anlagen ihrer Gruppe auf (E-130).
 equity_split: risiko
 smallest_position: 0.03
+# kompakt (E-142) = wie einfach, aber ab 10 % und mit einem Weltfonds statt vier Aktienregionen.
+# Festgelegt vor dem Backtest vom 29.12.2026: Unter einem Zehntel des Vermögens lohnt der Aufwand
+# einer eigenen Position bei kleinen Beträgen kaum.
+smallest_position_compact: 0.10
+world_fund:
+  name: State Street SPDR MSCI All Country World Investable Market UCITS ETF (Acc)
+  isin: IE00B3YLTY66
+  ter: 0.17
+  note: Enthält Industrie- und Schwellenländer
 exclude: []                     # ausgeschlossene Klassen, z. B. [bitcoin]
 
 constraints:

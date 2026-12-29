@@ -124,5 +124,5 @@ def test_run_backtest_small(config: AppConfig) -> None:
     assert not result.strategies["Voraussicht (nicht umsetzbar)"].implementable
     assert len(result.placebo) == 3
     assert len(result.sensitivity) == 10
-    assert result.n_trials == 11 + 10 + int(custom.backtest.robustness["prior_trials"])
+    assert result.n_trials == 12 + 10 + int(custom.backtest.robustness["prior_trials"])
     assert 0 < result.placebo_p <= 1

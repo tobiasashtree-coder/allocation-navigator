@@ -30,3 +30,5 @@ Thumbs.db
 # Kurs-Notebooks des Nutzers bleiben lokal
 notebooks/reference/*
 !notebooks/reference/.gitkeep
+
+umschichtungen*.json

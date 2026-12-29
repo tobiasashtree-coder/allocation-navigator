@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import csv
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from navigator.allocation.base import WORLD, WORLD_NAME, bundle_world, unbundle_world
 from navigator.allocation.chain import caps_array, rebalance_core
 from navigator.config import AppConfig
 from navigator.formatting import de, pct
@@ -31,11 +34,12 @@ class Portfolio:
     weights: pd.Series
     total: float | None = None
     notes: list[str] = field(default_factory=list)
+    trades: list[dict[str, Any]] = field(default_factory=list)  # bestätigte Umschichtungen
 
 
 def parse_number(text: str) -> float:
     """Zahl in deutscher oder englischer Schreibweise („1.234,56“, „1,234.56“, „12,5 %“)."""
-    raw = re.sub(r"[%€\s\u00a0\u202f']", "", text)
+    raw = re.sub(r"[%€\s\u00a0\u202f']|(?i:EUR(O)?|USD|CHF|GBP)", "", text)
     if not raw:
         return 0.0
     if "," in raw and "." in raw:
@@ -52,6 +56,8 @@ def parse_number(text: str) -> float:
 def asset_key(text: str, config: AppConfig) -> str | None:
     """Kürzel zu einem Kürzel oder Klassennamen (Groß-/Kleinschreibung egal)."""
     wanted = text.strip().casefold()
+    if wanted in (WORLD, WORLD_NAME.casefold(), "aktien weltweit", "weltfonds"):
+        return WORLD
     for key, spec in config.universe.assets.items():
         if wanted in (key.casefold(), spec.name.casefold()):
             return key
@@ -122,7 +128,13 @@ def read_portfolio(path: Path, config: AppConfig) -> Portfolio:
         raise PortfolioError(
             f"{path.name}: unbekannte Klasse(n): {', '.join(unknown)}. Erlaubt sind: {names}."
         )
-    return portfolio_from_values(values, is_amount=col_amount is not None)
+    split = unbundle_world(pd.Series(values, dtype="float64"), config)
+    out = portfolio_from_values(
+        {str(k): float(v) for k, v in split.items()}, is_amount=col_amount is not None
+    )
+    history = path.with_name(path.name.replace("portfolio", "umschichtungen"))
+    out.trades = read_trades(history.with_suffix(".json"))
+    return out
 
 
 def portfolio_from_values(values: dict[str, float], is_amount: bool = True) -> Portfolio:
@@ -154,6 +166,31 @@ class TradePlan:
     turnover: float
     message: str
     notes: list[str] = field(default_factory=list)
+    urgent: bool = False  # jetzt handeln; sonst hat es bis zum Quartalsende Zeit
+    violations: list[str] = field(default_factory=list)  # verletzte Vorgaben des Anlegers
+
+
+def read_trades(path: Path) -> list[dict[str, Any]]:
+    """Bestätigte Umschichtungen; leer, wenn es keine gibt oder die Datei unlesbar ist."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return [{"quartal": str(x["quartal"]), "verkauft": float(x["verkauft"])} for x in data]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def used_turnover(trades: list[dict[str, Any]], asof: pd.Timestamp) -> float:
+    """Im laufenden Quartal schon verkaufter Anteil (E-141)."""
+    due = str(_quarter_end(asof).date())
+    return float(sum(x["verkauft"] for x in trades if x["quartal"] == due))
+
+
+def record_trades(path: Path, asof: pd.Timestamp, sold: float) -> None:
+    """Merkt sich eine ausgeführte Umschichtung für die Quartalsgrenze."""
+    entries = [*read_trades(path), {"quartal": str(_quarter_end(asof).date()), "verkauft": sold}]
+    draft = path.with_suffix(".tmp")
+    draft.write_text(json.dumps(entries, indent=1), encoding="utf-8")
+    draft.replace(path)
 
 
 def _quarter_end(asof: pd.Timestamp) -> pd.Timestamp:
@@ -179,25 +216,37 @@ def drop_small_trades(
 
 
 def trade_plan(
-    portfolio: Portfolio, target: pd.Series, config: AppConfig, asof: pd.Timestamp
+    portfolio: Portfolio,
+    target: pd.Series,
+    config: AppConfig,
+    asof: pd.Timestamp,
 ) -> TradePlan:
-    """Umschichtungsliste mit No-Trade-Band und Umschlaggrenze (E-91)."""
+    """Umschichtungsliste mit No-Trade-Band und Umschlaggrenze (E-91).
+
+    Bestätigte Umschichtungen desselben Quartals zählen auf die Grenze (E-141). Ausgeschlossene
+    Klassen und Überschreitungen von Obergrenzen werden zuerst und vollständig verkauft (E-140).
+    """
+    used = used_turnover(portfolio.trades, asof)
+    held = bundle_world(portfolio.weights.fillna(0.0), config)
+    target = bundle_world(target.fillna(0.0), config)
     out = config.base.outputs["target_weights"]
     band = float(out.get("no_trade_band_pp", 2.0)) / 100.0
     limit = float(out.get("turnover_max_quarter", 0.20))
-    assets = list(target.index) + [a for a in portfolio.weights.index if a not in target.index]
-    cur = portfolio.weights.reindex(assets).fillna(0.0).to_numpy()
+    assets = list(target.index) + [a for a in held.index if a not in target.index]
+    cur = held.reindex(assets).fillna(0.0).to_numpy()
     tgt = target.reindex(assets).fillna(0.0).to_numpy()
     is_cash = np.array([a == "cash" for a in assets])
-    caps = caps_array(config, assets)
-    new = rebalance_core(cur, tgt, caps, band, limit, is_cash)
+    banned = np.array([a in config.base.exclude for a in assets])
+    caps = np.where(banned, 0.0, caps_array(config, assets))
+    forced = cur > caps + 1e-6
+    new = rebalance_core(cur, tgt, caps, band, limit, is_cash, used)
     small = drop_small_trades(new - cur, cur, caps, float(out.get("min_trade_pp", 0.0)) / 100.0)
     dropped = int(((np.abs(new - cur) > 5e-5) & (np.abs(small) <= 5e-5)).sum())
     unbounded, new = new, cur + small
     delta = small
     # Umschlaggrenze aktiv? Vergleich mit dem unbeschränkten Schritt.
     full = rebalance_core(cur, tgt, caps, band, 0.0, is_cash)
-    names = {k: a.name for k, a in config.universe.assets.items()}
+    names = {k: a.name for k, a in config.universe.assets.items()} | {WORLD: WORLD_NAME}
     up = np.where(is_cash, "aufbauen", "kaufen")
     down = np.where(is_cash, "anlegen", "verkaufen")
     table = pd.DataFrame(
@@ -216,7 +265,21 @@ def trade_plan(
     needed = bool((np.abs(delta) > 5e-5).any())
     sells = float(np.where((delta < 0) & ~is_cash, -delta, 0.0).sum())
     notes = []
-    if needed and not np.allclose(full, unbounded, atol=1e-9):
+    violations = []
+    for i in np.flatnonzero(forced):
+        name, share = names.get(assets[i], assets[i]), pct(cur[i])
+        violations.append(
+            f"{name} ({share}) hast du ausgeschlossen."
+            if banned[i]
+            else f"{name} ({share}) liegt über der Obergrenze von {pct(caps[i], 0)}."
+        )
+    capped = not np.allclose(full, unbounded, atol=1e-9)
+    if used > 5e-4:
+        notes.append(
+            f"In diesem Quartal hast du schon {pct(used)} verkauft; für weitere Verkäufe bleiben "
+            f"{pct(max(0.0, limit - used))}."
+        )
+    if needed and capped:
         notes.append(
             f"Die Umschlaggrenze ({pct(limit, 0)} je Quartal) greift: erster Schritt Richtung "
             "Ziel, der Rest folgt in den nächsten Quartalen."
@@ -227,11 +290,18 @@ def trade_plan(
             "sind weggelassen; die übrigen Aufträge gleichen sich aus."
         )
     # Reihenfolge der Ausführung: erst verkaufen, dann kaufen, jeweils das Größte zuerst
-    order = np.lexsort((-np.abs(delta), delta > 5e-5, np.abs(delta) <= 5e-5))
+    order = np.lexsort((-np.abs(delta), ~forced, delta > 5e-5, np.abs(delta) <= 5e-5))
     table = table.iloc[order]
     largest = float(np.abs(tgt - cur).max())
     due = _quarter_end(asof)
-    if not needed:
+    invested = float(np.where(is_cash & (delta < 0), -delta, 0.0).sum())
+    urgent = needed and (bool(forced.any()) or invested >= band or asof == due)
+    if not needed and capped:
+        message = (
+            f"Für dieses Quartal erledigt: Mehr als {pct(limit, 0)} werden je Quartal nicht "
+            f"verkauft. Der nächste Schritt folgt nach dem {due:%d.%m.%Y}."
+        )
+    elif not needed:
         message = (
             f"Kein Handlungsbedarf: Keine Klasse weicht um {de(band * 100, 0)} Prozentpunkte "
             f"oder mehr vom Ziel ab (größte Abweichung {de(largest * 100)} Pp.)."
@@ -241,11 +311,14 @@ def trade_plan(
         when = (
             "Der Stichtag ist ein Quartalsende, also ein regulärer Umschichtungstermin."
             if asof == due
-            else f"Regulärer Umschichtungstermin ist das Quartalsende ({due:%d.%m.%Y})."
+            else "Das solltest du nicht aufschieben; mit den übrigen Aufträgen kannst du bis zum "
+            f"Quartalsende warten ({due:%d.%m.%Y})."
+            if urgent
+            else "Vorher musst du nichts tun."
         )
-        invested = float(np.where(is_cash & (delta < 0), -delta, 0.0).sum())
         what = f"Umschlag {pct(sells)}"
         if invested > 5e-4:
             what += f", Neuanlage aus dem Geldmarkt {pct(invested)}"
-        message = f"Handlungsbedarf: {count} Klassen anpassen, {what}. {when}"
-    return TradePlan(table, needed, sells, message, notes)
+        head = "Handlungsbedarf" if urgent else f"Vorgemerkt für das Quartalsende ({due:%d.%m.%Y})"
+        message = f"{head}: {count} Klassen anpassen, {what}. {when}"
+    return TradePlan(table, needed, sells, message, notes, urgent, violations)

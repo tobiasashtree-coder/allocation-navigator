@@ -241,6 +241,27 @@ zählen als weitere Varianten (`prior_trials` 85).
 | E-138 | Der Backtest speichert Ausschlüsse und Umsetzung. Passt er nicht zur eingestellten Auswahl, steht das neben den Kennzahlen. „Basis ohne Bitcoin“ steht in der Kurztabelle. Die Übersicht fragt einmal, wie umgesetzt werden soll; der Standard bleibt. | Zahlen ausblenden; Standard ändern (entscheidet Tobias). | Die Rendite der Basis hängt spürbar von Bitcoin ab, und das war nur im Bericht zu sehen. |
 | E-139 | Datenlauf: Abbruch nach drei gescheiterten Verbindungen ohne Erfolg, Fortschritt je Reihe, Knopf „Abbrechen“, Probeabruf für den FRED-Schlüssel. Schnappschüsse werden erst vollständig geschrieben und dann ersetzt; ein beschädigter gilt als fehlend. Die Basiswährung ist eine gespeicherte Einstellung. | – | Ohne Internet lief das Laden minutenlang weiter. Ein Absturz beim Schreiben machte die Oberfläche unbenutzbar. |
 
+### 29.12.2026: Befunde einer fünften unabhängigen Prüfung
+
+E-142 stand **vor** dem neuen Backtest fest. Frühere Läufe zählen als Varianten (`prior_trials` 96).
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-140 | Ausgeschlossene Klassen und Überschreitungen von Obergrenzen werden zuerst und vollständig verkauft, auch über die Umschlaggrenze hinaus; sie verbrauchen diese aber. Übersicht und Bericht nennen den Verstoß. Gilt auch im Backtest. | Anteilige Kürzung (bisher). | Eine Vorgabe des Anlegers ist keine Optimierung. Bisher blieben nach dem ersten Schritt 39 % in einer verbotenen Anlage. |
+| E-141 | Bestätigte Umschichtungen werden gemerkt (`umschichtungen.json`) und zählen auf die Grenze von 20 % je Quartal. „Alles ausgeführt“ trägt die neuen Bestände ein. Zwischen den Quartalsenden heißt es „Vorgemerkt“ statt „Handlungsbedarf“, außer bei Verstößen und freiem Geld. | Nur ein Hinweistext. | Wer monatlich handelte, konnte 60 % je Quartal umschichten. Der Backtest handelt nur zum Quartalsende. |
+| E-142 | Vierte Umsetzung „Kompakt“: Positionen unter 10 % gehen in ihrer Gruppe auf, alle Aktienregionen stecken in einem Weltfonds. Die Oberfläche nennt je Umsetzung die tatsächliche Zahl der Positionen. | „Einfach“ verschärfen; feste Musterportfolios. | „Einfach“ versprach wenige Positionen und lieferte 12 bis 15. Unter einem Zehntel lohnt eine eigene Position bei kleinen Beträgen kaum. |
+| E-143 | Unlesbare Einstellungen werden in der Oberfläche gemeldet und vor dem Überschreiben gesichert. Bei kaputter Konfiguration stellt ein Knopf die mitgelieferte wieder her. | Nur Protokoll (bisher). | Ausschlüsse gingen still verloren; eine kaputte Konfiguration war eine Sackgasse. |
+| E-144 | Schalter „Gewerbliche Nutzung“: Quellen nur für private Nutzung (Yahoo, Tiingo, Coin Metrics, AQR, JST) bleiben aus. Das Tool zeigt fehlende Kurse und bietet eine Vorlage für alle Klassen in einer Datei. Fehlt etwas, gibt es keine neue Empfehlung. | Quellen von Hand in `sources.yaml` abschalten (bisher). | Family Offices und Stiftungen brauchen eigene Datenrechte; bisher war der Weg dorthin mühsam. |
+| E-145 | Die Begründung von Methode B nennt das Gedächtnis des Modells, wenn es mehr als die Hälfte des Vorsprungs erklärt, und seit wann das Modell dort steht. Die Kennzahl „Stärke der Anpassung“ heißt „Einigkeit der Methoden“. | Nur Merkmale nennen (bisher). | Die Merkmale erklärten am 30.11.2026 weniger als die Hälfte der Aussage. |
+| E-146 | Beim ersten Start wählt der Nutzer Umsetzung und Makro-Einfluss selbst, ohne Vorauswahl; „Ohne“ steht gleichwertig daneben. Bis dahin gelten die Standards. Offene Aufgaben stehen in der Übersicht vor der Makrolage. | Standard ändern (entscheidet Tobias). | Der Mehrwert der Makro-Anpassung ist nicht belegt; das sollte keine stille Voreinstellung entscheiden. |
+
+**Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
+korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
+(0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt
+frei nur Renditen deutscher Anleihen und Monatsdurchschnitte, die Fonds halten Anleihen der ganzen
+Eurozone. Bessere freie Reihen sind nicht bekannt. Die Reihen bleiben, weil sie nur die Zeit vor den Fonds
+füllen und die laufende Empfehlung nicht berühren; Backtest-Bericht und „Mein Profil“ nennen die Näherung.
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

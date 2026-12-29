@@ -86,6 +86,7 @@ sources:
     priority: 20
     rate_limit_per_min: 40
     license: Yahoo Finance, inoffizielle Schnittstelle, nur private Nutzung
+    private_only: true
     license_url: https://legal.yahoo.com/us/en/yahoo/terms/product-atos/apiforydn/index.html
     note: Primärquelle für Kurse; bricht gelegentlich ohne Vorwarnung, daher Cache und Zweitquelle.
   tiingo:
@@ -95,6 +96,7 @@ sources:
     rate_limit_per_min: 20           # Gratis-Tarif: rund 50 Anfragen je Stunde, 1.000 je Tag;
                                      # ein Lauf braucht etwa 35 (Zweitquelle der US-Proxies)
     license: Tiingo, Gratis-Tarif nur für private Nutzung
+    private_only: true
     license_url: https://www.tiingo.com/about/pricing
     options:
       api_url: https://api.tiingo.com/tiingo/daily
@@ -102,6 +104,7 @@ sources:
     priority: 10
     rate_limit_per_min: 90           # Limit: 10 Anfragen je 6 Sekunden
     license: Coin Metrics Community Data, Creative Commons (CC BY-NC 4.0)
+    private_only: true
     license_url: https://docs.coinmetrics.io/packages/coin-metrics-community-data
     options:
       api_url: https://community-api.coinmetrics.io/v4
@@ -157,6 +160,7 @@ sources:
     rate_limit_per_min: 12
     license: Je Datensatz (French, AQR, Nareit, JST, Shiller); JST und AQR nur nicht-kommerziell
     options:
+      private_only_datasets: [aqr_tsmom, aqr_commodities, jst]
       datasets:
         french_us_factors:
           url: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip

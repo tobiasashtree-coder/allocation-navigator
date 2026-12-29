@@ -103,6 +103,7 @@ def rebalance_core(
     band: float,
     turnover_max: float,
     cash: np.ndarray | None = None,
+    spent: float = 0.0,
 ) -> np.ndarray:
     """Neue Gewichte nach No-Trade-Band und Umschlaggrenze.
 
@@ -111,8 +112,10 @@ def rebalance_core(
     kommt aus den übrigen Klassen, die ohnehin in diese Richtung vom Ziel abweichen, anteilig
     zu ihrem Abstand; keine Klasse entfernt sich dadurch von ihrem Ziel oder überspringt es.
     Freies Geld (Cash über dem Ziel) geht zuerst und vollständig in die Untergewichte; dafür muss
-    nichts verkauft werden (E-136). Umschlag = Verkäufe ohne Cash; darüber hinaus wird der übrige
-    Schritt anteilig gekürzt.
+    nichts verkauft werden (E-136). Noch davor werden Klassen über ihrer Obergrenze vollständig auf
+    ihr Ziel gebracht, auch über die Umschlaggrenze hinaus; ausgeschlossene Klassen haben die
+    Obergrenze null (E-140). Umschlag = Verkäufe ohne Cash; was nach diesen Pflichtverkäufen und
+    nach ``spent`` (im Quartal schon verkauft) übrig ist, begrenzt den restlichen Schritt.
     """
 
     def outside(delta: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -123,6 +126,15 @@ def rebalance_core(
     movers = outside(delta, current)
     if not movers.any():
         return current.copy()
+    over = np.where(current > caps + 1e-9, np.maximum(-delta, 0.0), 0.0)
+    if over.sum() > 1e-12:
+        wanted = np.maximum(delta, 0.0)
+        current = current - over + wanted * min(1.0, float(over.sum() / wanted.sum()))
+        spent += float(over.sum())
+        delta = target - current
+        movers = outside(delta, current)
+        if not movers.any():
+            return np.asarray(current)
     if cash is not None:
         free = np.where(cash, np.maximum(-delta, 0.0), 0.0)
         missing = np.where(cash, 0.0, np.maximum(delta, 0.0))
@@ -144,8 +156,10 @@ def rebalance_core(
     if cash is not None:
         sells = np.where(cash, 0.0, sells)
     turnover = float(sells.sum())
-    if turnover > turnover_max > 0:
-        step = step * turnover_max / turnover
+    if turnover_max > 0:
+        left = max(0.0, turnover_max - spent)
+        if turnover > left:
+            step = step * left / turnover
     return np.asarray(current + step)
 
 
@@ -298,8 +312,8 @@ CONVICTION_NOTE = (
 
 
 def conviction_word(value: float) -> str:
-    """Überzeugung in Worten."""
-    return "gering" if value < 0.35 else "mittel" if value < 0.65 else "hoch"
+    """Einigkeit der Methoden in Worten."""
+    return "kaum" if value < 0.35 else "teilweise" if value < 0.65 else "weitgehend"
 
 
 def clear_view(probs: pd.Series, distance: float = 0.1) -> bool:
@@ -357,15 +371,13 @@ def situation_text(
         return " ".join(parts)
     if unclear:
         parts.append(
-            "Ohne klare Richtung bleibt die Empfehlung nahe an der Basis. Auch die Überzeugung ist "
-            f"{conviction_word(conviction)} ({de(conviction, 2)} von 1)."
-            if conviction < 0.35
-            else "Ohne klare Richtung bleibt die Empfehlung nahe an der Basis. Die Überzeugung ist "
-            f"{conviction_word(conviction)} ({de(conviction, 2)} von 1)."
+            "Ohne klare Richtung bleibt die Empfehlung nahe an der Basis. Die Methoden sind sich "
+            f"{conviction_word(conviction)} einig (Überzeugung {de(conviction, 2)} von 1)."
         )
         return " ".join(parts)
     parts.append(
-        f"Die Überzeugung ist {conviction_word(conviction)} ({de(conviction, 2)} von 1), "
+        f"Die Methoden sind sich {conviction_word(conviction)} einig (Überzeugung "
+        f"{de(conviction, 2)} von 1), "
         + (
             "deshalb bleibt die Empfehlung nahe an der Basis."
             if conviction < 0.35

@@ -106,6 +106,10 @@ def b_drivers(result: MethodBResult, when: pd.Timestamp, top: int = 2) -> pd.Dat
     ).sort_values("Beitrag", ascending=False)
     table.attrs["first"] = result.names[fit_date][first]
     table.attrs["second"] = result.names[fit_date][second]
+    # Vorsprung insgesamt = aktuelle Merkmale + Gedächtnis (Vormonat und Übergänge)
+    lead = float(np.log(max(probs[first], 1e-300)) - np.log(max(probs[second], 1e-300)))
+    table.attrs["memory"] = lead - float(np.nansum(diff))
+    table.attrs["lead"] = lead
     return table.head(top) if top else table
 
 
@@ -120,6 +124,46 @@ def a_drivers(scores: Scores, when: pd.Timestamp, region: str, top: int = 2) -> 
         return table
     table["Betrag"] = table["Beitrag"].abs()
     return table.sort_values("Betrag", ascending=False).head(top)
+
+
+MONTHS = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+]
+
+
+def since(labels: pd.Series, when: pd.Timestamp) -> pd.Timestamp:
+    """Erster Monat, seit dem die Aussage ohne Unterbrechung gilt; nur Werte bis ``when``."""
+    past = labels.loc[:when].dropna()
+    changed = past != past.iloc[-1]
+    start = past.index[-1] if not len(past) else past.index[0]
+    if changed.any():
+        start = past.index[int(np.flatnonzero(changed.to_numpy())[-1]) + 1]
+    return pd.Timestamp(start)
+
+
+def memory_text(result: MethodBResult, when: pd.Timestamp, drivers: pd.DataFrame) -> str:
+    """Satz zum Gedächtnis des Modells, wenn es mehr zählt als die aktuellen Daten (E-145)."""
+    memory, lead = drivers.attrs.get("memory", 0.0), drivers.attrs.get("lead", 0.0)
+    if lead <= 0 or memory <= 0.5 * lead:
+        return ""
+    start = since(result.label, when)
+    if start == when:
+        return "Hauptgrund ist die Lage im Vormonat, denn das Modell wechselt nur langsam. "
+    return (
+        f"Hauptgrund ist das Gedächtnis des Modells: Es steht seit {MONTHS[start.month - 1]} "
+        f"{start.year} dort und wechselt nur bei deutlichen Gegenbelegen. "
+    )
 
 
 def explanation(
@@ -144,10 +188,15 @@ def explanation(
         for row in drivers_a.itertuples(index=False)
     )
     b_name, a_name = STATE_LABELS[label_b], LABELS[regime_a]
+    memory = memory_text(result, when, drivers_b)
     if result.regime.get(when) == regime_a:
-        return f"A und B sehen „{a_name}“. Wichtigste Gründe bei B: {b_text}; bei A: {a_text}."
+        return (
+            f"A und B sehen „{a_name}“. {memory}Aus den aktuellen Daten spricht bei B dafür: "
+            f"{b_text}; bei A: {a_text}."
+        )
     return (
-        f"B sieht „{b_name}“. Wichtigste Gründe: {b_text}. A führt als bestätigtes Umfeld "
-        f"„{a_name}“. Wichtigste Gründe: {a_text}. Ein Wechsel zählt bei A erst, wenn er anhält; "
+        f"B sieht „{b_name}“. {memory}Aus den aktuellen Daten spricht dafür: {b_text}. "
+        f"A führt als bestätigtes Umfeld „{a_name}“. Wichtigste Gründe: {a_text}. Ein Wechsel "
+        "zählt bei A erst, wenn er anhält; "
         "das zurzeit wahrscheinlichste Umfeld kann deshalb ein anderes sein."
     )

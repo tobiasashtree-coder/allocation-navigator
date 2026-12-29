@@ -17,7 +17,7 @@ from typing import Any
 
 import pandas as pd
 
-from navigator.allocation.base import risk_contributions
+from navigator.allocation.base import WORLD, WORLD_NAME, risk_contributions, world_members
 from navigator.allocation.chain import (
     CONVICTION_NOTE,
     NEUTRAL,
@@ -28,7 +28,7 @@ from navigator.allocation.chain import (
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.recommend import BASE_ONLY, Recommendation
 from navigator.config import AppConfig
-from navigator.formatting import de, pct
+from navigator.formatting import de, pct, pp
 from navigator.settings import profile_text
 
 log = logging.getLogger(__name__)
@@ -224,6 +224,7 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         "base_currency": config.currency.base,
         "config_hash": config.config_hash,
         "situation": rec.situation,
+        "confirmed": rec.confirmed,
         "conviction": rec.conviction,
         "strength": {k: v.conviction for k, v in variants.items()},
         "situations": {
@@ -327,6 +328,28 @@ def allocation_table(view: View, variant: str, amount: float | None = None) -> p
     if amount is not None and amount > 0:
         frame.insert(2, "Betrag", frame["Ziel %"] / 100 * amount)
     return frame
+
+
+def bundle_table(table: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
+    """Fasst die Aktienregionen zu einer Zeile zusammen, wenn ein Weltfonds sie abdeckt (E-142)."""
+    members = [a for a in world_members(config) if a in table.index]
+    if not members:
+        return table
+    part = table.loc[members]
+    row = part.select_dtypes("number").sum()
+    gap = float(row["Abweichung Pp."])
+    row["Klasse"] = WORLD_NAME
+    limit = float(config.base.outputs["ampel"]["threshold_pp"])
+    row["Ampel"] = "grün" if gap >= limit else "rot" if gap <= -limit else "gelb"
+    row["Begründung"] = "Vier Regionen in einem Fonds: " + "; ".join(
+        f"{r['Klasse']} {pct(r['Ziel %'] / 100)} ({pp(r['Abweichung Pp.'] / 100)})"
+        for _, r in part.iterrows()
+    )
+    out = table.drop(members)
+    out.loc[WORLD] = row
+    numbers = part.select_dtypes("number").columns
+    out[numbers] = out[numbers].astype(float)
+    return out.sort_values("Ziel %", ascending=False)
 
 
 def latest_debt(history: pd.DataFrame) -> pd.DataFrame:
@@ -501,6 +524,20 @@ def variant_probabilities(view: View, variant: str) -> pd.Series:
     return probs["b" if method == "b" or "a" not in probs.columns else "a"]
 
 
+def confirmed_text(view: View) -> str:
+    """Bestätigtes Umfeld der Methode A neben den Wahrscheinlichkeiten; leer in alten Ständen."""
+    label = str(view.values.get("confirmed") or "")
+    if not label:
+        return ""
+    return (
+        f"Bestätigtes Umfeld nach Methode A: „{label}“. Ein Wechsel gilt erst als bestätigt, "
+        "wenn er "
+        "anhält; das zurzeit wahrscheinlichste Umfeld kann ein anderes sein. Für die Gewichte "
+        "zählen "
+        "die Wahrscheinlichkeiten."
+    )
+
+
 def strength_text(view: View, variant: str) -> str:
     """Ein Satz zur Stärke der Anpassung; die Bedeutung hängt von der Stufe ab."""
     strength = float(view.values["strength"][variant])
@@ -513,7 +550,7 @@ def strength_text(view: View, variant: str) -> str:
             f"Wahrscheinlichkeiten; es zählt der höhere Wert. {CONVICTION_NOTE}"
         )
     return (
-        "Überzeugung (Übereinstimmung von A und B): "
+        "Überzeugung (Einigkeit von A und B): "
         f"{de(view.values['conviction'], 2)} von 1. {CONVICTION_NOTE}"
     )
 

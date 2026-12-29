@@ -17,13 +17,16 @@ from collections.abc import Mapping
 from functools import partial
 from html import escape
 from importlib import resources
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import yaml
 
 from navigator import jobs
+from navigator.allocation.base import WORLD, WORLD_NAME, world_members
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.profile import expected_range, suggest_profile
@@ -48,8 +51,10 @@ from navigator.dashboard.data import (
     agreement,
     choose_level,
     choose_profile,
+    confirm_plan,
     context_from_env,
     funds_table,
+    implementation_counts,
     needs_recompute,
     parse_amounts,
     portfolio_frame,
@@ -60,7 +65,15 @@ from navigator.dashboard.data import (
     scenario,
 )
 from navigator.dashboard.ui import AQUA, BLUE, GREY, INK, ORANGE, QUADRANT_COLORS, YELLOW
-from navigator.data.own import FOLDER, OwnFileError, own_names, read_own
+from navigator.data.own import (
+    FOLDER,
+    US_EQUITY,
+    OwnFileError,
+    missing_own,
+    own_names,
+    read_own,
+    template,
+)
 from navigator.formatting import de, pct, pp
 from navigator.reporting.views import (
     REFERENCE_BACKTEST,
@@ -69,6 +82,7 @@ from navigator.reporting.views import (
     Derivation,
     View,
     allocation_table,
+    bundle_table,
     derivation,
     evidence_text,
     headline,
@@ -83,9 +97,14 @@ from navigator.settings import (
     EQUITY_SPLITS,
     check_exclusions,
     implementation_chosen,
+    level_chosen,
     level_labels,
     level_variant,
+    read_commercial,
+    save_commercial,
+    settings_problem,
 )
+from navigator.setup_app import bundle_dir, restore_config
 
 COLORS = {**QUADRANT_COLORS, "financial_stress": GREY}
 LABELS = {**QUADRANT_LABELS, "financial_stress": "Finanzstress"}
@@ -105,6 +124,11 @@ SHORT = {
     "reflation": "Reflation",
     "deflationary_bust": "Deflat.<br>Rezession",
     "stagflation": "Stagflation",
+}
+SHORT_WORDS = {
+    "Disinflationärer Aufschwung": "Aufschwung",
+    "Reflation / Überhitzung": "Überhitzung",
+    "Deflationäre Rezession": "Rezession",
 }
 LIGHT_STYLE = {
     "grün": "color:#0a8a1c;font-weight:600",
@@ -256,6 +280,12 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             f"Seit dem Stichtag ist ein weiterer Monat abgeschlossen. Für den Stand "
             f"{month_end(None):%d.%m.%Y} bitte links auf „{START}“ klicken."
         )
+    first_step = not ctx.paths.portfolio.exists()  # ohne Portfolio steht die Gewichtung vorn
+    chosen_all = implementation_chosen(ctx.paths) and level_chosen(ctx.config, ctx.paths)
+    if not v.get("scenario") and not chosen_all:
+        ask_choices(ctx, rec)
+    if not v.get("scenario") and not first_step:
+        section_portfolio(ctx, rec, variant, currency)
     left, right = st.columns([1.35, 1], gap="large")
     with left:
         ui.hero(
@@ -292,16 +322,11 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         {
             "Aktienanteil": pct(group_share(ctx, rec, variant, "Aktien")),
             "Anders verteilt als die Basis": pct(v["active_share"][variant]),
-            "Stärke der Anpassung": pct(v["strength"][variant], 0),
+            "Einigkeit der Methoden": pct(v["strength"][variant], 0),
             "Geschätzte Schwankung pro Jahr": pct(v["volatility"][variant]),
             "Prüfungen": "eingehalten" if not failed else "VERLETZT: " + ", ".join(failed),
         }
     )
-    if not v.get("scenario") and not implementation_chosen(ctx.paths):
-        ask_implementation(ctx)
-    first_step = not ctx.paths.portfolio.exists()  # ohne Portfolio steht die Gewichtung vorn
-    if not v.get("scenario") and not first_step:
-        section_portfolio(ctx, rec, variant, currency)
 
     st.markdown("### Empfohlene Gewichtung")
     typed = st.text_input(
@@ -318,10 +343,13 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         st.caption(f"Gerechnet mit {ui.thousands(amount, 2)} {currency}.")
     funds, cost = funds_table(ctx, rec, variant)
     groups = {k: a.group for k, a in ctx.config.universe.assets.items()}
-    st.html(ui.weights_table(allocation_table(rec, variant, amount), groups, currency))
+    weights = bundle_table(allocation_table(rec, variant, amount), ctx.config)
+    st.html(ui.weights_table(weights, groups | {WORLD: "Aktien"}, currency))
     st.caption(
         "Ampel: grün = mindestens 1 Prozentpunkt über der Basis, rot = mindestens 1 darunter, "
-        "Pfeil = Veränderung zum Vormonat. Das Tool setzt eine Methode um; es ist keine "
+        "Pfeil = Veränderung zum Vormonat. Summen und Abweichungen sind einzeln gerundet und "
+        "können "
+        "deshalb um 0,1 abweichen. Das Tool setzt eine Methode um; es ist keine "
         "Anlageberatung."
     )
     with st.expander("Womit umsetzen? Ein Beispiel je Klasse"):
@@ -348,47 +376,74 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
 
 
 IMPLEMENTATION_TEXT = {
-    "risiko": "Bis zu 18 Positionen. Schwellenländer wiegen mehr als die USA, weil sie in zwei "
-    "Umfeldern eingeplant sind.",
-    "markt": "Gleich viele Positionen. Aktien wie im Weltmarkt verteilt: 62 % USA, 22 % Europa, "
-    "10 % Schwellenländer, 6 % Japan.",
-    "einfach": "Wenige Positionen: Aktien wie im Weltmarkt, kleine Posten zusammengelegt. "
-    "Spart Aufwand und Gebühren, vor allem bei kleineren Beträgen.",
+    "risiko": "Schwellenländer wiegen mehr als die USA. Das folgt aus der Bauart (sie sind in zwei "
+    "Umfeldern eingeplant), nicht aus einer besseren Aussicht.",
+    "markt": "Aktien wie im Weltmarkt: 62 % USA, 22 % Europa, 10 % Schwellenländer, 6 % Japan.",
+    "einfach": "Weniger Aufträge, sonst wie Weltmarkt.",
+    "kompakt": "Am einfachsten umzusetzen, passend für kleinere Beträge: Positionen unter 10 % "
+    "gehen in den übrigen ihrer Gruppe auf.",
 }
 
 
-def ask_implementation(ctx: Context) -> None:
-    """Lässt den Nutzer einmal bewusst wählen, wie er umsetzen will (E-138)."""
+def implementation_captions(ctx: Context) -> list[str]:
+    """Erklärung je Umsetzung mit der tatsächlichen Zahl der Positionen."""
+    counts = implementation_counts(ctx)
+    return [
+        (f"Zurzeit {counts[k]} Positionen. " if k in counts else "") + IMPLEMENTATION_TEXT[k]
+        for k in EQUITY_SPLITS
+    ]
+
+
+def ask_choices(ctx: Context, rec: View) -> None:
+    """Lässt den Nutzer einmal bewusst wählen, ohne Vorauswahl (E-138, E-146)."""
     base = ctx.config.base
+    known = level_labels(ctx.config)
     with st.container(border=True):
-        st.markdown("**Einmal festlegen: Wie willst du umsetzen?**")
-        split = st.radio(
-            "Umsetzung",
+        st.markdown("### Zwei Entscheidungen vorab")
+        st.caption(
+            "Beides kannst du später jederzeit ändern. Bis dahin rechnet das Tool vollständig und "
+            "mit zurückhaltendem Makro-Einfluss."
+        )
+        left, right = st.columns(2, gap="large")
+        split = left.radio(
+            "Wie willst du umsetzen?",
             list(EQUITY_SPLITS),
-            index=list(EQUITY_SPLITS).index(base.equity_split),
+            index=None
+            if not implementation_chosen(ctx.paths)
+            else list(EQUITY_SPLITS).index(base.equity_split),
             format_func=lambda k: EQUITY_SPLITS[k],
-            captions=[IMPLEMENTATION_TEXT[k] for k in EQUITY_SPLITS],
-            label_visibility="collapsed",
+            captions=implementation_captions(ctx),
             key="first_split",
         )
-        st.caption(
-            "Der Anteil von Aktien, Anleihen und Sachwerten bleibt gleich. Ändern kannst du das "
-            "jederzeit unter „Mein Profil“."
+        level = right.radio(
+            "Soll die Wirtschaftslage die Gewichte verschieben?",
+            list(known),
+            index=None,
+            format_func=lambda k: known[k],
+            captions=[LEVEL_CHOICE[k] for k in known],
+            key="first_level",
         )
-        if st.button("So umsetzen", type="primary"):
+        right.caption(evidence_text(ctx.view("backtest"), ctx.config, "ab"))
+        if st.button("So einrichten", type="primary", disabled=split is None or level is None):
             try:
                 with st.spinner("Empfehlung wird neu gerechnet …"):
                     choose_profile(ctx, base.profile, base.exclude, str(split))
+                    choose_level(ctx, str(level))
             except ValueError as exc:
                 st.error(str(exc))
             else:
                 st.rerun()
 
 
+LEVEL_CHOICE = {
+    "ohne": "Nur die Basis deines Profils. Am wenigsten Aufwand.",
+    "zurueckhaltend": "Kleine Verschiebungen bei klaren, übereinstimmenden Signalen.",
+    "ausgewogen": "Mittlere Verschiebungen.",
+    "stark": "Große Verschiebungen, höheres Risiko gegenüber der Basis.",
+}
 LEVEL_TEXT = {
     "ohne": "Keine Verschiebung nach der Makrolage: Es gilt die Basis deines Profils.",
-    "zurueckhaltend": "Nur deutliche und übereinstimmende Signale verschieben Gewichte. "
-    "Voreinstellung.",
+    "zurueckhaltend": "Nur deutliche und übereinstimmende Signale verschieben Gewichte.",
     "ausgewogen": "Unsicherheit bremst nur einmal statt zweimal. Im Durchschnitt der "
     "Vergangenheit verschob das rund anderthalbmal so viel.",
     "stark": "Wie „Ausgewogen“, aber jedes Signal wirkt doppelt. Im Durchschnitt der "
@@ -442,12 +497,21 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
     else:
         plan = action_plan(ctx, rec, variant)
         assert plan is not None
-        (st.warning if plan.needed else st.success)(plan.message)
+        for text in plan.violations:
+            st.error(
+                f"**Verstoß gegen deine Vorgaben:** {text} Der Verkauf steht ganz oben und wird "
+                "nicht "
+                "durch die Umschlaggrenze gekürzt."
+            )
+        box = st.warning if plan.urgent else st.info if plan.needed else st.success
+        box(plan.message)
         for note in plan.notes:
             st.caption(note)
         moves = plan.table[plan.table["Aktion"] != "–"] if plan.needed else plan.table
         assets = ctx.config.universe.assets
         isin = {k: a.example.isin for k, a in assets.items() if a.example is not None}
+        if ctx.config.base.world_fund is not None:
+            isin[WORLD] = ctx.config.base.world_fund.isin
         columns = {
             "Klasse": moves["Klasse"],
             "Aktion": moves["Aktion"],
@@ -474,6 +538,14 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
                 file_name=f"Auftragsliste_{rec.values['asof']}.csv",
                 mime="text/csv",
             )
+            if st.button(
+                "Alles ausgeführt: Portfolio aktualisieren",
+                help="Trägt die neuen Gewichte unter „Mein Portfolio“ ein und rechnet die Verkäufe "
+                "auf die Grenze dieses Quartals an.",
+            ):
+                confirm_plan(ctx, rec, plan)
+                st.session_state.pop("portfolio_editor", None)
+                st.rerun()
         else:
             with st.expander("Vergleich Ist und Ziel"):
                 show(trades, {f"Betrag {currency}": 0}, key="trades_table")
@@ -483,7 +555,9 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
     ):
         st.caption(
             f"Heutiger Wert je Klasse in {currency}, oder Prozentwerte, die zusammen 100 ergeben. "
-            f"Gespeichert wird nur auf diesem Rechner (`{ctx.paths.portfolio.name}`)."
+            f"Wer einen Weltfonds hält, trägt ihn bei „{WORLD_NAME}“ ein"
+            + (". " if world_members(ctx.config) else "; er wird auf die Regionen verteilt. ")
+            + f"Gespeichert wird nur auf diesem Rechner (`{ctx.paths.portfolio.name}`)."
         )
         shown = frame.assign(Betrag=[ui.thousands(x, 2) if x else "" for x in frame["Betrag"]])
         edited = st.data_editor(
@@ -631,13 +705,25 @@ def page_debt(ctx: Context) -> None:
     if debt is None:
         st.info("Noch kein Schuldenzyklus. Bitte links auf „Neue Daten laden“ klicken.")
         return
+    countries = [str(c) for c in sorted(debt["country"].unique())]
+    picked = st.multiselect(
+        "Länder im Diagramm",
+        countries,
+        default=[c for c in ("US", "DE", "JP") if c in countries],
+        format_func=lambda c: COUNTRIES.get(c, c),
+        select_all=False,
+        key="debt_countries",
+    )
     fig = go.Figure()
-    for color, (country, frame) in zip(SERIES_COLORS, debt.groupby("country"), strict=False):
+    for color, country in zip(SERIES_COLORS, countries, strict=False):
+        if country not in picked:
+            continue
+        frame = debt[debt["country"] == country]
         fig.add_trace(
             go.Scatter(
                 x=frame["date"],
                 y=frame["score"],
-                name=COUNTRIES.get(str(country), str(country)),
+                name=COUNTRIES.get(country, country),
                 mode="lines",
                 line={"width": 2, "color": color},
             )
@@ -815,7 +901,7 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
     base_notes(ctx, rec)
     st.markdown("### Alle Klassen im Überblick (Prozentpunkte)")
     full = parts.loc[order].rename(columns={**QUADRANT_LABELS, "Overlay": "Schuldenzyklus"}) * 100
-    full = full.rename(columns={"Regime": "Abweichung"})
+    full = full.rename(columns={"Regime": "Abweichung"} | SHORT_WORDS)
     front = ["Basis", "Ziel", "Abweichung"]
     full = full[[*front, *[c for c in full.columns if c not in front]]]
     if not variant.endswith("+overlay"):
@@ -839,7 +925,10 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
         with st.expander("Gegenprobe mit einem Optimierer (ohne Einfluss auf die Empfehlung)"):
             check = rec.tables["optimizer"].reindex(order) * 100
             check.insert(0, "Klasse", [names[a] for a in order])
-            st.caption("„von/bis“ zeigt, wie stark ein Optimierer allein durch Zufall schwankt.")
+            st.caption(
+                "„von/bis“ sind das 5. und 95. Perzentil aus Zufallswiederholungen. Der Wert des "
+                "Optimierers selbst kann außerhalb liegen; das zeigt, wie unzuverlässig er ist."
+            )
             show(check)
     st.markdown(f"### Währungen ({v['base_currency']})")
     st.write(
@@ -871,6 +960,23 @@ BITCOIN_NOTE = (
 )
 
 
+def bitcoin_text(ctx: Context) -> str:
+    """Wirkung von Bitcoin aus demselben Backtest, der in der Tabelle steht."""
+    own = ctx.view("backtest")
+    with_it, without, whose = *REFERENCE_BITCOIN, " beim Profil Ausgeglichen"
+    if own is not None and own.current:
+        summary = own.tables["metrics_test"]
+        if BASE_NO_BITCOIN not in summary.index:
+            return ""
+        with_it = float(summary.loc[BASE, "Rendite p. a."])
+        without = float(summary.loc[BASE_NO_BITCOIN, "Rendite p. a."])
+        whose = ""
+    return (
+        f"Die Rendite seit 2008 enthält Bitcoin; ohne Bitcoin waren es{whose} {pct(without)} statt "
+        f"{pct(with_it)}. "
+    )
+
+
 def reference_backtest(ctx: Context, variant: str) -> None:
     """Mitgelieferter Lauf mit echten Daten, solange kein eigener Backtest vorliegt."""
     st.markdown("### Das Wichtigste seit 2008")
@@ -899,8 +1005,9 @@ def page_backtest(ctx: Context, variant: str) -> None:
     page_title(
         "Backtest",
         "Was die Methode in der Vergangenheit gebracht hätte: Monat für Monat gerechnet, nach "
-        "Kosten und ohne spätere Daten. Einige Reihen liegen nur in heutiger, korrigierter "
-        "Fassung vor.",
+        "Kosten. Jede Entscheidung nutzt nur, was damals bekannt war, mit zwei Ausnahmen: Einige "
+        "Reihen gibt es nur in heutiger, korrigierter Fassung, und wo eine Ersatzreihe an einen "
+        "Fonds anschließt, stammt der Abgleich aus dessen ersten drei Jahren.",
     )
     bt = ctx.view("backtest")
     if bt is None:
@@ -1077,6 +1184,7 @@ def page_data(ctx: Context, rec: View | None) -> None:
     else:
         st.info("Noch kein Prüfbericht. Bitte links auf „Neue Daten laden“ klicken.")
     own_files(ctx)
+    commercial_use(ctx)
     store = PrivateInfraStore(ctx.paths.processed / "private_infra.json")
     pending = [v for v in store.load() if v.status == "pending"]
     st.markdown("**Private Infrastruktur: neu importierte Werte**")
@@ -1093,6 +1201,52 @@ def page_data(ctx: Context, rec: View | None) -> None:
         if cols[2].button("Verwerfen", key=f"no-{value.id}"):
             store.set_status(value.id, "rejected")
             st.rerun()
+
+
+def commercial_use(ctx: Context) -> None:
+    """Gewerbliche Nutzung: private Quellen aus, Liste der fehlenden Kurse, Vorlage (E-144)."""
+    with st.expander("Gewerbliche Nutzung (Family Office, Stiftung, Beratung)"):
+        st.write(
+            "Yahoo Finance, Tiingo, Coin Metrics und AQR erlauben nur private oder nicht "
+            "gewerbliche Nutzung. Mit diesem Schalter ruft das Tool sie nicht mehr ab. Alle Kurse "
+            "kommen dann aus deinen Dateien, zum Beispiel aus einem lizenzierten Datendienst. "
+            "Einzelne Reihen bei FRED gehören Dritten; prüfe deren Bedingungen selbst."
+        )
+        now = read_commercial(ctx.paths)
+        wanted = st.toggle("Gewerbliche Nutzung", value=now, key="commercial_toggle")
+        if wanted != now:
+            save_commercial(ctx.paths, wanted)
+            st.rerun()
+        last = month_end(None)
+        st.download_button(
+            "Vorlage für alle Klassen (alle.csv)",
+            template(ctx.config, last).encode("utf-8-sig"),
+            file_name="alle.csv",
+            mime="text/csv",
+        )
+        st.caption(
+            "Monatsendstände des Gesamtertragsindex eintragen und die Datei in "
+            f"`{ctx.paths.static / FOLDER}` ablegen. Die Währung in der Überschrift lässt sich je "
+            f"Klasse ändern. `{US_EQUITY}.csv` braucht Tageswerte und bleibt eine eigene Datei."
+        )
+        if not now:
+            return
+        try:
+            absent = missing_own(ctx.config, ctx.paths.static)
+        except OwnFileError as exc:
+            st.error(str(exc))
+            return
+        if absent:
+            names = {k: a.name for k, a in ctx.config.universe.assets.items()}
+            names[US_EQUITY] = "S&P 500, Tageswerte"
+            st.warning(
+                f"Es fehlen noch {len(absent)} Reihen: "
+                + ", ".join(f"{names.get(n, n)} (`{n}`)" for n in absent)
+                + ". Vorher ist keine neue Empfehlung möglich. Ausgeschlossene Klassen brauchen "
+                "keine Datei."
+            )
+        else:
+            st.success("Alle nötigen Kurse sind vorhanden.")
 
 
 def own_files(ctx: Context) -> None:
@@ -1118,8 +1272,10 @@ def own_files(ctx: Context) -> None:
             "2. Erste Zeile `Datum;EUR`, danach je Zeile Datum und Gesamtertragsindex. Die zweite "
             "Überschrift nennt die Währung. Für die laufende Empfehlung genügen 61 Monatswerte.\n"
             "3. Links auf „Neue Daten laden“ klicken. Eigene Dateien haben Vorrang.\n"
-            "4. Wer Yahoo und Tiingo gar nicht abrufen will, stellt sie in `config/sources.yaml` "
-            "auf `enabled: false` und legt auch `us_equity_price.csv` ab (S&P 500, Tageswerte)."
+            "4. Wer Yahoo und Tiingo gar nicht abrufen will, schaltet unten „Gewerbliche Nutzung“ "
+            "ein und legt auch `us_equity_price.csv` ab (S&P 500, Tageswerte).\n"
+            "5. Statt vieler Dateien genügt auch eine gemeinsame `alle.csv`; die Vorlage steht "
+            "unten."
         )
         st.caption("Mögliche Dateinamen: " + ", ".join(f"{n}.csv" for n in names))
         st.write("Gefunden: " + (", ".join(found) if found else "keine eigenen Dateien."))
@@ -1217,9 +1373,9 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         )
         st.caption(
             "Rückblick ohne Makro-Anpassung, nach Handelskosten, vor Steuern; bis 2019 teils aus "
-            "Ersatzreihen und deshalb eine Näherung. Die Rendite seit 2008 enthält Bitcoin; ohne "
-            f"Bitcoin waren es beim Profil Ausgeglichen {pct(REFERENCE_BITCOIN[1])} statt "
-            f"{pct(REFERENCE_BITCOIN[0])}. „Grobe Erwartung“ ist der heutige Geldmarktzins plus "
+            "Ersatzreihen und berechneten Anleiherenditen, deshalb eine Näherung. "
+            + bitcoin_text(ctx)
+            + "„Grobe Erwartung“ ist der heutige Geldmarktzins plus "
             "der halbe bis ganze frühere Vorsprung. Beim Vorschlag wird der größte Rückgang um ein "
             "Viertel erhöht, weil die Zukunft schlechter sein kann. Alle Rückgänge sind aus "
             "Monatsendwerten gerechnet; innerhalb eines Monats kann es tiefer gehen. Das ist "
@@ -1252,16 +1408,10 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         list(EQUITY_SPLITS),
         index=list(EQUITY_SPLITS).index(ctx.config.base.equity_split),
         format_func=lambda k: EQUITY_SPLITS[k],
+        captions=implementation_captions(ctx),
         key="split_choice",
     )
-    st.caption(
-        "Nach Risiko bekommen Schwellenländer mehr als die USA, weil sie in zwei Umfeldern "
-        "eingeplant sind. Nach Marktgröße gilt: 62 % USA, 22 % Europa, 10 % Schwellenländer, "
-        "6 % Japan. „Einfach“ legt außerdem Positionen unter "
-        f"{pct(ctx.config.base.smallest_position, 0)} mit anderen Anlagen derselben "
-        "Gruppe zusammen; das spart Aufwand und Gebühren. Die Anteile von Aktien, Anleihen "
-        "und Sachwerten bleiben immer gleich."
-    )
+    st.caption("Die Anteile von Aktien, Anleihen und Sachwerten bleiben bei jeder Wahl gleich.")
     currencies = ctx.config.currency.supported
     currency = st.selectbox(
         "Basiswährung",
@@ -1349,13 +1499,37 @@ PAGES = [
 ]
 
 
+def broken_config(exc: Exception) -> None:
+    """Ausweg, wenn eine Datei in ``config`` nicht mehr lesbar ist (E-143)."""
+    log.exception("Konfiguration nicht lesbar")
+    st.error(
+        "Eine Datei im Ordner „config“ ist beschädigt oder enthält einen ungültigen Wert. Daten, "
+        "Portfolio und Schlüssel sind davon nicht betroffen."
+    )
+    root = Path(os.environ.get("NAVIGATOR_ROOT") or Path.cwd())
+    bundle = bundle_dir()
+    if bundle.resolve() == root.resolve():
+        st.write("Bitte die Datei im Projektordner berichtigen.")
+    elif st.button("Mitgelieferte Konfiguration wiederherstellen", type="primary"):
+        restore_config(root, bundle)
+        st.rerun()
+    else:
+        st.caption("Deine geänderten Dateien bleiben daneben als Sicherung (.bak) erhalten.")
+    with st.expander("Einzelheiten"):
+        st.code(str(exc)[:2000], language=None)
+
+
 def main() -> None:
     st.set_page_config(page_title="Allokations-Navigator", layout="wide")
     ui.apply_style()
     if not allowed_request(st.context.headers.get("Host"), st.query_params.get("t")):
         st.error("Kein Zugriff. Bitte das Programm über sein Symbol starten.")
         return
-    ctx = context_from_env()
+    try:
+        ctx = context_from_env()
+    except (ValueError, OSError, yaml.YAMLError) as exc:
+        broken_config(exc)
+        return
     ui.brand()
     rec = ctx.view("recommend")
     if needs_setup(ctx):
@@ -1411,7 +1585,10 @@ def main() -> None:
             f"„{variant_label(str(rec.values['main']))}“."
         )
         variant = str(rec.values["main"])
-    if rec is not None and not rec.values.get("scenario") and needs_recompute(ctx, rec):
+    problem = settings_problem(ctx.paths)
+    if problem:
+        st.error(problem)
+    elif rec is not None and not rec.values.get("scenario") and needs_recompute(ctx, rec):
         st.warning("Das Ergebnis gehört noch zu einem anderen Anlegerprofil.")
         if st.button("Mit meinem Profil neu rechnen", type="primary"):
             try:

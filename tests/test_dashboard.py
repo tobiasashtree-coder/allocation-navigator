@@ -67,7 +67,10 @@ def _overview(at: AppTest) -> pd.Series:
     pages = [e.proto.body for e in at.get("html")]
     page = next(p for p in pages if "data-asset" in p)
     found = re.findall(r'nv-name">([^<]+)<.*?nv-target">([\d,]+) %', page)
-    return pd.Series({unescape(k): float(v.replace(",", ".")) for k, v in found})
+    names = [unescape(k).replace("\u2060", "").replace("\u00a0", " ") for k, _ in found]
+    return pd.Series(
+        {k: float(v.replace(",", ".")) for k, (_, v) in zip(names, found, strict=True)}
+    )
 
 
 def _cli_targets(paths: ProjectPaths) -> pd.DataFrame:

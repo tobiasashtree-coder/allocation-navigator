@@ -263,6 +263,11 @@ def thousands(value: float, digits: int = 0) -> str:
     return f"{round(float(value), digits) + 0.0:,.{digits}f}".translate(str.maketrans(",.-", ".,−"))
 
 
+def _unbroken(name: str) -> str:
+    """Klassenname ohne Umbruch in Angaben wie „1–3 J.“."""
+    return name.replace("–", "\u2060–\u2060").replace(" J.", "\u00a0J.")
+
+
 def weights_table(table: pd.DataFrame, groups: Mapping[str, str], currency: str) -> str:
     """Zielgewichte nach Gruppen mit Balken, Basisstrich und aufklappbarer Begründung.
 
@@ -300,7 +305,7 @@ def weights_table(table: pd.DataFrame, groups: Mapping[str, str], currency: str)
             cls = {"grün": "up", "rot": "down"}.get(light.split(" ")[0], "")
             out.append(
                 f'<details data-asset="{escape(str(asset))}"><summary class="nv-row">'
-                f'<span class="nv-name">{escape(str(row["Klasse"]))}</span>'
+                f'<span class="nv-name">{escape(_unbroken(str(row["Klasse"])))}</span>'
                 f'<span class="nv-bar opt"><i style="width:{row["Ziel %"] / top * 100:.2f}%"></i>'
                 f'<b style="left:{row["Basis %"] / top * 100:.2f}%"></b></span>'
                 + cells(row.to_dict(), "nv-target")

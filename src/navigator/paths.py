@@ -89,6 +89,11 @@ class ProjectPaths:
         """Aktuelles Portfolio des Nutzers (bleibt lokal, nicht in Git)."""
         return self.root / ("portfolio_demo.csv" if self.demo else "portfolio.csv")
 
+    @property
+    def trades(self) -> Path:
+        """Als ausgeführt bestätigte Umschichtungen (bleiben lokal, nicht in Git)."""
+        return self.root / ("umschichtungen_demo.json" if self.demo else "umschichtungen.json")
+
     def ensure(self) -> None:
         """Legt alle Datenverzeichnisse an; nur in einem Projektordner, nie irgendwo sonst."""
         if not (self.config / "universe.yaml").exists():

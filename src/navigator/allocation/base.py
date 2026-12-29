@@ -173,18 +173,63 @@ def split_equity(weights: pd.Series, config: AppConfig) -> pd.Series:
     return out
 
 
+WORLD = "equity_world"
+WORLD_NAME = "Aktien weltweit (ein Fonds)"
+
+
+def world_members(config: AppConfig) -> list[str]:
+    """Aktienregionen, die ein Weltfonds abdeckt; leer, wenn nicht so umgesetzt wird (E-142).
+
+    Ist eine Region ausgeschlossen, passt kein Weltfonds; dann bleiben die Regionen einzeln.
+    """
+    regions = list(config.base.equity_mix)
+    if config.base.equity_split != "kompakt" or set(regions) & set(config.base.exclude):
+        return []
+    return regions
+
+
+def bundle_world(weights: pd.Series, config: AppConfig) -> pd.Series:
+    """Fasst die Aktienregionen zu einer Position zusammen, wenn ein Weltfonds sie abdeckt."""
+    members = [a for a in world_members(config) if a in weights.index]
+    if not members:
+        return weights
+    out = weights.drop(members)
+    out[WORLD] = float(weights[members].fillna(0.0).sum())
+    return out
+
+
+def unbundle_world(weights: pd.Series, config: AppConfig) -> pd.Series:
+    """Verteilt die Position „Aktien weltweit“ nach Marktgröße auf die Regionen."""
+    if WORLD not in weights.index:
+        return weights
+    mix = pd.Series(config.base.equity_mix, dtype="float64")
+    share = float(weights[WORLD]) * mix / mix.sum()
+    return weights.drop(WORLD).add(share, fill_value=0.0)
+
+
+def position_count(weights: pd.Series, config: AppConfig) -> int:
+    """Zahl der Positionen, die man tatsächlich hält."""
+    return int((bundle_world(weights.fillna(0.0), config) > 5e-5).sum())
+
+
 def merge_small(base: BaseAllocation, config: AppConfig) -> BaseAllocation:
     """Legt kleine Positionen innerhalb ihrer Gruppe zusammen, wenn so eingestellt (E-130).
 
     Die Anteile von Aktien, Anleihen, Sachwerten und Diversifikatoren bleiben gleich; die letzte
     Position einer Gruppe bleibt immer erhalten.
     """
-    if config.base.equity_split != "einfach":
+    limits = {
+        "einfach": config.base.smallest_position,
+        "kompakt": config.base.smallest_position_compact,
+    }
+    limit = limits.get(config.base.equity_split)
+    if limit is None:
         return base
     groups = {k: a.group for k, a in config.universe.assets.items()}
+    world = world_members(config)  # ein Fonds: Die Regionen darin sind keine kleinen Positionen
     weights = base.weights[base.weights > 0].copy()
     while True:
-        small = weights[weights < config.base.smallest_position].sort_values()
+        small = weights[(weights < limit) & ~weights.index.isin(world)].sort_values()
         found = None
         for name in small.index:
             rest = [a for a in weights.index if groups[a] == groups[name] and a != name]

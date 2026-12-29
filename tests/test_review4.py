@@ -151,12 +151,16 @@ def test_overview_asks_once_how_to_implement(
     monkeypatch.setenv("NAVIGATOR_DEMO", "1")
     assert not implementation_chosen(context_from_env().paths)
     at = AppTest.from_file(str(APP), default_timeout=120).run()
+    assert at.radio(key="first_split").value is None, "keine stille Vorauswahl"
+    assert next(b for b in at.button if b.label == "So einrichten").disabled
     at.radio(key="first_split").set_value("einfach").run()
-    next(b for b in at.button if b.label == "So umsetzen").click().run()
+    at.radio(key="first_level").set_value("ohne").run()
+    next(b for b in at.button if b.label == "So einrichten").click().run()
     assert not at.exception, at.exception
     ctx = context_from_env()
     assert ctx.config.base.equity_split == "einfach" and implementation_chosen(ctx.paths)
-    assert all(b.label != "So umsetzen" for b in at.button)
+    assert ctx.config.base.outputs["main_variant"] == "ohne"
+    assert all(b.label != "So einrichten" for b in at.button)
 
 
 # --------------------------------------------------------------------- Datenlauf (E-139)

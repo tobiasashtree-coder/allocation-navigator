@@ -11,11 +11,21 @@ from pathlib import Path
 
 import pandas as pd
 
+from navigator.allocation.base import (
+    WORLD,
+    WORLD_NAME,
+    bundle_world,
+    position_count,
+    profile_base,
+    unbundle_world,
+    world_members,
+)
 from navigator.allocation.portfolio import (
     TradePlan,
     parse_number,
     portfolio_from_values,
     read_portfolio,
+    record_trades,
     trade_plan,
     write_portfolio,
 )
@@ -24,6 +34,7 @@ from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths, project_paths
 from navigator.reporting.views import View, load_view, recommendation_view, snapshot_path
 from navigator.settings import (
+    EQUITY_SPLITS,
     apply_settings,
     level_variant,
     save_level,
@@ -72,7 +83,12 @@ def portfolio_frame(ctx: Context) -> tuple[pd.DataFrame, str | None]:
             values |= {str(k): float(v) * scale for k, v in portfolio.weights.items()}
         except ValueError as exc:
             error = str(exc)
-    names = {k: a.name for k, a in ctx.config.universe.assets.items()}
+    names = {k: a.name for k, a in ctx.config.universe.assets.items()} | {WORLD: WORLD_NAME}
+    if world_members(ctx.config):  # ein Weltfonds ersetzt die Zeilen der Regionen
+        bundled = bundle_world(pd.Series(values), ctx.config)
+        values = {WORLD: float(bundled[WORLD])} | {k: values[k] for k in values if k in bundled}
+    else:
+        values = {WORLD: 0.0} | values
     frame = pd.DataFrame(
         {"Klasse": [names[k] for k in values], "Betrag": list(values.values())},
         index=pd.Index(list(values), name="asset"),
@@ -82,7 +98,8 @@ def portfolio_frame(ctx: Context) -> tuple[pd.DataFrame, str | None]:
 
 def save_portfolio(ctx: Context, frame: pd.DataFrame) -> None:
     """Speichert die Eingabetabelle als ``portfolio.csv`` im Projektordner."""
-    values = {str(k): float(v) for k, v in frame["Betrag"].fillna(0.0).items()}
+    split = unbundle_world(frame["Betrag"].fillna(0.0).astype(float), ctx.config)
+    values = {str(k): float(v) for k, v in split.items()}
     portfolio_from_values(values)  # prüft, dass etwas eingetragen ist
     write_portfolio(ctx.paths.portfolio, values, ctx.config)
     refresh_report(ctx)
@@ -163,19 +180,22 @@ def choose_profile(
 
 def funds_table(ctx: Context, view: View, variant: str) -> tuple[pd.DataFrame, float | None]:
     """Beispielfonds je Klasse mit Zielgewicht; dazu die gewichteten laufenden Kosten in %."""
-    weights = view.tables["targets"][variant]
+    weights = bundle_world(view.tables["targets"][variant].fillna(0.0), ctx.config)
     rows, cost, covered = [], 0.0, 0.0
     for asset in weights.sort_values(ascending=False).index:
         weight = float(weights[asset])
         if weight < 5e-5:
             continue
-        spec = ctx.config.universe.assets[str(asset)]
-        item = spec.example
+        if asset == WORLD:
+            name, item = WORLD_NAME, ctx.config.base.world_fund
+        else:
+            spec = ctx.config.universe.assets[str(asset)]
+            name, item = spec.name, spec.example
         if item is not None and item.ter is not None:
             cost, covered = cost + weight * item.ter, covered + weight
         rows.append(
             {
-                "Klasse": spec.name,
+                "Klasse": name,
                 "Ziel %": weight * 100,
                 "ISIN": item.isin if item else "–",
                 "Kosten % p. a.": de(item.ter, 2) if item and item.ter is not None else "–",
@@ -212,12 +232,44 @@ def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
     """Umschichtungsliste zum gespeicherten Portfolio; ``None`` ohne Portfolio."""
     if not ctx.paths.portfolio.exists():
         return None
+    asof = pd.Timestamp(str(rec.values["asof"]))
     return trade_plan(
         read_portfolio(ctx.paths.portfolio, ctx.config),
         rec.tables["targets"][variant],
         ctx.config,
-        pd.Timestamp(str(rec.values["asof"])),
+        asof,
     )
+
+
+def confirm_plan(ctx: Context, rec: View, plan: TradePlan) -> None:
+    """Übernimmt ausgeführte Aufträge: neues Portfolio, Anrechnung auf das Quartal (E-141)."""
+    portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+    new = unbundle_world(plan.table["Neu"].astype(float), ctx.config) * (portfolio.total or 100.0)
+    write_portfolio(ctx.paths.portfolio, {str(k): float(v) for k, v in new.items()}, ctx.config)
+    record_trades(ctx.paths.trades, pd.Timestamp(str(rec.values["asof"])), plan.turnover)
+    refresh_report(ctx)
+
+
+def implementation_counts(ctx: Context) -> dict[str, int]:
+    """Zahl der Positionen je Umsetzung mit den Daten des letzten Laufs; leer ohne Lauf."""
+    from navigator.allocation.recommend import RecommendInputs, current_returns, inputs_folder
+
+    rec = ctx.view("recommend")
+    inputs = RecommendInputs.load(inputs_folder(ctx.paths))
+    if rec is None or inputs is None:
+        return {}
+    out = {}
+    base = ctx.config.base
+    for split in EQUITY_SPLITS:
+        config = with_choice(ctx.config, base.profile, base.exclude, split)
+        try:
+            known, _ = current_returns(
+                inputs.returns, config, pd.Timestamp(str(rec.values["asof"]))
+            )
+            out[split] = position_count(profile_base(known, config).weights, config)
+        except ValueError:
+            return {}
+    return out
 
 
 def context_from_env() -> Context:

@@ -30,6 +30,7 @@ from navigator.allocation.recommend import (
     variant_label,
 )
 from navigator.config import AppConfig
+from navigator.data.own import OwnFileError, missing_own, own_or_excluded
 from navigator.data.pipeline import FetchResult, NoConnectionError
 from navigator.data.validate import markdown_table
 from navigator.formatting import de, pct
@@ -38,6 +39,8 @@ from navigator.reporting.html import render_html
 from navigator.reporting.views import (
     View,
     allocation_table,
+    bundle_table,
+    confirmed_text,
     evidence_text,
     load_view,
     shown_phases,
@@ -46,7 +49,7 @@ from navigator.reporting.views import (
     variant_probabilities,
 )
 from navigator.runlog import utc_now, write_run
-from navigator.settings import profile_text, variant_level
+from navigator.settings import profile_text, read_commercial, variant_level
 
 STEPS = {
     "Datenabruf": "Daten laden",
@@ -117,7 +120,7 @@ class MonthlyRun:
             # Erwartete Fehler tragen eine verständliche Meldung, andere nennen ihren Typ.
             detail = (
                 str(exc)
-                if isinstance(exc, NoConnectionError)
+                if isinstance(exc, (NoConnectionError, OwnFileError))
                 else traceback.format_exception_only(type(exc), exc)[-1].strip()
             )
             self.steps.append(Step(name, "Fehler", time.monotonic() - start, detail))
@@ -162,8 +165,23 @@ def run_monthly(
                     "Datenabruf", detail=f"{done} von {total} Reihen", share=done / max(1, total)
                 )
 
+        covered: set[str] = set()
+        if read_commercial(paths):  # E-144: Kurse kommen ganz aus eigenen Dateien
+            if absent := missing_own(config, paths.static):
+                raise OwnFileError(
+                    "Bei gewerblicher Nutzung kommen alle Kurse aus eigenen Dateien. Es fehlen: "
+                    + ", ".join(absent)
+                    + ". Auf der Seite „Daten“ gibt es eine Vorlage für alle Klassen."
+                )
+            covered = own_or_excluded(config, paths.static)
         results = update_data(config, paths, on_progress=tell)
-        missing = [r.key for r in results if r.status == "fehlgeschlagen" and not r.optional]
+        missing = [
+            r.key
+            for r in results
+            if r.status == "fehlgeschlagen"
+            and not r.optional
+            and not (r.key.startswith("asset.") and r.key.split(".")[1] in covered)
+        ]
         optional = [r for r in results if r.status == "fehlgeschlagen" and r.optional]
         stale = [r for r in results if r.status == "veraltet"]
         if missing:
@@ -363,7 +381,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             lines += [f"> **Daten nicht vollständig aktuell.** {notes}", ""]
         lines += ["## Lage", "", str(situation), ""]
         lines += [evidence_text(_load_view(paths.reports, "backtest"), config, variant), ""]
-        table = allocation_table(view, variant).set_index("Klasse")
+        table = bundle_table(allocation_table(view, variant), config).set_index("Klasse")
         previous = previous_snapshot(paths.reports, asof)
         if previous is not None and f"detail:{variant}" in previous.tables:
             before = previous.tables[f"detail:{variant}"].set_index("Klasse")["Ziel"] * 100
@@ -406,6 +424,8 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             "## Regime",
             "",
             markdown_table((probs * 100).rename_axis("Umfeld"), "{:.0f}"),
+            confirmed_text(view),
+            "",
             strength_text(view, variant),
             "",
         ]

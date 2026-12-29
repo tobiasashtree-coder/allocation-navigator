@@ -12,6 +12,7 @@ from navigator.data.pit import PitStore
 from navigator.data.validate import markdown_table
 from navigator.features.market import feature_matrix
 from navigator.features.scores import GLOBAL
+from navigator.formatting import pct
 from navigator.paths import ProjectPaths
 from navigator.regimes.compare import (
     STATE_LABELS,
@@ -132,6 +133,15 @@ def current_comparison(cmp: Comparison) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("Quadrant")
 
 
+def likely_a(cmp: Comparison, when: pd.Timestamp) -> str:
+    """Wahrscheinlichstes Umfeld der Methode A zum Stichtag, unabhängig von der Bestätigung."""
+    probs = cmp.a.regimes[COMPARE_REGION][[f"p_{q}" for q in QUADRANTS]].loc[when]
+    if probs.isna().all():
+        return "–"
+    top = str(probs.astype(float).idxmax())
+    return f"{LABELS[top.removeprefix('p_')]} ({pct(float(probs[top]), 0)})"
+
+
 def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tuple[Path, Path]:
     """Bericht zu Methode B und dem Vergleich mit A (Markdown, CSV)."""
     paths.reports.mkdir(parents=True, exist_ok=True)
@@ -152,7 +162,9 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
         lines += [
             f"## Stand {when:%Y-%m-%d}",
             "",
-            f"- Methode A (USA und Eurozone): **{LABELS.get(regime_a, '–')}**",
+            f"- Methode A (USA und Eurozone), bestätigtes Umfeld: **{LABELS.get(regime_a, '–')}**; "
+            f"zurzeit am wahrscheinlichsten: {likely_a(cmp, when)}. Ein Wechsel gilt erst als "
+            "bestätigt, wenn er anhält.",
             f"- Methode B (HMM): **{STATE_LABELS.get(cmp.b.label[when], '–')}**",
             f"- Überzeugung (1 − Totalvariationsdistanz): **{cmp.conviction[when]:.2f}**. "
             "Methode B kennt nur US-Daten; läuft die Eurozone anders, sinkt der Wert "
@@ -175,6 +187,10 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
                 f'„{STATE_LABELS[drivers.attrs["second"]]}" (positiv = spricht für den ersten).',
                 "",
                 markdown_table(drivers.set_index("Merkmal"), "{:+.2f}"),
+                f"Gedächtnis des Modells (Vormonat und Übergänge): "
+                f"{drivers.attrs['memory']:+.2f}; Vorsprung insgesamt "
+                f"{drivers.attrs['lead']:+.2f}.",
+                "",
             ]
         lines += [
             "## Übergangsmatrix des aktuellen Modells",

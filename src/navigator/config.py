@@ -70,6 +70,7 @@ class SourceConfig(StrictModel):
     license: str = ""
     license_url: str = ""
     commercial_use: bool = False
+    private_only: bool = False  # ausdrücklich nur private oder nicht gewerbliche Nutzung
     note: str = ""
     options: dict[str, Any] = Field(default_factory=dict)
 
@@ -410,8 +411,10 @@ class BaseAllocationConfig(StrictModel):
     profile: str = "ausgeglichen"
     equity_mix: dict[str, float] = Field(default_factory=dict)
     exclude: list[str] = Field(default_factory=list)
-    equity_split: Literal["risiko", "markt", "einfach"] = "risiko"
+    equity_split: Literal["risiko", "markt", "einfach", "kompakt"] = "risiko"
     smallest_position: float = 0.03  # nur bei equity_split „einfach“
+    smallest_position_compact: float = 0.10  # nur bei equity_split „kompakt“
+    world_fund: FundExample | None = None  # Beispiel für alle Aktienregionen in einem Fonds
 
     @property
     def chosen_profile(self) -> Profile:

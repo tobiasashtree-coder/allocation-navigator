@@ -82,6 +82,21 @@ def prepare_home(home: Path, bundle: Path) -> list[str]:
     return notes
 
 
+def restore_config(home: Path, bundle: Path) -> list[str]:
+    """Setzt geänderte Konfigurationsdateien auf die mitgelieferte Fassung; eigene als ``.bak``."""
+    done = []
+    for file in sorted((bundle / "config").glob("*.yaml")):
+        own = home / "config" / file.name
+        if own.exists() and _digest(own) == _digest(file):
+            continue
+        if own.exists() and own.resolve() != file.resolve():
+            shutil.copyfile(own, own.with_name(f"{own.stem}.eigene-{date.today():%Y-%m-%d}.bak"))
+        own.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, own)
+        done.append(file.name)
+    return done
+
+
 # --------------------------------------------------------------------- API-Schlüssel
 def read_keys(home: Path) -> dict[str, str]:
     """Gespeicherte Schlüssel aus ``.env`` (nur vorhandene)."""

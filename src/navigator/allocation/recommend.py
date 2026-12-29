@@ -159,6 +159,7 @@ class Recommendation:
     currency_risk: float
     exposure: dict[str, float]
     trades: TradePlan | None = None
+    confirmed: str = ""  # bestätigtes Umfeld der Methode A
     cash_rate: float = float("nan")  # Geldmarkt in Basiswährung, pro Jahr, letzte 3 Monate
     notes: list[str] = field(default_factory=list)
 
@@ -376,9 +377,11 @@ def run_recommendation(
 # --------------------------------------------------------------------- Bericht
 def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
     """Umschichtungsliste als Markdown."""
-    lines = [trades.message, ""]
+    lines = [f"**Verstoß gegen deine Vorgaben:** {v}" for v in trades.violations]
+    lines += [""] if lines else []
+    lines += [trades.message, ""]
     if trades.needed:
-        t = trades.table[trades.table["Aktion"] != "–"].sort_values("Änderung")
+        t = trades.table[trades.table["Aktion"] != "–"]  # Reihenfolge der Ausführung
         shown = pd.DataFrame(
             {
                 "Klasse": t["Klasse"],
@@ -528,7 +531,8 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
             index=pd.Index([names.get(a, a) for a in risky], name="Klasse"),
         )
         lines += [
-            f"**Optimierer:** Black-Litterman mit denselben Sichten; „von/bis“ ist die Spanne aus "
+            "**Optimierer:** Black-Litterman mit denselben Sichten; „von/bis“ sind das 5. und "
+            "95. Perzentil aus "
             f"{o.simulations} Resampling-Läufen und zeigt, wie unsicher ein Optimierer wäre.",
             "",
             markdown_table(check, "{:.1f}"),
@@ -810,6 +814,8 @@ def recommend_from(
         inputs.a[["growth", "inflation"]],
     )
     rec.notes += notes
+    confirmed = inputs.a["regime"].loc[:end].dropna()
+    rec.confirmed = QUADRANT_LABELS.get(str(confirmed.iloc[-1]), "") if len(confirmed) else ""
     for variant in rec.variants.values():
         variant.target.checks["Daten aktuell"] = not notes
     return rec

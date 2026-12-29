@@ -23,9 +23,10 @@ FILE_NAME = "einstellungen.json"
 NO_TILT = "ohne"
 """Stufe „Ohne“: keine Makro-Anpassung."""
 EQUITY_SPLITS = {
-    "risiko": "Alle Anlagen, Aktienregionen nach Risiko (Voreinstellung)",
-    "markt": "Alle Anlagen, Aktienregionen nach Marktgröße",
-    "einfach": "Einfach: Aktien nach Marktgröße, kleine Positionen zusammengelegt",
+    "risiko": "Vollständig: alle Anlagen, Aktienregionen nach Risiko",
+    "markt": "Weltmarkt: alle Anlagen, Aktienregionen nach Marktgröße",
+    "einfach": "Einfach: wie Weltmarkt, Positionen unter 3 % zusammengelegt",
+    "kompakt": "Kompakt: wenige Fonds, Aktien in einem Weltfonds",
 }
 
 
@@ -63,7 +64,27 @@ def _read(paths: ProjectPaths) -> dict[str, Any]:
     return data
 
 
+def settings_problem(paths: ProjectPaths) -> str | None:
+    """Meldung, wenn die gespeicherten Einstellungen nicht lesbar sind (E-143)."""
+    path = settings_file(paths)
+    if not path.exists():
+        return None
+    try:
+        if isinstance(json.loads(path.read_text(encoding="utf-8")), dict):
+            return None
+    except (OSError, ValueError):
+        pass
+    return (
+        "Deine gespeicherten Einstellungen sind nicht lesbar. Profil, Ausschlüsse, Umsetzung und "
+        "Makro-Einfluss stehen deshalb auf der Voreinstellung. Bitte unter „Mein Profil“ neu "
+        "festlegen und vorher nicht handeln. Die beschädigte Datei bleibt als Sicherung erhalten."
+    )
+
+
 def _write(paths: ProjectPaths, **changes: Any) -> None:
+    if settings_problem(paths):
+        path = settings_file(paths)
+        path.replace(path.with_suffix(".defekt.json"))
     text = json.dumps(_read(paths) | changes, ensure_ascii=False, indent=1)
     draft = settings_file(paths).with_suffix(".tmp")
     draft.write_text(text, encoding="utf-8")
@@ -130,6 +151,8 @@ def profile_text(config: AppConfig) -> str:
         out += ", Aktienregionen nach Marktgröße"
     elif base.equity_split == "einfach":
         out += ", einfache Umsetzung"
+    elif base.equity_split == "kompakt":
+        out += ", kompakte Umsetzung"
     return out
 
 
@@ -143,6 +166,35 @@ def read_currency(config: AppConfig, paths: ProjectPaths) -> str | None:
     """Gespeicherte Basiswährung oder ``None`` (Konfiguration gilt)."""
     value = _read(paths).get("waehrung")
     return value if value in config.currency.supported else None
+
+
+def read_commercial(paths: ProjectPaths) -> bool:
+    """Gewerbliche Nutzung: Quellen nur für private Nutzung bleiben aus (E-144)."""
+    return _read(paths).get("gewerblich") is True
+
+
+def save_commercial(paths: ProjectPaths, value: bool) -> None:
+    """Speichert die Art der Nutzung."""
+    _write(paths, gewerblich=bool(value))
+
+
+def without_private_sources(config: AppConfig) -> AppConfig:
+    """Konfiguration ohne Quellen, die ausdrücklich nur privat genutzt werden dürfen."""
+    out = config.model_copy(deep=True)
+    for source in out.sources.sources.values():
+        if source.private_only:
+            source.enabled = False
+    static = out.sources.sources.get("static")
+    if static is not None:
+        blocked = set(static.options.get("private_only_datasets", []))
+        datasets = static.options.get("datasets", {})
+        static.options["datasets"] = {k: v for k, v in datasets.items() if k not in blocked}
+    return out
+
+
+def level_chosen(config: AppConfig, paths: ProjectPaths) -> bool:
+    """Hat der Nutzer den Makro-Einfluss schon gewählt?"""
+    return read_level(config, paths) is not None
 
 
 def implementation_chosen(paths: ProjectPaths) -> bool:
@@ -207,6 +259,8 @@ def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
     profile, exclude = read_profile(config, paths)
     split = read_equity_split(paths)
     currency = read_currency(config, paths)
+    if read_commercial(paths):
+        config = without_private_sources(config)
     if level is None and profile is None and not exclude and split is None and currency is None:
         return config
     out = config.model_copy(deep=True)

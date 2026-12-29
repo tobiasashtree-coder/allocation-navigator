@@ -39,6 +39,7 @@ BASE_NO_BITCOIN = "Basis ohne Bitcoin"
 BASE_SPLITS = {
     "markt": "Basis, Aktienregionen nach Marktgröße",
     "einfach": "Basis, einfache Umsetzung",
+    "kompakt": "Basis, kompakte Umsetzung",
 }
 
 # Zentrale Parameter der Empfehlungskette: Bezeichnung -> Pfade in base.outputs
@@ -144,7 +145,7 @@ def run_backtest(
     add(BASE, decider.static_base)
     add(MAIN, decider.regime("ab", False))
     if config.base.equity_split == "risiko" and config.base.equity_mix:
-        for split, name in BASE_SPLITS.items():  # dieselbe Risikoparität, E-126 und E-130
+        for split, name in BASE_SPLITS.items():  # dieselbe Risikoparität, E-126, E-130, E-142
             custom = config.model_copy(deep=True)
             custom.base.equity_split = split  # type: ignore[assignment]
             other = Decider(custom, inputs)
@@ -535,7 +536,11 @@ def write_report(
         "Schwankung und kann sein Gewicht erhöhen. "
         "Rückgänge sind aus Monatsendwerten gerechnet, innerhalb eines Monats waren sie höher. Wo "
         "Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach "
-        "der Naht. Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 "
+        "der Naht. Berechnete Anleiherenditen (EUR-Staatsanleihen bis 2008/2009, "
+        "Unternehmensanleihen bis 1980) laufen den späteren Fonds nur grob gleich: Die Korrelation "
+        "liegt bei 0,6 bis 0,9 statt der angestrebten 0,95 (Prüfbericht der Daten, „Synthetische "
+        "Reihen gegen Fonds“). Die Zeit davor ist deshalb eine Näherung. Der Prüfzeitraum ist "
+        "nicht unberührt (Regeln wurden im November 2026 "
         "nach Ansicht von Episoden ab 2008 gewählt, die Kette im Dezember 2026 nach dem ersten "
         "Backtest umgebaut). Die Schwellen des Schuldenzyklus beruhen auf Daten bis 2020. Das "
         "Overlay läuft hier mit der gemessenen, in der Empfehlung mit der manuellen Phase.",

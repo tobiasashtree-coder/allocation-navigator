@@ -376,7 +376,10 @@ def recommend(
         current = None if source is None else read_portfolio(source, config)
     except ValueError as exc:
         _fail(str(exc))
-    rec = load_and_recommend(config, paths, stamp, overlay, current, simulations, keep=True)
+    try:
+        rec = load_and_recommend(config, paths, stamp, overlay, current, simulations, keep=True)
+    except ValueError as exc:
+        _fail(str(exc))
     md, csv = write_report(config, paths, rec)
     recommendation_view(rec, config).save(snapshot_path(paths.reports, "recommend"))
     variant = rec.variants[rec.main]
