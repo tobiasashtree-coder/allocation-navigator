@@ -45,87 +45,87 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
     "gesamt": {
         "defensiv": {
             "Rendite p. a.": 0.061,
-            "Vorsprung vor Geldmarkt": 0.022,
+            "Vorsprung vor Geldmarkt": 0.021,
             "Volatilität": 0.036,
-            "Größter Verlust": -0.055,
-            "Schlechteste 12 M.": -0.05,
+            "Größter Verlust": -0.056,
+            "Schlechteste 12 M.": -0.056,
             "Längste Durststrecke (Monate)": 26.0,
         },
         "ausgeglichen": {
-            "Rendite p. a.": 0.074,
+            "Rendite p. a.": 0.073,
             "Vorsprung vor Geldmarkt": 0.034,
-            "Volatilität": 0.059,
-            "Größter Verlust": -0.1,
-            "Schlechteste 12 M.": -0.098,
+            "Volatilität": 0.058,
+            "Größter Verlust": -0.098,
+            "Schlechteste 12 M.": -0.094,
             "Längste Durststrecke (Monate)": 26.0,
         },
         "wachstum": {
-            "Rendite p. a.": 0.082,
-            "Vorsprung vor Geldmarkt": 0.042,
-            "Volatilität": 0.087,
-            "Größter Verlust": -0.221,
-            "Schlechteste 12 M.": -0.178,
-            "Längste Durststrecke (Monate)": 55.0,
+            "Rendite p. a.": 0.079,
+            "Vorsprung vor Geldmarkt": 0.039,
+            "Volatilität": 0.086,
+            "Größter Verlust": -0.231,
+            "Schlechteste 12 M.": -0.193,
+            "Längste Durststrecke (Monate)": 54.0,
         },
         "offensiv": {
-            "Rendite p. a.": 0.088,
-            "Vorsprung vor Geldmarkt": 0.049,
-            "Volatilität": 0.121,
-            "Größter Verlust": -0.365,
-            "Schlechteste 12 M.": -0.272,
+            "Rendite p. a.": 0.084,
+            "Vorsprung vor Geldmarkt": 0.044,
+            "Volatilität": 0.118,
+            "Größter Verlust": -0.377,
+            "Schlechteste 12 M.": -0.274,
             "Längste Durststrecke (Monate)": 73.0,
         },
     },
     "ab 2008": {
         "defensiv": {
-            "Rendite p. a.": 0.039,
-            "Vorsprung vor Geldmarkt": 0.032,
+            "Rendite p. a.": 0.038,
+            "Vorsprung vor Geldmarkt": 0.03,
             "Volatilität": 0.035,
-            "Größter Verlust": -0.055,
-            "Schlechteste 12 M.": -0.05,
+            "Größter Verlust": -0.056,
+            "Schlechteste 12 M.": -0.056,
             "Längste Durststrecke (Monate)": 26.0,
         },
         "ausgeglichen": {
-            "Rendite p. a.": 0.06,
-            "Vorsprung vor Geldmarkt": 0.052,
-            "Volatilität": 0.058,
-            "Größter Verlust": -0.1,
-            "Schlechteste 12 M.": -0.086,
+            "Rendite p. a.": 0.059,
+            "Vorsprung vor Geldmarkt": 0.051,
+            "Volatilität": 0.057,
+            "Größter Verlust": -0.098,
+            "Schlechteste 12 M.": -0.088,
             "Längste Durststrecke (Monate)": 26.0,
         },
         "wachstum": {
-            "Rendite p. a.": 0.075,
-            "Vorsprung vor Geldmarkt": 0.068,
+            "Rendite p. a.": 0.071,
+            "Vorsprung vor Geldmarkt": 0.063,
             "Volatilität": 0.076,
-            "Größter Verlust": -0.196,
-            "Schlechteste 12 M.": -0.173,
-            "Längste Durststrecke (Monate)": 25.0,
+            "Größter Verlust": -0.204,
+            "Schlechteste 12 M.": -0.179,
+            "Längste Durststrecke (Monate)": 26.0,
         },
         "offensiv": {
-            "Rendite p. a.": 0.091,
-            "Vorsprung vor Geldmarkt": 0.083,
+            "Rendite p. a.": 0.086,
+            "Vorsprung vor Geldmarkt": 0.078,
             "Volatilität": 0.101,
-            "Größter Verlust": -0.309,
-            "Schlechteste 12 M.": -0.258,
-            "Längste Durststrecke (Monate)": 33.0,
+            "Größter Verlust": -0.323,
+            "Schlechteste 12 M.": -0.274,
+            "Längste Durststrecke (Monate)": 34.0,
         },
     },
 }
 START_YEAR = 1973
 """Beginn von Backtest und Zufallstest."""
-REFERENCE_P = {"zurueckhaltend": 0.61, "ausgewogen": 0.55, "stark": 0.38}
-REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.005}
+REFERENCE_P = {"zurueckhaltend": 0.67, "ausgewogen": 0.54, "stark": 0.41}
+REFERENCE_GAP = {"zurueckhaltend": -0.0033, "ausgewogen": -0.0042, "stark": -0.0056}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
-REFERENCE_SPLITS = {"risiko": 0.060, "markt": 0.065, "einfach": 0.063, "kompakt": 0.055}
+REFERENCE_SPLITS = {"risiko": 0.059, "markt": 0.063, "einfach": 0.060, "kompakt": 0.054}
 """Rendite pro Jahr der Basis seit 2008 je Umsetzung, Profil Ausgeglichen."""
-REFERENCE_BITCOIN = (0.060, 0.051)
+REFERENCE_BITCOIN = (0.059, 0.049)
 """Rendite der Basis seit 2008 mit und ohne Bitcoin."""
 REFERENCE_BACKTEST = {
-    "Basis ohne Anpassung": (0.060, -0.100, 0.058),
-    "Basis ohne Bitcoin": (0.051, -0.100, 0.054),
-    "Mit Makro-Anpassung": (0.057, -0.100, 0.057),
-    "60/40 (EUR)": (0.074, -0.214, 0.087),
+    "Basis ohne Anpassung": (0.059, -0.098, 0.057),
+    "Basis ohne Bitcoin": (0.049, -0.098, 0.053),
+    "Mit Makro-Anpassung": (0.055, -0.098, 0.056),
+    "60/40 (EUR)": (0.070, -0.231, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
 CHAIN_VERSION = 7
@@ -507,7 +507,8 @@ def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab")
         if abs(lead) < 0.0005:
             return f"Backtest: Seit 2008 machte die Makro-Anpassung keinen Unterschied{source}."
         return (
-            f"Backtest: Seit 2008 brachte die Basis allein {de(abs(lead) * 100, 1)} Prozentpunkte "
+            f"Backtest: Seit 2008 brachte die Basis allein rund {de(abs(lead) * 100, 1)} "
+            "Prozentpunkte "
             f"{'mehr' if lead < 0 else 'weniger'} pro Jahr als mit Makro-Anpassung{source}."
         )
     if "+" in variant or method != "ab":
@@ -537,7 +538,7 @@ def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab")
     since = (
         ""
         if gap is None or abs(gap) < 0.0005
-        else f" Seit 2008 brachte sie {de(abs(gap) * 100, 1)} Prozentpunkte "
+        else f" Seit 2008 brachte sie rund {de(abs(gap) * 100, 1)} Prozentpunkte "
         f"{'mehr' if gap > 0 else 'weniger'} Rendite pro Jahr als die Basis."
     )
     if p < 0.05:

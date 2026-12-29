@@ -655,7 +655,7 @@ def _switches(
     key: str, scope: str, frame: pd.DataFrame, dollar: pd.Series | None, now: datetime
 ) -> tuple[list[Finding], list[Suspicious]]:
     """Sprünge, die genau dem Wechselkurs entsprechen: Befunde und, wenn aktuell, Sperren."""
-    if dollar is None:
+    if dollar is None or not key.startswith("asset."):  # Vergleichsreihen fließen nicht ein
         return [], []
     prices = frame.drop_duplicates("obs_date", keep="last").set_index("obs_date")["value"]
     found = currency_switches(prices.sort_index(), dollar)
@@ -665,8 +665,8 @@ def _switches(
         Finding("Warnung", scope, "Kurswährung", f"{day:%d.%m.%Y}: {pct(move, 1, True)} ({reason})")
         for day, move in found
     ]
-    asset = key.split(".")[1] if key.startswith("asset.") else ""
-    recent = [(day, move) for day, move in found if asset and day >= start]
+    asset = key.split(".")[1]
+    recent = [(day, move) for day, move in found if day >= start]
     return findings, [
         Suspicious(asset, f"{day:%Y-%m}", move, abs(move) >= 0.07, reason) for day, move in recent
     ]

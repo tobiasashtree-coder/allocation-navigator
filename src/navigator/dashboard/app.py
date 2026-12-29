@@ -302,6 +302,7 @@ def sidebar(ctx: Context) -> dict[str, Any]:
 
 # ----------------------------------------------------------------- Reiter
 def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
+    suspicious_prices(ctx)
     if rec is None:
         return
     v = rec.values
@@ -349,7 +350,6 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             f"Angezeigt wird die Variante „{variant_label(variant)}“ aus den "
             "Experteneinstellungen, nicht die Hauptempfehlung."
         )
-    suspicious_prices(ctx)
     if v["notes"]:
         st.warning("**Daten nicht vollständig aktuell.** " + " ".join(v["notes"]))
     failed = [k for k, ok in v["checks"][variant].items() if not ok]
