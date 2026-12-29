@@ -146,9 +146,9 @@ def funds_table(ctx: Context, view: View, variant: str) -> tuple[pd.DataFrame, f
             {
                 "Klasse": spec.name,
                 "Ziel %": weight * 100,
-                "Beispiel": item.name if item else "–",
                 "ISIN": item.isin if item else "–",
                 "Kosten % p. a.": de(item.ter, 2) if item and item.ter is not None else "–",
+                "Beispiel": item.name if item else "–",
                 "Hinweis": item.note if item else "",
             }
         )
