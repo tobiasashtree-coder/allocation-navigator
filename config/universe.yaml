@@ -417,8 +417,8 @@ assets:
           Dollar-Kurse unter der Angabe EUR (Prüflauf 29.12.2026, E-164). Gekauft wird weiter die
           thesaurierende, siehe example.
         known_gap: >-
-          anderer Index (FTSE Global Core Infrastructure mit mehr Versorgern statt S&P Global
-          Infrastructure mit mehr Flughäfen; bis Mai 2017 ein weiterer Index)
+          anderer Index (FTSE Global Core Infrastructure statt S&P Global Infrastructure; bis Mai
+          2017 folgte der Fonds noch einem weiteren Index)
       - id: igf
         kind: price
         quality: proxy

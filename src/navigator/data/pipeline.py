@@ -685,7 +685,7 @@ def _weak_seams(config: AppConfig, rows: list[dict[str, Any]]) -> list[Finding]:
             "Fondswechsel",
             f"läuft anders als der Vorgänger {row['older']} (Korrelation "
             f"{de(row['correlation'], 2)}); größte Abstände: {row['gaps']}"
-            + (f". Bekannter Grund: {why[row['newer']]}" if why[row["newer"]] else ""),
+            + (f" Bekannter Grund: {why[row['newer']]}" if why[row["newer"]] else ""),
         )
         for row in rows
         if row["newer"] in real and row["older"] in real and row["correlation"] < 0.9
