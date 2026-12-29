@@ -336,7 +336,7 @@ def bundle_table(table: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
     if not members:
         return table
     part = table.loc[members]
-    row = part.select_dtypes("number").sum()
+    row = part.select_dtypes("number").sum().astype(object)
     gap = float(row["Abweichung Pp."])
     row["Klasse"] = WORLD_NAME
     limit = float(config.base.outputs["ampel"]["threshold_pp"])
