@@ -34,6 +34,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
 - Fertig: **Befunde der dritten Prüfung** (29.12.2026, E-131 bis E-135): keine Empfehlung mit
   fehlenden Kursen, Profil im Schnappschuss, Methode B weniger übersicher, eigene Kursdateien.
   `tests/test_review3.py` rechnet jedes Profil × Umsetzung × Stufe bis zum fertigen Bericht.
+- Fertig: **Befunde der vierten Prüfung** (29.12.2026, E-136 bis E-139): freies Geld sofort, Methode B
+  gegen Überlappung gedämpft, Bitcoin-Hinweis, Abbruch ohne Internet, Basiswährung als Einstellung.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.

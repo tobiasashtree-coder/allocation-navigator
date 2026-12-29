@@ -93,3 +93,9 @@ def cli_outputs(demo_project: ProjectPaths) -> ProjectPaths:
         result = CliRunner().invoke(app, args)
         assert result.exit_code == 0, result.output
     return demo_project
+
+
+@pytest.fixture(autouse=True)
+def _no_key_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests laufen ohne Netz: Der Probeabruf beim Speichern eines Schlüssels entfällt."""
+    monkeypatch.setattr("navigator.dashboard.control.test_fred_key", lambda key: None)

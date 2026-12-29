@@ -38,10 +38,10 @@ DEFAULT_PROFILE = "ausgeglichen"
 REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
     "gesamt": {
         "defensiv": {
-            "Rendite p. a.": 0.06,
-            "Vorsprung vor Geldmarkt": 0.021,
+            "Rendite p. a.": 0.061,
+            "Vorsprung vor Geldmarkt": 0.022,
             "Volatilität": 0.036,
-            "Größter Verlust": -0.056,
+            "Größter Verlust": -0.055,
             "Schlechteste 12 M.": -0.051,
             "Längste Durststrecke (Monate)": 26.0,
         },
@@ -73,9 +73,9 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
     "ab 2008": {
         "defensiv": {
             "Rendite p. a.": 0.039,
-            "Vorsprung vor Geldmarkt": 0.031,
+            "Vorsprung vor Geldmarkt": 0.032,
             "Volatilität": 0.035,
-            "Größter Verlust": -0.056,
+            "Größter Verlust": -0.055,
             "Schlechteste 12 M.": -0.051,
             "Längste Durststrecke (Monate)": 26.0,
         },
@@ -105,8 +105,8 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
         },
     },
 }
-REFERENCE_P = {"zurueckhaltend": 0.53, "ausgewogen": 0.66, "stark": 0.34}
-REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.005}
+REFERENCE_P = {"zurueckhaltend": 0.58, "ausgewogen": 0.54, "stark": 0.38}
+REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.006}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
 REFERENCE_BITCOIN = (0.060, 0.051)
@@ -114,7 +114,7 @@ REFERENCE_BITCOIN = (0.060, 0.051)
 REFERENCE_BACKTEST = {
     "Basis ohne Anpassung": (0.060, -0.100, 0.058),
     "Basis ohne Bitcoin": (0.051, -0.100, 0.054),
-    "Mit Makro-Anpassung": (0.057, -0.102, 0.057),
+    "Mit Makro-Anpassung": (0.057, -0.103, 0.057),
     "60/40 (EUR)": (0.074, -0.214, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""

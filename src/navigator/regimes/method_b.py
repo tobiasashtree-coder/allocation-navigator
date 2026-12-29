@@ -158,6 +158,9 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
             "Methode B kennt nur US-Daten; läuft die Eurozone anders, sinkt der Wert "
             "auch ohne echten Widerspruch.",
             f"- Begründung: {cmp.explanations.get(when, '')}",
+            f"- In {(cmp.b.probs.dropna(how='all').max(axis=1) > 0.9).mean() * 100:.0f} % der "
+            "Monate lag die höchste Wahrscheinlichkeit der Methode B über 90 %. Das beschreibt "
+            "das Modell, nicht seine Trefferquote.",
             "",
             markdown_table(current_comparison(cmp), "{:.2f}"),
             "## Merkmale, die B zum wahrscheinlichsten Zustand führen",

@@ -20,7 +20,7 @@ Mit den voreingestellten Kursquellen ist es für private Nutzung gedacht. Family
 Stiftungen brauchen eigene Datenrechte und können dafür
 [eigene Kursdateien](#dateien-die-du-von-hand-ablegen-kannst) verwenden.
 **Im Backtest brachte die Regime-Steuerung auf keiner Stufe einen belegten Mehrwert gegenüber der
-Basis** (Placebo-p-Wert 0,34 bis 0,66, siehe
+Basis** (Placebo-p-Wert 0,38 bis 0,58, siehe
 [`docs/checkpoints/Signale-2026-12-29.md`](docs/checkpoints/Signale-2026-12-29.md)).
 
 ## Windows-Anwendung (empfohlen)
@@ -31,10 +31,11 @@ Basis** (Placebo-p-Wert 0,34 bis 0,66, siehe
    Programm ist nicht digital signiert).
 2. Das Programm öffnet sich in einem eigenen Fenster. Beim ersten Start den bisherigen
    Projektordner übernehmen (Schlüssel, Portfolio, Daten) oder den FRED-Schlüssel eintragen.
-3. Einmal im Monat auf **Neue Daten laden** klicken. Der Fortschritt steht oben im Fenster.
+3. Einmal im Monat auf **Neue Daten laden** klicken. Der Fortschritt steht oben im Fenster; der
+   Lauf lässt sich dort abbrechen.
 4. Unter **Mein Profil** Verlustgrenze, Renditewunsch und Anlagedauer angeben und das Profil
    festlegen. Dort lassen sich auch einzelne Anlagen ausschließen und Aktien nach Marktgröße
-   verteilen oder kleine Positionen zusammenlegen.
+   verteilen, kleine Positionen zusammenlegen und die Basiswährung wählen.
 5. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 
 Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen

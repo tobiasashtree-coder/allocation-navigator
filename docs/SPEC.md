@@ -163,6 +163,7 @@ Methode B lässt die Daten die Regime selbst finden. Hauptmodell ist ein **Hidde
 - **Anzahl Zustände:** Standard 4, damit der Vergleich zu den Quadranten möglich ist. Zusätzlich 3 bis 6 testen und per BIC berichten.
 - **Benennung:** Zustände werden über ihre mittleren Wachstums- und Inflationswerte den Quadranten zugeordnet (Ungarische Methode). Ein Zustand, der zu keinem Quadranten passt (z. B. „Finanzstress“), behält einen eigenen Namen.
 - **Point-in-Time-Pflicht:** Neuer Fit mit expandierendem Fenster (mindestens jährlich, monatlich gefiltert). Es werden **nur gefilterte Wahrscheinlichkeiten** verwendet. Geglättete Wahrscheinlichkeiten oder der Viterbi-Pfad nutzen künftige Daten und sind im Backtest verboten.
+- **Gewicht der Beobachtungen im Filter:** gedämpft um die Verwandtschaft der Merkmale (E-133) und um die Überlappung der 6-Monats-Veränderungen (E-137), beides aus der Konstruktion und nicht aus Ergebnissen.
 - **Stabilität:** mehrere Startwerte, bestes Modell nach Log-Likelihood; Zustandsbezeichnungen über Refits hinweg konsistent halten (Label Switching).
 - **Ausgabe:** Wahrscheinlichkeit je Zustand, Übergangsmatrix, erwartete Verweildauer je Zustand.
 

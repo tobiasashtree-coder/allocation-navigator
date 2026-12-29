@@ -390,9 +390,9 @@ LEVEL_TEXT = {
     "zurueckhaltend": "Nur deutliche und übereinstimmende Signale verschieben Gewichte. "
     "Voreinstellung.",
     "ausgewogen": "Unsicherheit bremst nur einmal statt zweimal. Im Durchschnitt der "
-    "Vergangenheit verschob das rund doppelt so viel.",
+    "Vergangenheit verschob das rund anderthalbmal so viel.",
     "stark": "Wie „Ausgewogen“, aber jedes Signal wirkt doppelt. Im Durchschnitt der "
-    "Vergangenheit verschob das rund dreimal so viel.",
+    "Vergangenheit verschob das rund zweieinhalbmal so viel.",
 }
 
 
@@ -860,7 +860,7 @@ def level_display(table: pd.DataFrame) -> pd.DataFrame:
     for column in out.columns:
         if not str(column).startswith(ratios):
             out[column] = out[column] * 100
-    hidden = ("Information Ratio", "Sharpe ab 2008", "Tracking Error")  # stehen im Bericht
+    hidden = ("Information Ratio", "Sharpe", "Tracking Error")  # stehen im Bericht
     out = out.drop(columns=[c for c in out.columns if str(c).startswith(hidden)])
     return out.rename(columns=lambda c: c if str(c).startswith(ratios) else f"{c} %")
 
@@ -1023,7 +1023,7 @@ def page_backtest(ctx: Context, variant: str) -> None:
             "Prozentpunkten wird nicht gehandelt. Der p-Wert vergleicht "
             "jede Stufe mit zufälligem Timing; belegt wäre ein Vorteil unter 0,05."
         )
-        show(level_display(level_tests), {"Sharpe": 2, "Sharpe ab 2008": 2, "p-Wert": 2}, True)
+        show(level_display(level_tests), {"p-Wert": 2}, True)
     if influence is not None and not influence.empty:
         with st.expander("Wo der Makro-Einfluss verloren geht (umgeschichteter Anteil)"):
             show(influence, 1, index=True)

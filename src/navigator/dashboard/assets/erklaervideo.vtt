@@ -137,236 +137,235 @@ Statistikmodell für die USA.
 Es erkennt wiederkehrende
 Phasen in den Daten.
 
-00:02:12.076 --> 00:02:14.774
-Beide legen sich nicht
-fest. Sie verteilen 100
+00:02:12.076 --> 00:02:15.868
+Beide verteilen 100 Prozent
+Wahrscheinlichkeit auf die vier Umfelder.
 
-00:02:14.774 --> 00:02:17.649
-Prozent Wahrscheinlichkeit
-auf die vier Umfelder.
-
-00:02:18.049 --> 00:02:20.553
+00:02:16.268 --> 00:02:18.772
 25 Prozent für jedes Umfeld bedeutet:
 
-00:02:20.553 --> 00:02:23.803
+00:02:18.772 --> 00:02:22.022
 keine klare Sicht. Dann
 bleibt es bei der Basis.
 
-00:02:24.952 --> 00:02:27.424
+00:02:23.171 --> 00:02:25.643
 Wie wird daraus ein
 Gewicht? Rechnen wir es
 
-00:02:27.424 --> 00:02:30.010
+00:02:25.643 --> 00:02:28.229
 einmal durch, mit Gold
 und erfundenen Zahlen.
 
-00:02:30.410 --> 00:02:32.998
+00:02:28.629 --> 00:02:31.217
 Für jede Anlage steht fest, wie gut ihr
 
-00:02:32.998 --> 00:02:36.249
+00:02:31.217 --> 00:02:34.468
 jedes Umfeld tut. Die
 Skala reicht von −2 bis +2.
 
-00:02:36.598 --> 00:02:39.096
+00:02:34.817 --> 00:02:37.315
 Für Gold gilt: Stagflation +2.
 
-00:02:39.096 --> 00:02:43.426
+00:02:37.315 --> 00:02:41.645
 Rezession und Überhitzung
 jeweils +1. Aufschwung −1.
 
-00:02:43.876 --> 00:02:48.743
+00:02:42.095 --> 00:02:46.962
 Nun zählt, wie weit jedes Umfeld von
 den neutralen 25 Prozent entfernt ist.
 
-00:02:49.093 --> 00:02:51.910
+00:02:47.312 --> 00:02:50.129
 Stagflation liegt bei 45 Prozent,
 
-00:02:51.910 --> 00:02:55.750
+00:02:50.129 --> 00:02:53.969
 also 20 Punkte darüber.
 Mal 2 ergibt das +40.
 
-00:02:56.150 --> 00:02:59.029
+00:02:54.369 --> 00:02:57.248
 Der Aufschwung ist unwahrscheinlicher als
 
-00:02:59.029 --> 00:03:03.031
+00:02:57.248 --> 00:03:01.250
 neutral. Weil er Gold schaden
 würde, hilft auch das: +15.
 
-00:03:03.431 --> 00:03:08.380
+00:03:01.650 --> 00:03:06.599
 Alles zusammen ergibt ein Signal von
 +50. Das Umfeld spricht also für Gold.
 
-00:03:09.530 --> 00:03:13.501
+00:03:07.749 --> 00:03:11.720
 Aus dem Signal wird jetzt eine
 Anpassung. Dabei bremsen drei Regeln.
 
-00:03:13.901 --> 00:03:18.205
+00:03:12.120 --> 00:03:16.424
 Erstens die Grenze: Mehr als 10
 Prozentpunkte Abweichung sind bei
 
-00:03:18.205 --> 00:03:22.972
+00:03:16.424 --> 00:03:21.191
 Gold nie erlaubt. Unser Signal nutzt
 davon ein Viertel, also 2,5 Punkte.
 
-00:03:23.422 --> 00:03:26.756
+00:03:21.641 --> 00:03:24.975
 Zweitens die Überzeugung:
 Sind sich beide Methoden
 
-00:03:26.756 --> 00:03:30.090
+00:03:24.975 --> 00:03:28.309
 nur zu 60 Prozent einig,
 bleiben davon 1,5 Punkte.
 
-00:03:30.540 --> 00:03:34.656
+00:03:28.759 --> 00:03:32.875
 Drittens der Ausgleich: Was Gold
 bekommt, müssen andere abgeben,
 
-00:03:34.656 --> 00:03:40.381
+00:03:32.875 --> 00:03:38.600
 zum Beispiel Aktien. Finden sich nicht genug
 Verkäufe, fallen auch die Käufe kleiner aus.
 
-00:03:40.831 --> 00:03:44.014
+00:03:39.050 --> 00:03:42.233
 In unserem Beispiel steigt
 Gold damit von 8 auf 9,5
 
-00:03:44.014 --> 00:03:47.571
+00:03:42.233 --> 00:03:45.790
 Prozent. Diesen Rechenweg
 zeigt das Tool für jede Anlage.
 
-00:03:48.721 --> 00:03:51.747
+00:03:46.940 --> 00:03:49.966
 Wie stark das Umfeld wirken
 soll, lässt sich einstellen.
 
-00:03:52.097 --> 00:03:55.751
+00:03:50.316 --> 00:03:53.951
 Zurückhaltend ist die
 Voreinstellung. Im Schnitt wurden so
 
-00:03:55.751 --> 00:03:59.594
-gut 3 Prozent des Vermögens
+00:03:53.951 --> 00:03:57.775
+gut 4 Prozent des Vermögens
 anders verteilt als in der Basis.
 
-00:03:59.944 --> 00:04:03.304
+00:03:58.125 --> 00:04:01.086
 Bei „Ausgewogen“ waren es gut
-6 Prozent, bei „Stark“ gut 10.
+6 Prozent, bei „Stark“ 11.
 
-00:04:03.704 --> 00:04:06.220
+00:04:01.486 --> 00:04:04.002
 Mehr Einfluss heißt
 aber nicht mehr Ertrag.
 
-00:04:06.220 --> 00:04:10.082
+00:04:04.002 --> 00:04:07.864
 Im Rückblick brachte keine der
 drei Stufen einen belegten Vorteil.
 
-00:04:11.232 --> 00:04:14.152
+00:04:09.014 --> 00:04:11.934
 Das Ergebnis liest man am
 schnellsten an der Ampel ab.
 
-00:04:14.502 --> 00:04:17.349
+00:04:12.284 --> 00:04:15.131
 Grün heißt: bewusst mehr als in der Basis.
 
-00:04:17.349 --> 00:04:21.280
+00:04:15.131 --> 00:04:19.062
 Rot heißt: bewusst weniger.
 Gelb heißt: nahe an der Basis.
 
-00:04:21.680 --> 00:04:24.022
+00:04:19.462 --> 00:04:21.803
 Rot bedeutet also nicht, dass eine Anlage
 
-00:04:24.022 --> 00:04:26.534
+00:04:21.803 --> 00:04:24.316
 schlecht ist. Und Grün
 ist kein Versprechen.
 
-00:04:26.984 --> 00:04:30.308
+00:04:24.766 --> 00:04:28.090
 Ein echtes Beispiel, Ende
 November 2026: Methode A sieht
 
-00:04:30.308 --> 00:04:33.572
+00:04:28.090 --> 00:04:31.354
 kein klares Umfeld, Methode
 B dagegen einen Aufschwung.
 
-00:04:33.972 --> 00:04:38.369
-Ohne klare Richtung bleibt alles auf
-Gelb, zumal die Überzeugung gering
+00:04:31.754 --> 00:04:34.316
+Ohne klare Richtung bleibt alles auf Gelb.
 
-00:04:38.369 --> 00:04:43.014
-ist. Auch das ist eine Aussage: Zurzeit
+00:04:34.316 --> 00:04:38.586
+Auch das ist eine Aussage: Zurzeit
 spricht wenig für eine große Wette.
 
-00:04:44.164 --> 00:04:47.303
+00:04:39.736 --> 00:04:42.875
 Und was ist zu tun? Wer
 sein Portfolio einträgt,
 
-00:04:47.303 --> 00:04:51.226
+00:04:42.875 --> 00:04:46.798
 bekommt eine Liste: was kaufen,
 was verkaufen, und wie viel.
 
-00:04:51.626 --> 00:04:55.491
+00:04:47.198 --> 00:04:51.063
 Zu jeder Anlage nennt das Tool ein
 Beispiel für einen passenden Fonds.
 
-00:04:55.941 --> 00:04:59.026
+00:04:51.513 --> 00:04:54.598
 Liegt alles weniger als
 2 Prozentpunkte vom Ziel
 
-00:04:59.026 --> 00:05:02.753
+00:04:54.598 --> 00:04:58.325
 entfernt, heißt die Antwort:
 nichts tun. Das spart Kosten.
 
-00:05:03.903 --> 00:05:06.675
+00:04:59.475 --> 00:05:02.246
 Hat das in der Vergangenheit funktioniert?
 
-00:05:06.675 --> 00:05:09.050
+00:05:02.246 --> 00:05:04.622
 Wir schauen auf die Jahre seit 2008.
 
-00:05:09.450 --> 00:05:13.101
+00:05:05.022 --> 00:05:08.673
 Eine Mischung aus 60 Prozent
 Aktien und 40 Prozent Anleihen
 
-00:05:13.101 --> 00:05:17.061
+00:05:08.673 --> 00:05:12.633
 brachte mehr Rendite, verlor
 zwischendurch aber gut ein Fünftel.
 
-00:05:17.461 --> 00:05:22.248
-Die Basis kam auf 6 Prozent im Jahr.
-Ihr größter Rückgang lag bei 10 Prozent.
+00:05:13.033 --> 00:05:16.285
+Die Basis kam auf 6 Prozent
+im Jahr, ohne Bitcoin
 
-00:05:22.698 --> 00:05:26.931
+00:05:16.285 --> 00:05:19.670
+auf gut 5. Ihr größter
+Rückgang lag bei 10 Prozent.
+
+00:05:20.120 --> 00:05:24.353
 Und nun der ehrliche Teil: Die
 Anpassung an das Umfeld brachte keinen
 
-00:05:26.931 --> 00:05:32.145
+00:05:24.353 --> 00:05:29.568
 zusätzlichen Gewinn. In gut der Hälfte der
 Versuche war der Zufall mindestens so gut.
 
-00:05:32.595 --> 00:05:35.992
+00:05:30.018 --> 00:05:33.414
 Der Wert liegt also eher in der
 breiten Basis als im Vorhersagen.
 
-00:05:37.142 --> 00:05:40.022
+00:05:34.564 --> 00:05:37.444
 Warum ist das Tool trotzdem
 wichtig für die Praxis?
 
-00:05:40.372 --> 00:05:43.256
+00:05:37.794 --> 00:05:40.678
 Es streut mit System. Es
 begründet jedes Gewicht,
 
-00:05:43.256 --> 00:05:46.258
+00:05:40.678 --> 00:05:43.680
 auch gegenüber der Familie
 oder einem Stiftungsrat.
 
-00:05:46.608 --> 00:05:49.104
+00:05:44.030 --> 00:05:46.526
 Es ersetzt Bauchgefühl durch feste Regeln.
 
-00:05:49.104 --> 00:05:52.135
+00:05:46.526 --> 00:05:49.557
 Und es zeigt offen, was
 funktioniert und was nicht.
 
-00:05:52.585 --> 00:05:55.228
+00:05:50.007 --> 00:05:52.650
 Was es nicht kann: Es
 rechnet ohne Steuern,
 
-00:05:55.228 --> 00:05:59.469
+00:05:52.650 --> 00:05:56.891
 kennt nicht deine ganze Lebenslage,
 und ersetzt keine Anlageberatung.
 
-00:06:00.619 --> 00:06:04.689
+00:05:58.041 --> 00:06:02.111
 Einmal im Monat, mit einem Klick:
 Das ist der Allokations-Navigator.
