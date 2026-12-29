@@ -16,6 +16,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from navigator.allocation.chain import agreement_words, opposed, situation_text
+from navigator.allocation.influence import agreed_strength
 from navigator.allocation.portfolio import (
     PortfolioError,
     parse_number,
@@ -75,6 +76,15 @@ def test_conviction_never_exceeds_similarity_and_is_one_for_equal_views() -> Non
     gaps = a.copy()
     gaps.iloc[0] = np.nan
     assert np.isnan(conviction(gaps, b).iloc[0])
+
+
+def test_first_level_equals_the_main_variant() -> None:
+    """Eine Formel für Empfehlung, Stufenvergleich und Zufallstest."""
+    rng = np.random.default_rng(8)
+    a = pd.DataFrame(rng.dirichlet(np.ones(4), 200), columns=list(QUADRANTS))
+    b = pd.DataFrame(rng.dirichlet(np.ones(4), 200), columns=list(QUADRANTS))
+    single = [agreed_strength(x, y) for x, y in zip(a.to_numpy(), b.to_numpy(), strict=True)]
+    assert single == pytest.approx(conviction(a, b).tolist())
 
 
 def test_agreement_words_follow_direction() -> None:

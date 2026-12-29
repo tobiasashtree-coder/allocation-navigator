@@ -43,6 +43,7 @@ from navigator.allocation.engine import (
 )
 from navigator.allocation.influence import (
     Level,
+    agreed_strength,
     as_vector,
     combined_strength,
     level_probabilities,
@@ -251,7 +252,7 @@ def level_inputs(
     if level.agreement == "direction":
         matrix, limits = expectation_matrix(config, assets), tilt_limits(config, assets)
         return probs, combined_strength(matrix, limits, a, b)
-    return probs, 1.0 - 0.5 * float(np.abs(a - b).sum())
+    return probs, agreed_strength(a, b)
 
 
 def run_recommendation(

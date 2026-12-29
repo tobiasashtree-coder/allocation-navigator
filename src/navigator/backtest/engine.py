@@ -31,6 +31,7 @@ from navigator.allocation.chain import (
 )
 from navigator.allocation.influence import (
     Level,
+    agreed_strength,
     as_vector,
     combined_strength,
     level_probabilities,
@@ -280,7 +281,7 @@ class Decider:
         if level.agreement == "direction":
             f = self.frame(t)
             return a, combined_strength(f.expectations, f.limits, a, b)
-        return a, 1.0 - 0.5 * float(np.abs(a - b).sum())
+        return a, agreed_strength(a, b)
 
     def level_strategy(self, level: Level) -> WeightFn:
         """Hauptvariante mit der Stufe ``level`` des Makro-Einflusses."""

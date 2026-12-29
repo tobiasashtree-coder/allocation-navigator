@@ -84,6 +84,18 @@ def direction_agreement(
     return float(np.clip((1.0 + cosine) / 2.0, 0.0, 1.0))
 
 
+def agreed_strength(probs_a: np.ndarray, probs_b: np.ndarray) -> float:
+    """Überzeugung zweier Wahrscheinlichkeitsvektoren (E-152), wie ``regimes.compare.conviction``.
+
+    Der kleinere Wert aus Ähnlichkeit und gemeinsamer Richtung der Abweichungen von 25 %.
+    """
+    a, b = probs_a - NEUTRAL, probs_b - NEUTRAL
+    size = float(np.linalg.norm(a) * np.linalg.norm(b))
+    cosine = float(a @ b) / size if size > 1e-12 else 0.0
+    overlap = 1.0 - 0.5 * float(np.abs(probs_a - probs_b).sum())
+    return float(np.clip(min(overlap, (1.0 + cosine) / 2.0), 0.0, 1.0))
+
+
 def combined_strength(
     expectations: np.ndarray, limits: np.ndarray, probs_a: np.ndarray, probs_b: np.ndarray
 ) -> float:
