@@ -59,6 +59,7 @@ def test_dashboard_shows_cli_numbers(
     assert not at.exception, at.exception
     assert at.sidebar.radio[0].options == [
         "Übersicht",
+        "Mein Profil",
         "Umfeld",
         "Wie die Gewichte entstehen",
         "Schuldenzyklus",
@@ -254,3 +255,47 @@ def test_situation_names_the_real_cause() -> None:
     text = situation_text(neutral, b, 0.34)
     assert "Ohne klare Richtung" in text and "deshalb bleibt" not in text
     assert "deshalb bleibt" in situation_text(sure, b, 0.2)
+
+
+def test_profile_change_is_computed_and_shown(
+    cli_outputs: ProjectPaths, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Profilwechsel rechnet aus den gespeicherten Eingaben; alle Ausgaben passen dazu."""
+    from navigator.allocation.recommend import RecommendInputs, inputs_folder, load_and_recommend
+    from navigator.dashboard.data import choose_profile, needs_recompute
+
+    root = tmp_path / "project"
+    shutil.copytree(cli_outputs.root, root)
+    monkeypatch.setenv("NAVIGATOR_ROOT", str(root))
+    monkeypatch.setenv("NAVIGATOR_DEMO", "1")
+    ctx = context_from_env()
+    assert RecommendInputs.load(inputs_folder(ctx.paths)) is not None
+    choose_profile(ctx, "wachstum", ["bitcoin"])
+    view = ctx.view("recommend")
+    assert view is not None and not needs_recompute(ctx, view)
+    weights = view.tables["targets"]["ab"]
+    assert "bitcoin" not in weights.index and weights.sum() == pytest.approx(1.0)
+    full = load_and_recommend(ctx.config, ctx.paths, pd.Timestamp(view.values["asof"]))
+    np.testing.assert_allclose(
+        weights.to_numpy(), full.variants["ab"].target.weights[weights.index].to_numpy(), atol=1e-9
+    )
+    at = AppTest.from_file(str(APP), default_timeout=120).run()
+    assert not at.exception, at.exception
+    shown = _overview(at)
+    assert shown.sum() == pytest.approx(100.0, abs=1.0)
+    assert any("Profil Wachstum ohne Bitcoin" in e.proto.body for e in at.get("html"))
+
+
+def test_errors_are_explained_in_german(
+    cli_outputs: ProjectPaths, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = tmp_path / "project"
+    shutil.copytree(cli_outputs.root, root)
+    monkeypatch.setenv("NAVIGATOR_ROOT", str(root))
+    monkeypatch.setenv("NAVIGATOR_DEMO", "1")
+    monkeypatch.setenv("NAVIGATOR_FRIENDLY_ERRORS", "1")
+    path = snapshot_path(context_from_env().paths.reports, "recommend")
+    path.write_text("{kaputt", encoding="utf-8")
+    at = AppTest.from_file(str(APP), default_timeout=120).run()
+    assert not at.exception
+    assert any("konnte nicht gezeigt werden" in e.value for e in at.error)

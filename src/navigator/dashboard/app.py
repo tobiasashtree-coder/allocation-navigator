@@ -8,8 +8,10 @@ in die Konfiguration geschrieben, sondern als Szenario gerechnet.
 
 from __future__ import annotations
 
+import logging
 import os
 import signal
+import traceback
 from collections.abc import Mapping
 from functools import partial
 from html import escape
@@ -93,6 +95,7 @@ LIGHT_STYLE = {
     "grün": "color:#0a8a1c;font-weight:600",
     "rot": "color:#dc3c3d;font-weight:600",
 }
+log = logging.getLogger(__name__)
 METHOD_NAMES = {
     "a": "Makrodaten, USA und Eurozone (Methode A)",
     "b": "Statistikmodell, USA (Methode B)",
@@ -1129,4 +1132,21 @@ def empty_state(ctx: Context) -> None:
     start_button(ctx, "monthly", START, "run_monthly_empty", primary=True)
 
 
-main()
+def run() -> None:
+    """Startet die Oberfläche; in der Anwendung erscheinen Fehler verständlich auf Deutsch."""
+    if os.environ.get("NAVIGATOR_FRIENDLY_ERRORS") != "1":
+        main()
+        return
+    try:
+        main()
+    except Exception as exc:  # Fehler nie als englische Fehlerseite zeigen
+        log.exception("Fehler in der Oberfläche")
+        st.error(
+            "Diese Ansicht konnte nicht gezeigt werden. Deine Daten sind davon nicht betroffen. "
+            f"Meist hilft es, links auf „{START}“ zu klicken oder das Programm neu zu starten."
+        )
+        with st.expander("Einzelheiten für die Fehlersuche"):
+            st.code("".join(traceback.format_exception(exc)), language=None)
+
+
+run()

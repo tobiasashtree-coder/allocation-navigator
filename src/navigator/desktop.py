@@ -66,6 +66,7 @@ def serve(paths: ProjectPaths, port: int) -> None:
     from streamlit.web import bootstrap
 
     os.environ["NAVIGATOR_ROOT"] = str(paths.root)
+    os.environ["NAVIGATOR_FRIENDLY_ERRORS"] = "1"
     os.environ["NAVIGATOR_DEMO"] = "1" if paths.demo else "0"
     script = Path(__file__).parent / "dashboard" / "app.py"
     flags = {key.replace(".", "_"): value for key, value in dashboard_flags(port).items()}

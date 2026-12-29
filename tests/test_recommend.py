@@ -147,7 +147,7 @@ def recommendation(config: AppConfig):  # type: ignore[no-untyped-def]
 def test_all_restrictions_hold(recommendation) -> None:  # type: ignore[no-untyped-def]
     rec = recommendation[0]
     assert set(rec.variants) == {
-        *("a", "b", "ab", "basis"),
+        *("a", "b", "ab", "ohne"),
         *("a+overlay", "b+overlay", "ab+overlay"),
     }
     for variant in rec.variants.values():

@@ -267,7 +267,7 @@ def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab")
 
 def profile_statistics_table(backtest: View | None, period: str = "gesamt") -> pd.DataFrame:
     """Kennzahlen je Anlegerprofil: eigener Backtest, sonst Referenzlauf."""
-    if backtest is not None and backtest.current and not backtest.tables["profiles"].empty:
+    if backtest is not None and backtest.current and "profiles" in backtest.tables:
         table = backtest.tables["profiles"]
         part = table[(table["Strategie"] == "Basis (statisch)") & (table["Zeitraum"] == period)]
         return part.set_index("Profil").drop(columns=["Strategie", "Zeitraum"])

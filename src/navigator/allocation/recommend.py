@@ -8,6 +8,7 @@ Schuldenzyklus-Overlay (``+overlay``). Schreibt ``reports/recommend_latest.md``.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -56,7 +57,7 @@ from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
 from navigator.runlog import utc_now, write_run
 
-BASE_ONLY = "basis"
+BASE_ONLY = "ohne"
 """Variante ohne Makro-Anpassung: Ziel = Basis des Anlegerprofils."""
 
 VARIANT_LABELS = {
@@ -557,6 +558,125 @@ def month_end(asof: pd.Timestamp | None) -> pd.Timestamp:
     return pd.Timestamp(asof) + pd.offsets.MonthEnd(0)
 
 
+@dataclass
+class RecommendInputs:
+    """Alles, was die Empfehlung braucht; gespeichert, damit ein Profilwechsel sofort rechnet."""
+
+    currency: str
+    returns: pd.DataFrame
+    effect: pd.DataFrame
+    a: pd.DataFrame  # growth, inflation, regime, p_<Quadrant>
+    b: pd.DataFrame  # p_<Quadrant>
+    conviction: pd.Series
+    measured: dict[str, str | None]
+    debt_scores: dict[str, float]
+
+    TABLES = ("returns", "effect", "a", "b")
+
+    def save(self, folder: Path) -> None:
+        """Schreibt die Eingaben als Parquet und JSON; erst vollständig, dann sichtbar."""
+        folder.mkdir(parents=True, exist_ok=True)
+        meta = folder / "meta.json"
+        meta.unlink(missing_ok=True)
+        for name in self.TABLES:
+            getattr(self, name).to_parquet(folder / f"{name}.parquet")
+        self.conviction.rename("conviction").to_frame().to_parquet(folder / "conviction.parquet")
+        state = {
+            "currency": self.currency,
+            "measured": self.measured,
+            "debt_scores": {k: v for k, v in self.debt_scores.items() if not np.isnan(v)},
+        }
+        meta.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+    @classmethod
+    def load(cls, folder: Path) -> RecommendInputs | None:
+        """Liest gespeicherte Eingaben; ``None``, wenn sie fehlen oder unlesbar sind."""
+        try:
+            state = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+            tables = {n: pd.read_parquet(folder / f"{n}.parquet") for n in cls.TABLES}
+            conviction = pd.read_parquet(folder / "conviction.parquet")["conviction"]
+        except (OSError, ValueError, KeyError):
+            return None
+        return cls(
+            state["currency"],
+            **tables,
+            conviction=conviction,
+            measured=state["measured"],
+            debt_scores=state["debt_scores"],
+        )
+
+
+def inputs_folder(paths: ProjectPaths) -> Path:
+    """Ablage der Eingaben des letzten Laufs."""
+    return paths.reports / "snapshot" / "inputs"
+
+
+def gather_inputs(
+    config: AppConfig, paths: ProjectPaths, end: pd.Timestamp, ready: Precomputed | None = None
+) -> RecommendInputs:
+    """Lädt und rechnet Universum, Methoden A und B und den Schuldenzyklus bis ``end``."""
+    from navigator.data.pipeline import make_cache, make_providers
+    from navigator.data.pit import PitStore
+    from navigator.data.universe import SeriesLoader, UniverseBuilder
+    from navigator.regimes import method_b
+    from navigator.regimes.method_a import load_and_run
+    from navigator.reporting.debt import run_debt
+
+    ready = ready or Precomputed()
+    loader = SeriesLoader(make_cache(config, paths), make_providers(config, paths))
+    universe = UniverseBuilder(config, loader).build(config.currency.base, end)
+    result_a = ready.method_a or load_and_run(config, paths, "1960-01", end)
+    cmp = ready.comparison or method_b.run_comparison(
+        config, PitStore(paths.pit), result_a.dates, result_a
+    )
+    debt = ready.debt or run_debt(config, paths, end, with_overlay=False)
+    regimes = result_a.regimes[method_b.COMPARE_REGION]
+    columns = ["growth", "inflation", "regime", *(f"p_{q}" for q in QUADRANTS)]
+    return RecommendInputs(
+        config.currency.base,
+        universe.returns,
+        universe.currency_effect,
+        regimes[columns],
+        cmp.b.probs.rename(columns={q: f"p_{q}" for q in QUADRANTS})[[f"p_{q}" for q in QUADRANTS]],
+        cmp.conviction,
+        debt.measured(),
+        debt.scores(),
+    )
+
+
+def recommend_from(
+    inputs: RecommendInputs,
+    config: AppConfig,
+    end: pd.Timestamp,
+    with_overlay: bool = True,
+    portfolio: Portfolio | None = None,
+    simulations: int | None = None,
+    base_method: str = "risk_parity",
+) -> Recommendation:
+    """Empfehlung aus fertigen Eingaben; nur Daten bis ``end``."""
+    from navigator.allocation.overlay import apply_overlay
+
+    overlay = None
+    if with_overlay:
+        known = inputs.returns[inputs.returns.index <= end]
+        base = profile_base(known, config, base_method)
+        overlay = apply_overlay(base.weights, config, inputs.measured, inputs.debt_scores)
+    return run_recommendation(
+        config,
+        inputs.returns,
+        inputs.effect,
+        {"a": inputs.a[[f"p_{q}" for q in QUADRANTS]], "b": inputs.b},
+        inputs.conviction,
+        inputs.a["regime"],
+        end,
+        overlay,
+        portfolio,
+        simulations,
+        base_method,
+        inputs.a[["growth", "inflation"]],
+    )
+
+
 def load_and_recommend(
     config: AppConfig,
     paths: ProjectPaths,
@@ -566,42 +686,11 @@ def load_and_recommend(
     simulations: int | None = None,
     base_method: str = "risk_parity",
     ready: Precomputed | None = None,
+    keep: bool = False,
 ) -> Recommendation:
-    """Lädt alles Nötige (Universum, Methoden A und B, Schuldenzyklus) und empfiehlt."""
-    from navigator.allocation.overlay import apply_overlay
-    from navigator.data.pipeline import make_cache, make_providers
-    from navigator.data.pit import PitStore
-    from navigator.data.universe import SeriesLoader, UniverseBuilder
-    from navigator.regimes import method_b
-    from navigator.regimes.method_a import load_and_run
-    from navigator.reporting.debt import run_debt
-
+    """Lädt alles Nötige und empfiehlt; ``keep`` speichert die Eingaben für Profilwechsel."""
     end = month_end(asof)
-    ready = ready or Precomputed()
-    loader = SeriesLoader(make_cache(config, paths), make_providers(config, paths))
-    universe = UniverseBuilder(config, loader).build(config.currency.base, end)
-    result_a = ready.method_a or load_and_run(config, paths, "1960-01", end)
-    cmp = ready.comparison or method_b.run_comparison(
-        config, PitStore(paths.pit), result_a.dates, result_a
-    )
-    probs_a = result_a.regimes[method_b.COMPARE_REGION][[f"p_{q}" for q in QUADRANTS]]
-    probs_b = cmp.b.probs.rename(columns={q: f"p_{q}" for q in QUADRANTS})
-    overlay = None
-    if with_overlay:
-        base = profile_base(universe.returns[universe.returns.index <= end], config, base_method)
-        debt = ready.debt or run_debt(config, paths, end, with_overlay=False)
-        overlay = apply_overlay(base.weights, config, debt.measured(), debt.scores())
-    return run_recommendation(
-        config,
-        universe.returns,
-        universe.currency_effect,
-        {"a": probs_a, "b": probs_b},
-        cmp.conviction,
-        result_a.regimes[method_b.COMPARE_REGION]["regime"],
-        end,
-        overlay,
-        portfolio,
-        simulations,
-        base_method,
-        result_a.regimes[method_b.COMPARE_REGION][["growth", "inflation"]],
-    )
+    inputs = gather_inputs(config, paths, end, ready)
+    if keep:
+        inputs.save(inputs_folder(paths))
+    return recommend_from(inputs, config, end, with_overlay, portfolio, simulations, base_method)

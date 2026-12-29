@@ -152,7 +152,7 @@ def test_first_start_shows_setup_then_dashboard(
     next(b for b in at.button if b.label == "Speichern").click().run()
     assert not at.exception, at.exception
     assert os.environ["FRED_API_KEY"] == FAKE_FRED, "gilt sofort für den nächsten Lauf"
-    assert len(at.sidebar.radio[0].options) == 7
+    assert len(at.sidebar.radio[0].options) == 8
     assert any(b.label == "Neue Daten laden" for b in at.sidebar.button)
     assert not any("navigator monthly" in i.value for i in at.info), "keine Terminal-Befehle"
 

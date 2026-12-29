@@ -190,7 +190,9 @@ def run_monthly(
 
     def step_recommend() -> str:
         portfolio = read_portfolio(paths.portfolio, config) if paths.portfolio.exists() else None
-        rec = load_and_recommend(config, paths, asof, True, portfolio, simulations, ready=ready)
+        rec = load_and_recommend(
+            config, paths, asof, True, portfolio, simulations, ready=ready, keep=True
+        )
         write_recommend(config, paths, rec)
         view = recommendation_view(rec, config)
         path = view.save(snapshot_path(paths.reports, "recommend"))

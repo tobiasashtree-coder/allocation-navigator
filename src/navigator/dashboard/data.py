@@ -98,15 +98,25 @@ def needs_recompute(ctx: Context, rec: View) -> bool:
 
 
 def recompute(ctx: Context) -> None:
-    """Rechnet die Empfehlung aus den vorhandenen Daten neu (gleicher Stichtag, ohne Abruf)."""
-    from navigator.allocation.recommend import load_and_recommend, write_report
+    """Rechnet die Empfehlung aus den Eingaben des letzten Laufs neu (gleicher Stichtag)."""
+    from navigator.allocation.recommend import (
+        RecommendInputs,
+        inputs_folder,
+        load_and_recommend,
+        recommend_from,
+        write_report,
+    )
 
     path = snapshot_path(ctx.paths.reports, "recommend")
     asof = pd.Timestamp(str(View.load(path).values["asof"])) if path.exists() else None
     portfolio = None
     if ctx.paths.portfolio.exists():
         portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
-    rec = load_and_recommend(ctx.config, ctx.paths, asof, True, portfolio)
+    inputs = RecommendInputs.load(inputs_folder(ctx.paths))
+    if inputs is not None and asof is not None and inputs.currency == ctx.config.currency.base:
+        rec = recommend_from(inputs, ctx.config, asof, True, portfolio)
+    else:
+        rec = load_and_recommend(ctx.config, ctx.paths, asof, True, portfolio, keep=True)
     write_report(ctx.config, ctx.paths, rec)
     recommendation_view(rec, ctx.config).save(path)
     refresh_report(ctx)
@@ -221,14 +231,25 @@ def scenario(
 
     Das Ergebnis trägt das Kennzeichen „Szenario“ (9.4).
     """
-    from navigator.allocation.recommend import load_and_recommend
+    from navigator.allocation.recommend import (
+        RecommendInputs,
+        inputs_folder,
+        load_and_recommend,
+        recommend_from,
+    )
 
     config = ctx.config.model_copy(deep=True)
     config.debt_cycle.overlay_strength = method_overlay_strength
     target = config.base.outputs["target_weights"]
     target["tracking_error_max"] = tracking_error
     config.currency.base = base_currency
-    rec = load_and_recommend(config, ctx.paths, None, True, None, simulations, base_method)
+    current = ctx.view("recommend")
+    inputs = RecommendInputs.load(inputs_folder(ctx.paths))
+    if inputs is not None and current is not None and inputs.currency == base_currency:
+        asof = pd.Timestamp(str(current.values["asof"]))
+        rec = recommend_from(inputs, config, asof, True, None, simulations, base_method)
+    else:
+        rec = load_and_recommend(config, ctx.paths, None, True, None, simulations, base_method)
     label = (
         f"Stärke des Schuldenzyklus {de(method_overlay_strength, 2)}, "
         f"Basis {BASES[base_method]}, Tracking Error höchstens {pct(tracking_error)}, "

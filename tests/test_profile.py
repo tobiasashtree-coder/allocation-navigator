@@ -151,7 +151,7 @@ def test_settings_keep_each_other(config: AppConfig, tmp_path: object) -> None:
     save_level(config, paths, "ohne")
     save_profile(config, paths, "wachstum", ["bitcoin"])
     out = apply_settings(config, paths)
-    assert out.base.outputs["main_variant"] == "basis" == level_variant(config, "ohne")
+    assert out.base.outputs["main_variant"] == "ohne" == level_variant(config, "ohne")
     assert out.base.profile == "wachstum" and out.base.exclude == ["bitcoin"]
     assert config.base.profile == "ausgeglichen" and config.base.exclude == []
     with pytest.raises(ValueError, match="unbekanntes Profil"):
