@@ -110,13 +110,29 @@ def rebalance_core(
     wird nicht gehandelt. Sonst gehen die betroffenen Klassen auf ihr Ziel. Die Gegenseite
     kommt aus den übrigen Klassen, die ohnehin in diese Richtung vom Ziel abweichen, anteilig
     zu ihrem Abstand; keine Klasse entfernt sich dadurch von ihrem Ziel oder überspringt es.
-    Umschlag = Verkäufe ohne Cash; darüber hinaus wird der ganze Schritt anteilig gekürzt.
+    Freies Geld (Cash über dem Ziel) geht zuerst und vollständig in die Untergewichte; dafür muss
+    nichts verkauft werden (E-136). Umschlag = Verkäufe ohne Cash; darüber hinaus wird der übrige
+    Schritt anteilig gekürzt.
     """
+
+    def outside(delta: np.ndarray, weights: np.ndarray) -> np.ndarray:
+        out = (np.abs(delta) >= band - 1e-12) | (weights > caps + 1e-9)
+        return np.asarray(out & (np.abs(delta) > 1e-12))
+
     delta = target - current
-    movers = (np.abs(delta) >= band - 1e-12) | (current > caps + 1e-9)
-    movers &= np.abs(delta) > 1e-12
+    movers = outside(delta, current)
     if not movers.any():
         return current.copy()
+    if cash is not None:
+        free = np.where(cash, np.maximum(-delta, 0.0), 0.0)
+        missing = np.where(cash, 0.0, np.maximum(delta, 0.0))
+        if free.sum() > 1e-12 and missing.sum() > 1e-12:
+            share = min(1.0, float(missing.sum() / free.sum()))
+            current = current - free * share + missing * (free.sum() * share / missing.sum())
+            delta = target - current
+            movers = outside(delta, current)
+            if not movers.any():
+                return np.asarray(current)
     step = np.where(movers, delta, 0.0)
     gap = -float(step.sum())
     if abs(gap) > 1e-12:
@@ -336,7 +352,7 @@ def situation_text(
             parts.append("Ohne klare Richtung bleiben die Anpassungen klein.")
         parts.append(
             f"Beide Methoden {word}; die Anpassung wirkt mit {pct(conviction, 0)} ihrer Stärke "
-            "(50 % heißt: kein Zusammenhang)."
+            "(höherer Wert aus gemeinsamer Richtung und Übereinstimmung der Wahrscheinlichkeiten)."
         )
         return " ".join(parts)
     if unclear:

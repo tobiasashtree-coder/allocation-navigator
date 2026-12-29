@@ -22,7 +22,7 @@ from navigator.allocation.portfolio import (
 from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths, project_paths
-from navigator.reporting.views import View, recommendation_view, snapshot_path
+from navigator.reporting.views import View, load_view, recommendation_view, snapshot_path
 from navigator.settings import (
     apply_settings,
     level_variant,
@@ -47,7 +47,7 @@ class Context:
 
     def view(self, name: str) -> View | None:
         path = snapshot_path(self.paths.reports, name)
-        return View.load(path) if path.exists() else None
+        return load_view(path)
 
     def csv(self, name: str, **kwargs: object) -> pd.DataFrame | None:
         path = self.paths.reports / name
@@ -99,8 +99,14 @@ def refresh_report(ctx: Context) -> None:
 def needs_recompute(ctx: Context, rec: View) -> bool:
     """Gehört das Ergebnis zu einem anderen Anlegerprofil als dem eingestellten?"""
     base = ctx.config.base
-    stored = tuple(rec.values.get(k) for k in ("profile", "exclude", "equity_split"))
-    return stored != (base.profile, sorted(base.exclude), base.equity_split)
+    keys = ("profile", "exclude", "equity_split", "base_currency")
+    stored = tuple(rec.values.get(k) for k in keys)
+    return stored != (
+        base.profile,
+        sorted(base.exclude),
+        base.equity_split,
+        ctx.config.currency.base,
+    )
 
 
 def recompute(ctx: Context, config: AppConfig | None = None) -> None:
@@ -110,6 +116,7 @@ def recompute(ctx: Context, config: AppConfig | None = None) -> None:
     """
     from navigator.allocation.recommend import (
         RecommendInputs,
+        in_currency,
         inputs_folder,
         load_and_recommend,
         recommend_from,
@@ -118,13 +125,19 @@ def recompute(ctx: Context, config: AppConfig | None = None) -> None:
 
     config = config or ctx.config
     path = snapshot_path(ctx.paths.reports, "recommend")
-    asof = pd.Timestamp(str(View.load(path).values["asof"])) if path.exists() else None
+    old = load_view(path)
+    asof = None if old is None else pd.Timestamp(str(old.values["asof"]))
     portfolio = None
     if ctx.paths.portfolio.exists():
         portfolio = read_portfolio(ctx.paths.portfolio, config)
     inputs = RecommendInputs.load(inputs_folder(ctx.paths))
-    if inputs is not None and asof is not None and inputs.currency == config.currency.base:
+    if inputs is not None and asof is not None:
+        changed = inputs.currency != config.currency.base
+        if changed:
+            inputs = in_currency(inputs, config, ctx.paths, asof)
         rec = recommend_from(inputs, config, asof, True, portfolio)
+        if changed:
+            inputs.save(inputs_folder(ctx.paths))
     else:
         rec = load_and_recommend(config, ctx.paths, asof, True, portfolio, keep=True)
     view = recommendation_view(rec, config)
@@ -133,13 +146,17 @@ def recompute(ctx: Context, config: AppConfig | None = None) -> None:
 
 
 def choose_profile(
-    ctx: Context, profile: str, exclude: list[str], equity_split: str = "risiko"
+    ctx: Context,
+    profile: str,
+    exclude: list[str],
+    equity_split: str = "risiko",
+    currency: str | None = None,
 ) -> None:
     """Rechnet mit dem neuen Profil und speichert es erst, wenn das gelungen ist."""
-    config = with_choice(ctx.config, profile, exclude, equity_split)
+    config = with_choice(ctx.config, profile, exclude, equity_split, currency)
     if snapshot_path(ctx.paths.reports, "recommend").exists():
         recompute(ctx, config)
-    save_profile(ctx.config, ctx.paths, profile, exclude, equity_split)
+    save_profile(ctx.config, ctx.paths, profile, exclude, equity_split, currency)
     ctx.config = config
     refresh_report(ctx)
 

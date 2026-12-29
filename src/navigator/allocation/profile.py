@@ -47,8 +47,7 @@ def profile_statistics(returns: pd.Series, cash: pd.Series) -> dict[str, float]:
 
 def expected_range(premium: float, cash_rate: float) -> tuple[float, float]:
     """Grobe Spanne der künftigen Rendite: heutiger Geldmarkt plus halber bis ganzer Vorsprung."""
-    base = 0.0 if np.isnan(cash_rate) else cash_rate
-    low, high = sorted((base + PREMIUM_LOW * premium, base + premium))
+    low, high = sorted((cash_rate + PREMIUM_LOW * premium, cash_rate + premium))
     return low, high
 
 
@@ -100,7 +99,11 @@ def suggest_profile(
         k: expected_range(float(statistics.loc[k, "Vorsprung vor Geldmarkt"]), cash_rate)
         for k in order
     }
-    best = order[-1]
+    if np.isnan(cash_rate):  # vor dem ersten Lauf ist der heutige Geldmarktzins unbekannt
+        premium = statistics["Vorsprung vor Geldmarkt"].astype(float)
+        reasons.append("Den Renditewunsch prüft das Tool nach dem ersten Datenlauf.")
+        return Suggestion(max(order, key=lambda k: float(premium[k])), reasons)
+    best = max(order, key=lambda k: ranges[k][1])
     enough = [k for k in order if ranges[k][0] >= wanted_return]
     if enough:  # nicht mehr Risiko als nötig
         return Suggestion(enough[0], reasons)

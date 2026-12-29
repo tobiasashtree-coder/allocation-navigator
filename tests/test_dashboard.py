@@ -11,9 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
-from typer.testing import CliRunner
 
-from navigator.cli import app
 from navigator.config import AppConfig
 from navigator.dashboard.data import (
     choose_level,
@@ -25,20 +23,6 @@ from navigator.paths import ProjectPaths
 from navigator.reporting.views import View, derivation, snapshot_path
 
 APP = Path(__file__).resolve().parents[1] / "src" / "navigator" / "dashboard" / "app.py"
-runner = CliRunner()
-
-
-@pytest.fixture(scope="module")
-def cli_outputs(demo_project: ProjectPaths) -> ProjectPaths:
-    root = str(demo_project.root)
-    for args in (
-        ["regime", "run", "--method", "both", "--demo", "--root", root],
-        ["debt", "run", "--demo", "--root", root, "--no-overlay"],
-        ["recommend", "--demo", "--root", root, "--simulations", "5"],
-    ):
-        result = runner.invoke(app, args)
-        assert result.exit_code == 0, result.output
-    return demo_project
 
 
 def test_view_roundtrip(tmp_path: Path) -> None:
@@ -295,7 +279,9 @@ def test_errors_are_explained_in_german(
     monkeypatch.setenv("NAVIGATOR_DEMO", "1")
     monkeypatch.setenv("NAVIGATOR_FRIENDLY_ERRORS", "1")
     path = snapshot_path(context_from_env().paths.reports, "recommend")
-    path.write_text("{kaputt", encoding="utf-8")
+    view = View.load(path)
+    view.values.pop("situations")
+    view.save(path)
     at = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not at.exception
     assert any("konnte nicht gezeigt werden" in e.value for e in at.error)

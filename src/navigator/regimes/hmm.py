@@ -84,6 +84,16 @@ def evidence_weight(train: pd.DataFrame) -> float:
     return float(d / np.sum(corr**2))
 
 
+def overlap_weight(change_months: int) -> float:
+    """Neue Information je Monat bei gleitenden Veränderungen über ``change_months`` (E-137).
+
+    Eine 6-Monats-Veränderung teilt fünf von sechs Monaten mit der des Vormonats. Der Filter zählt
+    Monat für Monat und würde jede Nachricht sechsmal werten. Bei überlappenden Fenstern der Länge
+    h ist die Varianz eines Mittels um 1 + 2 Σ (1 − k/h) = h erhöht; das Gewicht ist deshalb 1/h.
+    """
+    return 1.0 / max(1, change_months)
+
+
 def prepare(features: pd.DataFrame, min_share: float) -> pd.DataFrame:
     """Zeilen mit genügend Merkmalen; fehlende Werte bleiben NaN und zählen nicht (E-122)."""
     share = features.notna().mean(axis=1)
@@ -270,6 +280,7 @@ def run_method_b(
     config: HmmConfig,
     growth: list[str],
     inflation: list[str],
+    change_months: int = 1,
 ) -> MethodBResult:
     """Methode B über alle Stichtage mit expandierendem Fenster (nur Daten bis t)."""
     data = prepare(features, config.min_feature_share)
@@ -296,7 +307,9 @@ def run_method_b(
         train = data.loc[:fit_date].to_numpy()
         hmm = fit_hmm(train, config.n_states, config, number)
         gmm = fit_gmm(train, config.n_states, config, number)
-        hmm.tempering = gmm.tempering = evidence_weight(data.loc[:fit_date])
+        weight = evidence_weight(data.loc[:fit_date])
+        gmm.tempering = weight  # ohne Gedächtnis: jeder Monat zählt einmal
+        hmm.tempering = weight * overlap_weight(change_months)
         assigned, names = name_states(hmm, columns, growth, inflation, config.stress_threshold)
         gmm_assigned, _ = name_states(gmm, columns, growth, inflation, config.stress_threshold)
         result.models[fit_date] = hmm

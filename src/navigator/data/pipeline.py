@@ -13,7 +13,8 @@ import logging
 import re
 import shutil
 from collections import Counter
-from dataclasses import asdict, dataclass
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -232,6 +233,14 @@ def _own_series(spec: RawSpec, cache: SeriesCache) -> pd.Series | None:
     return None if found is None else found[0]
 
 
+OFFLINE_AFTER = 4
+"""So viele gescheiterte Verbindungen ohne einen Erfolg heißen: kein Internet."""
+
+
+class NoConnectionError(RuntimeError):
+    """Keine einzige Quelle ist erreichbar."""
+
+
 MAX_REFUSALS = 5
 """Nach so vielen Ablehnungen in Folge wird eine Quelle in diesem Lauf nicht mehr gefragt."""
 
@@ -246,7 +255,9 @@ def _fetch_spec(
     force: bool,
     all_sources: bool,
     now: datetime,
+    refused: Counter[str] | None = None,
 ) -> FetchResult:
+    refused = Counter() if refused is None else refused
     result = FetchResult(spec.key, spec.kind, "fehlgeschlagen", optional=spec.optional)
     own = _own_series(spec, cache)
     if own is not None:
@@ -275,9 +286,21 @@ def _fetch_spec(
             wants_vintages = False
             errors.append(f"{name}: ohne API-Key keine Vintages, es gilt die Verzögerungsregel")
         request = SeriesRequest(symbol=symbol, kind=spec.kind, vintages=wants_vintages)  # type: ignore[arg-type]
+        base = source_base(name)
+        if refused[base] >= MAX_REFUSALS:  # Quelle ausgefallen: nur noch der gespeicherte Stand
+            stored = cache.read(name, symbol)
+            if stored is None:
+                errors.append(f"{name}: Quelle antwortet nicht, nicht weiter versucht")
+                continue
+            frame, meta = stored[0], replace(stored[1], stale=True)
         try:
-            frame, meta = cache.fetch(name, provider, request, force=force)
+            if refused[base] < MAX_REFUSALS:
+                frame, meta = cache.fetch(name, provider, request, force=force)
+                failed = meta.stale and REFUSED.search(meta.error or "")
+                refused[base] = refused[base] + 1 if failed else 0
         except ProviderError as exc:
+            if REFUSED.search(str(exc)):
+                refused[base] += 1
             errors.append(f"{name}: {exc}")
             log.warning("%s: %s", spec.key, exc)
             continue
@@ -317,6 +340,7 @@ def update_data(
     force: bool = False,
     all_sources: bool = False,
     snapshot: bool = True,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> list[FetchResult]:
     """Lädt alle Rohreihen, pflegt den Point-in-Time-Speicher und legt einen Snapshot an."""
     paths.ensure()
@@ -324,29 +348,22 @@ def update_data(
     cache = make_cache(config, paths)
     pit = PitStore(paths.pit)
     now = utc_now()
-    results = []
+    results: list[FetchResult] = []
     refused: Counter[str] = Counter()  # Ablehnungen in Folge je Quelle
-    for spec in collect_specs(config):
-        if only and only not in spec.key:
-            continue
-        source = source_base(spec.symbols[0][0])
-        if spec.optional and len(spec.symbols) == 1 and refused[source] >= MAX_REFUSALS:
-            results.append(
-                FetchResult(
-                    spec.key,
-                    spec.kind,
-                    "fehlgeschlagen",
-                    message=f"{source}: Quelle lehnt Abrufe ab, nicht weiter versucht",
-                    optional=True,
-                )
-            )
-            continue
-        result = _fetch_spec(spec, providers, cache, pit, force, all_sources, now)
+    fetched = False
+    specs = [s for s in collect_specs(config) if not only or only in s.key]
+    total = len(specs)
+    for spec in specs:
+        if on_progress is not None:
+            on_progress(len(results), total)
+        result = _fetch_spec(spec, providers, cache, pit, force, all_sources, now, refused)
         results.append(result)
-        if result.status == "fehlgeschlagen" and REFUSED.search(result.message):
-            refused[source] += 1
-        elif result.status in ("ok", "ersatzquelle"):
-            refused[source] = 0
+        fetched |= result.status in ("ok", "ersatzquelle") and result.provider != "eigene Datei"
+        if not fetched and sum("Abruf gescheitert" in r.message for r in results) >= OFFLINE_AFTER:
+            raise NoConnectionError(
+                "Keine Verbindung zu den Datenquellen. Bitte die Internetverbindung prüfen "
+                "(auch Firewall oder VPN) und dann noch einmal starten."
+            )
         level = logging.INFO if result.status == "ok" else logging.WARNING
         log.log(
             level, "%-48s %-13s %s %s", spec.key, result.status, result.provider, result.message

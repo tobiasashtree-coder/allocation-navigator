@@ -101,6 +101,7 @@ def simulate(
     matrix = np.where(np.isnan(matrix), np.nan_to_num(cash)[:, None], matrix)
     cost_rate = np.array([costs_bps.get(c, 0.0) / 1e4 for c in columns])
     cap = np.array([(caps or {}).get(c, 1.0) for c in columns])
+    is_cash = np.array([c == "cash" for c in columns])
     position = {c: i for i, c in enumerate(columns)}
 
     def vector(weights: pd.Series) -> np.ndarray:
@@ -120,7 +121,11 @@ def simulate(
     for k, month in enumerate(months):
         if pending is not None:
             invested = current.sum() > 0
-            new = rebalance_core(current, pending, cap, band, turnover_max) if invested else pending
+            new = (
+                rebalance_core(current, pending, cap, band, turnover_max, is_cash)
+                if invested
+                else pending
+            )
             delta = np.abs(new - current)
             turn[k], cost[k] = 0.5 * delta.sum(), float(delta @ cost_rate)
             current, pending = new, None

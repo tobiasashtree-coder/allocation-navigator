@@ -19,10 +19,12 @@ from navigator.reporting.views import snapshot_path
 from navigator.setup_app import (
     KEYS,
     SetupError,
+    check_key,
     import_project,
     read_keys,
     save_keys,
     suggest_projects,
+    test_fred_key,
 )
 
 START = "Neue Daten laden"
@@ -106,6 +108,9 @@ def key_form(ctx: Context, name: str) -> bool:
         st.error("Bitte den FRED-Schlüssel eintragen.")
         return False
     try:
+        if fred.strip():
+            with st.spinner("Schlüssel wird geprüft …"):
+                test_fred_key(check_key("FRED_API_KEY", fred))
         save_keys(ctx.paths.root, {"FRED_API_KEY": fred, "TIINGO_API_KEY": tiingo})
     except SetupError as exc:
         st.error(str(exc))
@@ -190,6 +195,9 @@ def _progress(ctx: Context) -> None:
     minutes, seconds = divmod(int(job.seconds), 60)
     with st.container(border=True):
         st.markdown(f"**{jobs.LABELS[job.kind]} … {minutes}:{seconds:02d} min**")
+        if st.button("Abbrechen", key="cancel_job"):
+            jobs.stop()
+            st.rerun()
         if job.kind != "monthly":
             st.progress(1.0, text="Das dauert einige Minuten.")
             return
@@ -198,7 +206,8 @@ def _progress(ctx: Context) -> None:
         current = str(state.get("current", "")) or next(iter(STEPS))
         st.progress(
             len(done) / len(STEPS),
-            text=f"{STEPS.get(current, current)} (Schritt {len(done) + 1} von {len(STEPS)})",
+            text=f"{STEPS.get(current, current)} (Schritt {len(done) + 1} von {len(STEPS)})"
+            + (f": {state['detail']}" if state.get("detail") else ""),
         )
         st.caption(
             "Das Laden der Daten dauert beim ersten Mal zehn bis fünfzehn Minuten. Du kannst das "
@@ -207,6 +216,10 @@ def _progress(ctx: Context) -> None:
 
 
 def _result(ctx: Context, job: jobs.Job) -> None:
+    if job.cancelled:
+        st.info("Abgebrochen. Es gelten weiter die vorhandenen Ergebnisse.")
+        st.session_state["job_seen"] = job.started
+        return
     steps = jobs.read_progress(ctx.paths).get("steps", []) if job.kind == "monthly" else []
     failed = [s for s in steps if s["status"] == "Fehler"]
     if job.ok:
@@ -217,8 +230,8 @@ def _result(ctx: Context, job: jobs.Job) -> None:
             text += f"\n\n**{STEPS.get(step['name'], step['name'])}:** {step['message']}"
         if any(s["name"] == "Datenabruf" for s in failed):
             text += (
-                "\n\nMeist ist eine Datenquelle oder das Internet kurz gestört. Bitte später "
-                "noch einmal versuchen. Vorhandene Ergebnisse bleiben erhalten."
+                "\n\nVorhandene Ergebnisse bleiben erhalten. Bleibt es dabei, den FRED-Schlüssel "
+                "links unter „Schlüssel und Datenordner“ prüfen."
             )
         st.error(text)
     if steps or not job.ok:

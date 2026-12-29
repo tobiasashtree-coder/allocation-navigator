@@ -75,3 +75,21 @@ def demo_project(tmp_path_factory: pytest.TempPathFactory, config: AppConfig) ->
     paths = ProjectPaths(root=root, demo=True)
     update_data(config, paths)
     return paths
+
+
+@pytest.fixture(scope="module")
+def cli_outputs(demo_project: ProjectPaths) -> ProjectPaths:
+    """Demo-Projekt mit Regimen, Schuldenzyklus und Empfehlung aus der Kommandozeile."""
+    from typer.testing import CliRunner
+
+    from navigator.cli import app
+
+    root = str(demo_project.root)
+    for args in (
+        ["regime", "run", "--method", "both", "--demo", "--root", root],
+        ["debt", "run", "--demo", "--root", root, "--no-overlay"],
+        ["recommend", "--demo", "--root", root, "--simulations", "5"],
+    ):
+        result = CliRunner().invoke(app, args)
+        assert result.exit_code == 0, result.output
+    return demo_project

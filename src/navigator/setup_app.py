@@ -15,6 +15,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import requests
 from dotenv import dotenv_values
 
 APP_NAME = "Allokations-Navigator"
@@ -100,6 +101,30 @@ def check_key(name: str, value: str) -> str:
     if not re.fullmatch(r"[0-9A-Za-z_-]{16,128}", text):
         raise SetupError("Der Tiingo-Schlüssel enthält unzulässige Zeichen oder ist zu kurz.")
     return text
+
+
+def test_fred_key(key: str) -> None:
+    """Probeabruf bei FRED; ``SetupError`` nur, wenn FRED den Schlüssel ausdrücklich ablehnt.
+
+    Ohne Verbindung gilt der Schlüssel als ungeprüft und wird trotzdem gespeichert. Der Wert
+    erscheint in keiner Meldung und in keinem Protokoll.
+    """
+    try:
+        reply = requests.get(
+            "https://api.stlouisfed.org/fred/series",
+            params={"series_id": "GDP", "api_key": key, "file_type": "json"},
+            timeout=8,
+        )
+    except requests.RequestException:
+        return
+    if reply.status_code == 400 and "api_key" in reply.text:
+        raise SetupError(
+            "FRED kennt diesen Schlüssel nicht. Bitte auf der FRED-Seite noch einmal kopieren; ein "
+            "neuer Schlüssel ist sofort gültig."
+        )
+
+
+test_fred_key.__test__ = False  # type: ignore[attr-defined]  # kein pytest-Test
 
 
 def save_keys(home: Path, values: dict[str, str]) -> None:

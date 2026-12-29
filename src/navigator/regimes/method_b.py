@@ -97,7 +97,7 @@ def run_comparison(
     )
     features = features.loc[features.index >= pd.Timestamp(cfg.start) + pd.offsets.MonthEnd(0)]
     growth, inflation = indicator_groups(config)
-    b = run_method_b(features, cfg, growth, inflation)
+    b = run_method_b(features, cfg, growth, inflation, config.indicators.defaults.change_months)
     table_a = a.regimes[COMPARE_REGION]
     probs_a = table_a[[f"p_{q}" for q in QUADRANTS]]
     probs_a.columns = list(QUADRANTS)

@@ -39,6 +39,7 @@ from navigator.reporting.views import (
     View,
     allocation_table,
     evidence_text,
+    load_view,
     shown_phases,
     snapshot_path,
     strength_text,
@@ -76,12 +77,13 @@ class MonthlyRun:
     notes: dict[str, str] = field(default_factory=dict)
     progress: Path | None = None  # Fortschritt für das Dashboard
 
-    def report(self, current: str = "", finished: bool = False) -> None:
+    def report(self, current: str = "", finished: bool = False, detail: str = "") -> None:
         """Schreibt den Fortschritt; ein Schreibfehler darf den Lauf nicht stören."""
         if self.progress is None:
             return
         state = {
             "current": current,
+            "detail": detail,
             "steps": [asdict(s) for s in self.steps],
             "finished": finished,
             "ok": self.ok,
@@ -146,7 +148,11 @@ def run_monthly(
     asof = month_end(asof)
 
     def step_update() -> str:
-        results = update_data(config, paths)
+        def tell(done: int, total: int) -> None:
+            if done % 5 == 0:
+                run.report("Datenabruf", detail=f"{done} von {total} Reihen")
+
+        results = update_data(config, paths, on_progress=tell)
         missing = [r.key for r in results if r.status == "fehlgeschlagen" and not r.optional]
         optional = [r for r in results if r.status == "fehlgeschlagen" and r.optional]
         stale = [r for r in results if r.status == "veraltet"]
@@ -260,7 +266,7 @@ def data_notes(failed: list[FetchResult], stale: list[FetchResult]) -> str:
 
 def _load_view(reports: Path, name: str) -> View | None:
     path = snapshot_path(reports, name)
-    return View.load(path) if path.exists() else None
+    return load_view(path)
 
 
 def previous_snapshot(reports: Path, asof: str) -> View | None:
@@ -271,8 +277,8 @@ def previous_snapshot(reports: Path, asof: str) -> View | None:
     older = sorted(p for p in folder.glob("recommend_*.json") if p.stem.split("_", 1)[1] < asof)
     if not older:
         return None
-    view = View.load(older[-1])
-    return view if view.current else None  # frühere Kette: Vergleich wäre irreführend
+    view = load_view(older[-1])  # aus einer früheren Kette wäre der Vergleich irreführend
+    return view if view is not None and view.current else None
 
 
 def _remember_run(paths: ProjectPaths, run: MonthlyRun) -> None:
@@ -309,7 +315,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
     path = snapshot_path(paths.reports, "recommend")
     asof = "unbekannt"
     fresh = run is None or run.succeeded("Empfehlung")
-    view = View.load(path) if path.exists() else None
+    view = load_view(path)
     if view is None or not view.current:
         lines += [
             "## Empfehlung",

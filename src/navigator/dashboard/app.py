@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import signal
 import traceback
 from collections.abc import Mapping
@@ -28,7 +29,7 @@ from navigator.allocation.influence import levels, split_level
 from navigator.allocation.profile import expected_range, suggest_profile
 from navigator.allocation.recommend import CURRENCY_NOTE, exposure_text, month_end, variant_label
 from navigator.backtest.metrics import metrics_display
-from navigator.backtest.run import BASE, MAIN
+from navigator.backtest.run import BASE, BASE_NO_BITCOIN, MAIN
 from navigator.config import QUADRANTS
 from navigator.dashboard import ui
 from navigator.dashboard.control import (
@@ -63,6 +64,7 @@ from navigator.data.own import FOLDER, OwnFileError, own_names, read_own
 from navigator.formatting import de, pct, pp
 from navigator.reporting.views import (
     REFERENCE_BACKTEST,
+    REFERENCE_BITCOIN,
     REFERENCE_DATE,
     Derivation,
     View,
@@ -74,11 +76,13 @@ from navigator.reporting.views import (
     profile_statistics_table,
     shown_phases,
     strength_text,
+    tested_with,
     variant_probabilities,
 )
 from navigator.settings import (
     EQUITY_SPLITS,
     check_exclusions,
+    implementation_chosen,
     level_labels,
     level_variant,
 )
@@ -293,6 +297,8 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             "Prüfungen": "eingehalten" if not failed else "VERLETZT: " + ", ".join(failed),
         }
     )
+    if not v.get("scenario") and not implementation_chosen(ctx.paths):
+        ask_implementation(ctx)
     first_step = not ctx.paths.portfolio.exists()  # ohne Portfolio steht die Gewichtung vorn
     if not v.get("scenario") and not first_step:
         section_portfolio(ctx, rec, variant, currency)
@@ -341,9 +347,46 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         section_portfolio(ctx, rec, variant, currency)
 
 
+IMPLEMENTATION_TEXT = {
+    "risiko": "Bis zu 18 Positionen. Schwellenländer wiegen mehr als die USA, weil sie in zwei "
+    "Umfeldern eingeplant sind.",
+    "markt": "Gleich viele Positionen. Aktien wie im Weltmarkt verteilt: 62 % USA, 22 % Europa, "
+    "10 % Schwellenländer, 6 % Japan.",
+    "einfach": "Wenige Positionen: Aktien wie im Weltmarkt, kleine Posten zusammengelegt. "
+    "Spart Aufwand und Gebühren, vor allem bei kleineren Beträgen.",
+}
+
+
+def ask_implementation(ctx: Context) -> None:
+    """Lässt den Nutzer einmal bewusst wählen, wie er umsetzen will (E-138)."""
+    base = ctx.config.base
+    with st.container(border=True):
+        st.markdown("**Einmal festlegen: Wie willst du umsetzen?**")
+        split = st.radio(
+            "Umsetzung",
+            list(EQUITY_SPLITS),
+            index=list(EQUITY_SPLITS).index(base.equity_split),
+            format_func=lambda k: EQUITY_SPLITS[k],
+            captions=[IMPLEMENTATION_TEXT[k] for k in EQUITY_SPLITS],
+            label_visibility="collapsed",
+            key="first_split",
+        )
+        st.caption(
+            "Der Anteil von Aktien, Anleihen und Sachwerten bleibt gleich. Ändern kannst du das "
+            "jederzeit unter „Mein Profil“."
+        )
+        if st.button("So umsetzen", type="primary"):
+            try:
+                with st.spinner("Empfehlung wird neu gerechnet …"):
+                    choose_profile(ctx, base.profile, base.exclude, str(split))
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.rerun()
+
+
 LEVEL_TEXT = {
-    "ohne": "Keine Verschiebung nach der Makrolage: Es gilt die Basis deines Profils. Im Rückblick "
-    "war das mindestens so gut.",
+    "ohne": "Keine Verschiebung nach der Makrolage: Es gilt die Basis deines Profils.",
     "zurueckhaltend": "Nur deutliche und übereinstimmende Signale verschieben Gewichte. "
     "Voreinstellung.",
     "ausgewogen": "Unsicherheit bremst nur einmal statt zweimal. Im Durchschnitt der "
@@ -434,7 +477,10 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
         else:
             with st.expander("Vergleich Ist und Ziel"):
                 show(trades, {f"Betrag {currency}": 0}, key="trades_table")
-    with st.expander("Mein Portfolio", expanded=error is not None):
+    # Eigener Zustand: Sonst klappt das Feld nach jeder Eingabe wieder zu.
+    with st.expander(
+        "Mein Portfolio", expanded=error is not None, key="portfolio_box", on_change="rerun"
+    ):
         st.caption(
             f"Heutiger Wert je Klasse in {currency}, oder Prozentwerte, die zusammen 100 ergeben. "
             f"Gespeichert wird nur auf diesem Rechner (`{ctx.paths.portfolio.name}`)."
@@ -534,9 +580,9 @@ def page_regime(ctx: Context, rec: View | None, variant: str) -> None:
     sure = b[[("B", f"{q}") for q in QUADRANTS]].dropna(how="all").max(axis=1)
     if len(sure):
         st.caption(
-            f"Methode B legt sich fast immer fest: In {pct(float((sure > 0.9).mean()), 0)} der "
-            "Monate lag ihre Wahrscheinlichkeit für ein Umfeld über 90 %. Das zeigt, wie das "
-            "Modell rechnet, und nicht, wie oft es recht hat."
+            f"In {pct(float((sure > 0.9).mean()), 0)} der Monate lag die Wahrscheinlichkeit der "
+            "Methode B für ein einziges Umfeld über 90 %. Das zeigt, wie das Modell rechnet, und "
+            "nicht, wie oft es recht hat."
         )
     rate, table = agreement(b)
     st.metric("Übereinstimmung von A und B über die Historie", pct(rate, 0))
@@ -819,6 +865,12 @@ def level_display(table: pd.DataFrame) -> pd.DataFrame:
     return out.rename(columns=lambda c: c if str(c).startswith(ratios) else f"{c} %")
 
 
+BITCOIN_NOTE = (
+    "Bitcoin ist im Rückblick stark gestiegen, und dass es zur Auswahl gehört, wissen wir "
+    "erst heute. Realistischer ist deshalb der Blick auf die Zeile „Basis ohne Bitcoin“."
+)
+
+
 def reference_backtest(ctx: Context, variant: str) -> None:
     """Mitgelieferter Lauf mit echten Daten, solange kein eigener Backtest vorliegt."""
     st.markdown("### Das Wichtigste seit 2008")
@@ -834,6 +886,9 @@ def reference_backtest(ctx: Context, variant: str) -> None:
         f"Mitgelieferter Lauf mit echten Daten vom {REFERENCE_DATE} für das Profil Ausgeglichen in "
         "Euro. Einen eigenen Backtest mit deinem Profil kannst du unten starten."
     )
+    st.info(BITCOIN_NOTE)
+    if hint := tested_with(None, ctx.config):
+        st.warning(hint)
     report = resources.files("navigator.dashboard").joinpath("assets/referenz_backtest.md")
     if report.is_file():
         with st.expander("Vollständiger Bericht zu diesem Lauf"):
@@ -863,6 +918,7 @@ def page_backtest(ctx: Context, variant: str) -> None:
     level = split_level(variant.partition("+")[0])[1]
     own = f"Einfluss: {levels(ctx.config)[level].label}" if level else MAIN
     default = [n for n in (BASE, own, "60/40 (EUR)") if n in names]
+    listed = [n for n in (BASE, BASE_NO_BITCOIN, own, "60/40 (EUR)") if n in names]
     summary = bt.tables["metrics_test"]
     st.markdown("### Das Wichtigste seit 2008")
     ui.comparison(
@@ -875,12 +931,17 @@ def page_backtest(ctx: Context, variant: str) -> None:
                 pct(summary.loc[n, "Max. Drawdown"]),
                 pct(summary.loc[n, "Volatilität"]),
             )
-            for n in default
+            for n in listed
             if n in summary.index
         ],
         ("Rendite pro Jahr", "Größter Rückgang", "Schwankung"),
     )
     st.write(evidence_text(bt, ctx.config, variant))
+    if BASE_NO_BITCOIN in summary.index:
+        st.info(BITCOIN_NOTE)
+    if hint := tested_with(bt, ctx.config):
+        st.warning(hint)
+        start_button(ctx, "backtest", BACKTEST, "run_backtest_again")
     st.caption(
         "Nicht perfekt: Daten der Eurozone und der OECD-Frühindikator liegen nur im heutigen, "
         "nachträglich korrigierten Stand vor. Gold beruht bis 2004 auf Monatsdurchschnitten, "
@@ -922,7 +983,7 @@ def page_backtest(ctx: Context, variant: str) -> None:
     for title, key in (
         ("Prüfzeitraum ab 2008", "metrics_test"),
         ("Entwicklung bis 2007 (teils synthetische Daten)", "metrics_dev"),
-        ("Gesamt", "metrics_all"),
+        ("Gesamt (Näherung, bis 2019 teils Ersatzreihen)", "metrics_all"),
     ):
         with st.expander(f"Kennzahlen: {title}"):
             show(metrics_display(bt.tables[key]), index=True)
@@ -973,7 +1034,7 @@ def page_backtest(ctx: Context, variant: str) -> None:
             st.markdown(report)
 
 
-def page_data(ctx: Context) -> None:
+def page_data(ctx: Context, rec: View | None) -> None:
     from navigator.data.providers.private_infra import PrivateInfraStore
 
     page_title("Daten und Qualität", "Herkunft, Alter und Prüfung aller verwendeten Reihen.")
@@ -986,6 +1047,28 @@ def page_data(ctx: Context) -> None:
     report = ctx.markdown("validation_latest.md")
     if report:
         head, *sections = report.split("\n## ")
+        counts = re.search(r"\*\*(\d+) Fehler, (\d+) Warnungen", head)
+        errors = int(counts.group(1)) if counts else 0
+        st.markdown("### Für dich wichtig")
+        notes = [] if rec is None else [str(x) for x in rec.values["notes"]]
+        if errors:
+            st.error(
+                f"{errors} Fehler in den Daten. Einzelheiten stehen unten unter „Befunde“; bitte "
+                "vorher nicht handeln."
+            )
+        elif notes:
+            st.warning(" ".join(notes))
+        elif rec is not None:
+            st.success(
+                "Alle Daten für die Empfehlung zum "
+                f"{pd.Timestamp(str(rec.values['asof'])):%d.%m.%Y} sind vorhanden und aktuell."
+            )
+        st.markdown("### Technische Prüfung")
+        st.caption(
+            "Für Fachleute. Die meisten Warnungen betreffen kleine Unterschiede zwischen zwei "
+            "Quellen, frühere Ersatzreihen oder den Schuldenzyklus. Sie ändern an der heutigen "
+            "Empfehlung nichts."
+        )
         st.markdown(head.split("\n", 1)[-1])
         for section in sections:
             title, _, body = section.partition("\n")
@@ -1106,7 +1189,9 @@ def page_profile(ctx: Context, rec: View | None) -> None:
                 (
                     f"{p.label}: {p.text}",
                     *(
-                        " bis ".join(
+                        "nach dem ersten Datenlauf"
+                        if cash != cash
+                        else " bis ".join(
                             de(x * 100, 1)
                             for x in expected_range(
                                 float(history.loc[k, "Vorsprung vor Geldmarkt"]), cash
@@ -1124,20 +1209,24 @@ def page_profile(ctx: Context, rec: View | None) -> None:
             ],
             (
                 "Grobe Erwartung pro Jahr",
-                "Größter Rückgang seit 1973",
+                "Größter Rückgang seit 1973 (Näherung)",
                 "Längste Durststrecke",
                 "Rendite pro Jahr seit 2008",
                 "Mindestdauer",
             ),
         )
         st.caption(
-            "Rückblick ohne Makro-Anpassung, in Euro, nach Handelskosten, vor Steuern; bis "
-            "2019 teils aus Ersatzreihen. „Grobe Erwartung“ ist der heutige Geldmarktzins plus der "
-            "halbe bis ganze frühere Vorsprung. Beim Vorschlag wird der größte Rückgang um ein "
+            "Rückblick ohne Makro-Anpassung, nach Handelskosten, vor Steuern; bis 2019 teils aus "
+            "Ersatzreihen und deshalb eine Näherung. Die Rendite seit 2008 enthält Bitcoin; ohne "
+            f"Bitcoin waren es beim Profil Ausgeglichen {pct(REFERENCE_BITCOIN[1])} statt "
+            f"{pct(REFERENCE_BITCOIN[0])}. „Grobe Erwartung“ ist der heutige Geldmarktzins plus "
+            "der halbe bis ganze frühere Vorsprung. Beim Vorschlag wird der größte Rückgang um ein "
             "Viertel erhöht, weil die Zukunft schlechter sein kann. Alle Rückgänge sind aus "
             "Monatsendwerten gerechnet; innerhalb eines Monats kann es tiefer gehen. Das ist "
             "keine Prüfung, ob eine Anlage für dich geeignet ist."
         )
+        if hint := tested_with(ctx.view("backtest"), ctx.config):
+            st.warning(hint)
     st.markdown("### Festlegen")
     keys = list(profiles)
     picked = st.radio(
@@ -1173,15 +1262,34 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         "Gruppe zusammen; das spart Aufwand und Gebühren. Die Anteile von Aktien, Anleihen "
         "und Sachwerten bleiben immer gleich."
     )
+    currencies = ctx.config.currency.supported
+    currency = st.selectbox(
+        "Basiswährung",
+        currencies,
+        index=currencies.index(ctx.config.currency.base),
+        key="currency_choice",
+        width=240,
+        help="Die Währung, in der du rechnest und lebst. Anleihen werden gegen sie abgesichert.",
+    )
+    if currency != "EUR":
+        st.caption(
+            f"Die Beispielfonds und die Kennzahlen oben gelten für Euro. Für {currency} brauchst "
+            "du passende Anteilsklassen."
+        )
     problem = check_exclusions(ctx.config, str(picked), exclude)
     if problem:
         st.error(problem)
     base = ctx.config.base
-    same = (picked, set(exclude), split) == (base.profile, set(base.exclude), base.equity_split)
+    same = (picked, set(exclude), split, currency) == (
+        base.profile,
+        set(base.exclude),
+        base.equity_split,
+        ctx.config.currency.base,
+    )
     if st.button("Profil übernehmen", type="primary", disabled=same or problem is not None):
         try:
             with st.spinner("Empfehlung wird neu gerechnet …"):
-                choose_profile(ctx, str(picked), exclude, str(split))
+                choose_profile(ctx, str(picked), exclude, str(split), str(currency))
         except ValueError as exc:
             st.error(f"Nicht übernommen, es gilt weiter das bisherige Profil. {exc}")
             return
@@ -1327,7 +1435,7 @@ def main() -> None:
     elif page == "Backtest":
         page_backtest(ctx, variant)
     elif page == "Daten":
-        page_data(ctx)
+        page_data(ctx, rec)
     else:
         page_explain()
 

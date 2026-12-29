@@ -9,6 +9,7 @@ Szenario über dieselbe Funktion. So zeigen beide dieselben Zahlen (Abnahme M7).
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from io import StringIO
 from pathlib import Path
@@ -30,6 +31,7 @@ from navigator.config import AppConfig
 from navigator.formatting import de, pct
 from navigator.settings import profile_text
 
+log = logging.getLogger(__name__)
 SNAPSHOT_DIR = "snapshot"
 REFERENCE_DATE = "29.12.2026"
 DEFAULT_PROFILE = "ausgeglichen"
@@ -107,13 +109,16 @@ REFERENCE_P = {"zurueckhaltend": 0.53, "ausgewogen": 0.66, "stark": 0.34}
 REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.005}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
+REFERENCE_BITCOIN = (0.060, 0.051)
+"""Rendite der Basis seit 2008 mit und ohne Bitcoin."""
 REFERENCE_BACKTEST = {
     "Basis ohne Anpassung": (0.060, -0.100, 0.058),
+    "Basis ohne Bitcoin": (0.051, -0.100, 0.054),
     "Mit Makro-Anpassung": (0.057, -0.102, 0.057),
     "60/40 (EUR)": (0.074, -0.214, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
-CHAIN_VERSION = 4
+CHAIN_VERSION = 5
 """Version von Kette und Signalen; ältere Schnappschüsse sind nicht vergleichbar (E-90, E-123)."""
 
 
@@ -143,7 +148,9 @@ class View:
                 for k, v in self.tables.items()
             },
         }
-        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        draft = path.with_suffix(".tmp")  # erst vollständig schreiben, dann ersetzen
+        draft.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        draft.replace(path)
         return path
 
     @classmethod
@@ -155,6 +162,17 @@ class View:
             for k, v in payload["tables"].items()
         }
         return cls(payload["kind"], tables, payload["values"])
+
+
+def load_view(path: Path) -> View | None:
+    """Schnappschuss oder ``None``, wenn er fehlt oder beschädigt ist."""
+    if not path.exists():
+        return None
+    try:
+        return View.load(path)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        log.warning("%s ist beschädigt und wird übergangen (%s)", path.name, exc)
+        return None
 
 
 def snapshot_path(reports: Path, name: str) -> Path:
@@ -280,6 +298,9 @@ def backtest_view(result: Any, config: AppConfig) -> View:
         "deflated": result.deflated,
         "n_trials": result.n_trials,
         "profile": config.base.profile,
+        "exclude": sorted(config.base.exclude),
+        "equity_split": config.base.equity_split,
+        "profile_text": profile_text(config),
         "start": str(result.start.date()),
         "config_hash": config.config_hash,
     }
@@ -328,6 +349,27 @@ def shown_phases(history: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
     return out
 
 
+def tested_with(backtest: View | None, config: AppConfig) -> str:
+    """Hinweis, wenn Kennzahlen eine andere Auswahl zeigen als eingestellt; sonst leer (E-138)."""
+    base = config.base
+    own = backtest is not None and backtest.current
+    values = backtest.values if own and backtest is not None else {}
+    exclude, split = values.get("exclude", []), values.get("equity_split", "risiko")
+    if sorted(base.exclude) == exclude and base.equity_split == split:
+        return ""
+    text = (
+        f"Die Kennzahlen gelten für „{values.get('profile_text', 'Ausgeglichen')}“ und "
+        f"berücksichtigen deine Auswahl nicht („{profile_text(config)}“)."
+    )
+    if "bitcoin" in base.exclude and "bitcoin" not in exclude:
+        with_it, without = REFERENCE_BITCOIN
+        text += (
+            f" Ohne Bitcoin brachte die Basis seit 2008 {pct(without)} statt {pct(with_it)} pro "
+            "Jahr; die gezeigten Renditen sind für dich also zu hoch."
+        )
+    return text + " Ein eigener Backtest auf der Seite „Backtest“ rechnet mit deiner Auswahl."
+
+
 def _return_gap(backtest: View | None, variant: str, level: str) -> float | None:
     """Renditeabstand der Anpassung zur Basis seit 2008, eigener Backtest oder Referenz."""
     if backtest is None:
@@ -352,9 +394,14 @@ def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab")
     """Ein Satz dazu, ob der Mehrwert der Regime-Steuerung belegt ist (je Stufe, E-109)."""
     method = split_level(variant.partition("+")[0])[0]
     if variant == BASE_ONLY:
+        own_run = backtest if backtest is not None and backtest.current else None
+        lead = _return_gap(own_run, "ab", "zurueckhaltend") or 0.0
+        source = "" if own_run is not None else f" (Referenzlauf vom {REFERENCE_DATE})"
+        if abs(lead) < 0.0005:
+            return f"Backtest: Seit 2008 machte die Makro-Anpassung keinen Unterschied{source}."
         return (
-            "Backtest: Die Basis allein war seit 2008 mindestens so gut wie mit Makro-Anpassung "
-            f"(Referenzlauf vom {REFERENCE_DATE})."
+            f"Backtest: Seit 2008 brachte die Basis allein {de(abs(lead) * 100, 1)} Prozentpunkte "
+            f"{'mehr' if lead < 0 else 'weniger'} pro Jahr als mit Makro-Anpassung{source}."
         )
     if "+" in variant or method != "ab":
         return (
@@ -462,8 +509,8 @@ def strength_text(view: View, variant: str) -> str:
     if split_level(variant.partition("+")[0])[1]:
         return (
             f"Stärke der Anpassung: {de(strength * 100, 0)} %. Verglichen werden die Anlagen, die "
-            "beide Methoden bevorzugen: 100 % heißt dieselben, 50 % kein Zusammenhang, 0 % "
-            f"gegensätzliche. {CONVICTION_NOTE}"
+            "beide Methoden bevorzugen (100 % heißt dieselben, 50 % kein Zusammenhang), und ihre "
+            f"Wahrscheinlichkeiten; es zählt der höhere Wert. {CONVICTION_NOTE}"
         )
     return (
         "Überzeugung (Übereinstimmung von A und B): "

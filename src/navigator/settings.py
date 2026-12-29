@@ -139,8 +139,23 @@ def variant_level(config: AppConfig, variant: str) -> str:
     return names.get(variant, variant)
 
 
+def read_currency(config: AppConfig, paths: ProjectPaths) -> str | None:
+    """Gespeicherte Basiswährung oder ``None`` (Konfiguration gilt)."""
+    value = _read(paths).get("waehrung")
+    return value if value in config.currency.supported else None
+
+
+def implementation_chosen(paths: ProjectPaths) -> bool:
+    """Hat der Nutzer schon gewählt, wie er umsetzen will?"""
+    return read_equity_split(paths) is not None
+
+
 def with_choice(
-    config: AppConfig, profile: str, exclude: list[str], equity_split: str
+    config: AppConfig,
+    profile: str,
+    exclude: list[str],
+    equity_split: str,
+    currency: str | None = None,
 ) -> AppConfig:
     """Konfiguration mit einem anderen Profil, ohne etwas zu speichern."""
     if profile not in config.base.profiles:
@@ -152,6 +167,10 @@ def with_choice(
     out = config.model_copy(deep=True)
     out.base.profile, out.base.exclude = profile, sorted(exclude)
     out.base.equity_split = equity_split  # type: ignore[assignment]
+    if currency is not None:
+        if currency not in config.currency.supported:
+            raise ValueError(f"unbekannte Währung: {currency}")
+        out.currency.base = currency
     return out
 
 
@@ -161,6 +180,7 @@ def save_profile(
     profile: str,
     exclude: list[str],
     equity_split: str = "risiko",
+    currency: str | None = None,
 ) -> None:
     """Speichert Anlegerprofil, Ausschlüsse und Verteilung der Aktienregionen."""
     if equity_split not in EQUITY_SPLITS:
@@ -169,7 +189,16 @@ def save_profile(
         raise ValueError(f"unbekanntes Profil: {profile}")
     if problem := check_exclusions(config, profile, exclude):
         raise ValueError(problem)
-    _write(paths, profil=profile, ausschluss=sorted(exclude), aktienregionen=equity_split)
+    changes: dict[str, Any] = {
+        "profil": profile,
+        "ausschluss": sorted(exclude),
+        "aktienregionen": equity_split,
+    }
+    if currency is not None:
+        if currency not in config.currency.supported:
+            raise ValueError(f"unbekannte Währung: {currency}")
+        changes["waehrung"] = currency
+    _write(paths, **changes)
 
 
 def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
@@ -177,7 +206,8 @@ def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
     level = read_level(config, paths)
     profile, exclude = read_profile(config, paths)
     split = read_equity_split(paths)
-    if level is None and profile is None and not exclude and split is None:
+    currency = read_currency(config, paths)
+    if level is None and profile is None and not exclude and split is None and currency is None:
         return config
     out = config.model_copy(deep=True)
     if level is not None:
@@ -188,4 +218,6 @@ def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
         out.base.exclude = exclude
     if split is not None:
         out.base.equity_split = split  # type: ignore[assignment]
+    if currency is not None:
+        out.currency.base = currency
     return out

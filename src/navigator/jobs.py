@@ -54,6 +54,7 @@ class Job:
     log: Path
     started: float = field(default_factory=time.time)
     finished: float | None = None
+    cancelled: bool = False
 
     @property
     def running(self) -> bool:
@@ -119,6 +120,7 @@ def start(kind: str, paths: ProjectPaths) -> Job:
 
 
 def stop() -> None:
-    """Bricht einen laufenden Lauf ab (beim Beenden des Programms)."""
+    """Bricht einen laufenden Lauf ab; vorhandene Ergebnisse bleiben erhalten."""
     if _current is not None and _current.running:
+        _current.cancelled = True
         _current.process.terminate()
