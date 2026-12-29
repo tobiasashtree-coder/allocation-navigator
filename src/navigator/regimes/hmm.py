@@ -28,6 +28,12 @@ from scipy.optimize import linear_sum_assignment
 from scipy.special import logsumexp
 
 from navigator.config import QUADRANTS, HmmConfig
+from navigator.regimes.missing import (
+    PSEUDO_TRANSITIONS,
+    MissingGaussianHMM,
+    fit_mixture,
+    log_density_terms,
+)
 
 log = logging.getLogger(__name__)
 logging.getLogger("hmmlearn").setLevel(logging.ERROR)  # Konvergenzmeldungen je Start
@@ -52,23 +58,21 @@ class GaussianParams:
     loglik: float = float("nan")
 
     def log_densities(self, x: np.ndarray) -> np.ndarray:
-        """log N(x | μ_s, diag σ²_s) je Beobachtung und Zustand: (n, k)."""
-        diff = x[:, None, :] - self.means[None, :, :]
-        return -0.5 * (
-            np.log(2.0 * np.pi * self.variances)[None, :, :] + diff**2 / self.variances[None, :, :]
-        ).sum(axis=2)
+        """log N(x | μ_s, diag σ²_s) je Beobachtung und Zustand: (n, k); ohne fehlende Werte."""
+        out: np.ndarray = log_density_terms(x, self.means, self.variances).sum(axis=2)
+        return out
 
     def feature_loglik(self, x: np.ndarray, state: int) -> np.ndarray:
         """Beitrag jedes Merkmals zur Log-Dichte eines Zustands (diagonal: summierbar)."""
-        var = self.variances[state]
-        return -0.5 * (np.log(2.0 * np.pi * var) + (x - self.means[state]) ** 2 / var)
+        terms = log_density_terms(np.atleast_2d(x), self.means[[state]], self.variances[[state]])
+        out: np.ndarray = terms[:, 0, :].reshape(np.shape(x))
+        return out
 
 
 def prepare(features: pd.DataFrame, min_share: float) -> pd.DataFrame:
-    """Zeilen mit genügend Merkmalen; fehlende Werte = 0 (Durchschnitt der z-Werte)."""
+    """Zeilen mit genügend Merkmalen; fehlende Werte bleiben NaN und zählen nicht (E-122)."""
     share = features.notna().mean(axis=1)
-    usable = features[share >= min_share]
-    return usable.fillna(0.0)
+    return features[share >= min_share]
 
 
 def forward_filter(x: np.ndarray, params: GaussianParams) -> np.ndarray:
@@ -92,23 +96,22 @@ def fit_hmm(
     x: np.ndarray, n_states: int, config: HmmConfig, seed_offset: int = 0
 ) -> GaussianParams:
     """Schätzt ein HMM mit mehreren Startwerten; das beste nach Log-Likelihood."""
-    from hmmlearn.hmm import GaussianHMM
-
+    packed = MissingGaussianHMM.pack(x)
     best: GaussianParams | None = None
     for start in range(config.n_starts):
-        model = GaussianHMM(
+        model = MissingGaussianHMM(
             n_components=n_states,
             covariance_type="diag",
             n_iter=config.max_iter,
             tol=config.tol,
             random_state=config.seed + seed_offset * 101 + start,
-            min_covar=1e-3,
+            transmat_prior=1.0 + PSEUDO_TRANSITIONS,
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             try:
-                model.fit(x)
-                loglik = float(model.score(x))
+                model.fit(packed)
+                loglik = float(model.score(packed))
             except (ValueError, np.linalg.LinAlgError) as exc:
                 log.debug("HMM-Start %d gescheitert: %s", start, exc)
                 continue
@@ -116,7 +119,7 @@ def fit_hmm(
             continue
         params = GaussianParams(
             means=np.asarray(model.means_),
-            variances=np.asarray([np.diag(c) for c in model.covars_]),
+            variances=np.asarray(model._covars_),
             weights=np.asarray(model.startprob_),
             transmat=np.asarray(model.transmat_),
             loglik=loglik,
@@ -132,26 +135,12 @@ def fit_gmm(
     x: np.ndarray, n_states: int, config: HmmConfig, seed_offset: int = 0
 ) -> GaussianParams:
     """Schätzt das Mischverteilungsmodell (Gegencheck ohne Zeitdynamik)."""
-    from sklearn.mixture import GaussianMixture
-
-    model = GaussianMixture(
-        n_components=n_states,
-        covariance_type="diag",
-        n_init=config.n_starts,
-        max_iter=config.max_iter,
-        tol=config.tol,
-        random_state=config.seed + seed_offset,
-        reg_covar=1e-3,
-    )
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model.fit(x)
-    return GaussianParams(
-        means=np.asarray(model.means_),
-        variances=np.asarray(model.covariances_),
-        weights=np.asarray(model.weights_),
-        loglik=float(model.score(x) * len(x)),
-    )
+    fits = [
+        fit_mixture(x, n_states, config.seed + seed_offset * 101 + i, config.max_iter, config.tol)
+        for i in range(config.n_starts)
+    ]
+    means, variances, weights, loglik = max(fits, key=lambda fit: fit[3])
+    return GaussianParams(means=means, variances=variances, weights=weights, loglik=loglik)
 
 
 def gmm_probabilities(x: np.ndarray, params: GaussianParams) -> np.ndarray:

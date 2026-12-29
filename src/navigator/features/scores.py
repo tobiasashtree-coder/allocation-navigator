@@ -69,6 +69,10 @@ def transform(series: pd.Series, indicator: Indicator, defaults: IndicatorDefaul
     elif indicator.change == "core_momentum":
         three = max(1, round(3 * per_year / 12))
         change = (x / x.shift(three)) ** (per_year / three) - 1.0 - (x / x.shift(per_year) - 1.0)
+    elif indicator.change == "yoy_momentum":
+        # Jahresrate jetzt minus Jahresrate vor drei Monaten: frei von festen Saisonmustern (E-122)
+        yearly = x / x.shift(per_year) - 1.0
+        change = yearly - yearly.shift(max(1, round(3 * per_year / 12)))
     else:
         change = x
     if indicator.invert:
@@ -78,6 +82,19 @@ def transform(series: pd.Series, indicator: Indicator, defaults: IndicatorDefaul
     rolling = change.rolling(window, min_periods=minimum)
     z = (change - rolling.mean()) / rolling.std()
     return z.clip(-defaults.clip, defaults.clip).replace([np.inf, -np.inf], np.nan)
+
+
+def seasonal_share(z: pd.Series) -> float:
+    """Anteil der Schwankung eines z-Werts, den allein der Kalendermonat erklärt (0 bis 1)."""
+    clean = z.dropna()
+    if len(clean) < 60 or clean.var() == 0:
+        return float("nan")
+    months = clean.groupby(pd.DatetimeIndex(clean.index).month)
+    fitted = months.transform("mean")
+    k = months.ngroups
+    explained = float(((fitted - clean.mean()) ** 2).sum() / ((clean - clean.mean()) ** 2).sum())
+    n = len(clean)
+    return max(0.0, 1.0 - (1.0 - explained) * (n - 1) / (n - k))
 
 
 def _known_period(frame: pd.DataFrame, frequency: str) -> pd.Series:

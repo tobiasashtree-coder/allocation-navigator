@@ -9,7 +9,7 @@ Schuldenzyklus-Overlay (``+overlay``). Schreibt ``reports/recommend_latest.md``.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +57,11 @@ from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
 from navigator.runlog import utc_now, write_run
 
+CURRENCY_NOTE = (
+    "Negativ heißt: Wechselkurse haben die Schwankung gedämpft. Der Beitrag folgt den Währungen, "
+    "in denen die Anlagen stecken; Schwellenländer zählen näherungsweise wie USD, übrige "
+    "Währungen zum lokalen Anteil."
+)
 BASE_ONLY = "ohne"
 """Variante ohne Makro-Anpassung: Ziel = Basis des Anlegerprofils."""
 
@@ -385,6 +390,8 @@ def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
 
 def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) -> tuple[Path, Path]:
     """Bericht ``reports/recommend_latest.md`` und Zielgewichte als CSV (Excel-tauglich)."""
+    from navigator.settings import profile_text, variant_level
+
     paths.reports.mkdir(parents=True, exist_ok=True)
     names = {k: a.name for k, a in config.universe.assets.items()}
     main = rec.variants[rec.main]
@@ -396,6 +403,9 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
     lines += [
         f"Stichtag {rec.asof:%d.%m.%Y} · Basiswährung {config.currency.base} · erstellt "
         f"{utc_now():%d.%m.%Y %H:%M} UTC · Konfigurations-Hash `{config.config_hash[:12]}`",
+        "",
+        f"**Anlegerprofil:** {profile_text(config)} ({config.base.chosen_profile.text}). "
+        f"**Makro-Einfluss:** {variant_level(config, rec.main)}.",
         "",
         rec.situation,
         "",
@@ -521,6 +531,7 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
         + ", ".join(f"{k} {pct(v)}" for k, v in sorted(rec.exposure.items())),
         "",
         f"Anteil der Wechselkurse am Portfoliorisiko (60 Monate): {pct(rec.currency_risk)}. "
+        f"{CURRENCY_NOTE} "
         f"Szenario: USD ±10 % gegenüber {config.currency.base} ändert den Portfoliowert um "
         f"±{de(rec.exposure.get('USD', 0.0) * 10)} %.",
         "",
@@ -641,6 +652,23 @@ def gather_inputs(
         cmp.conviction,
         debt.measured(),
         debt.scores(),
+    )
+
+
+def in_currency(
+    inputs: RecommendInputs, config: AppConfig, paths: ProjectPaths, end: pd.Timestamp
+) -> RecommendInputs:
+    """Dieselbe Lage in einer anderen Basiswährung: Nur die Renditen werden neu gebaut."""
+    from navigator.data.pipeline import make_cache, make_providers
+    from navigator.data.universe import SeriesLoader, UniverseBuilder
+
+    loader = SeriesLoader(make_cache(config, paths), make_providers(config, paths))
+    universe = UniverseBuilder(config, loader).build(config.currency.base, end)
+    return replace(
+        inputs,
+        currency=config.currency.base,
+        returns=universe.returns,
+        effect=universe.currency_effect,
     )
 
 

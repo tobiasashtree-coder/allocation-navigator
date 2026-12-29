@@ -270,7 +270,7 @@ class Indicator(StrictModel):
     frequency: Literal["D", "M", "Q", "A"] = "M"
     vintages: bool = False
     publication_lag: PublicationLag = Field(default_factory=PublicationLag)
-    change: Literal["pct", "diff", "level", "core_momentum"] = "pct"
+    change: Literal["pct", "diff", "level", "core_momentum", "yoy_momentum"] = "pct"
     invert: bool = False
     optional: bool = False  # Ausfall stoppt den Monatslauf nicht (geht in kein Regime ein)
     verified: bool = False
@@ -410,6 +410,7 @@ class BaseAllocationConfig(StrictModel):
     profile: str = "ausgeglichen"
     equity_mix: dict[str, float] = Field(default_factory=dict)
     exclude: list[str] = Field(default_factory=list)
+    equity_split: Literal["risiko", "markt"] = "risiko"
 
     @property
     def chosen_profile(self) -> Profile:
@@ -493,6 +494,7 @@ class DebtScoreConfig(StrictModel):
     start: str = "1960-01"
     panel_start_year: int = 1870
     min_components: int = 3
+    min_components_phase: int = 6  # weniger Bestandteile: aktuell keine Phase (E-125)
     required_components: list[str] = Field(default_factory=list)
     min_reference: int = 30
     warn_if_phases_apart: int = 1

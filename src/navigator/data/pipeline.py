@@ -10,7 +10,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import shutil
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -212,6 +214,12 @@ def make_providers(
     return build_providers(config.sources, paths, http, demo=paths.demo)
 
 
+MAX_REFUSALS = 5
+"""Nach so vielen Ablehnungen in Folge wird eine Quelle in diesem Lauf nicht mehr gefragt."""
+
+REFUSED = re.compile(r"HTTP (403|429|5\d\d)|Abruf gescheitert")
+
+
 def _fetch_spec(
     spec: RawSpec,
     providers: dict[str, Provider],
@@ -289,11 +297,28 @@ def update_data(
     pit = PitStore(paths.pit)
     now = utc_now()
     results = []
+    refused: Counter[str] = Counter()  # Ablehnungen in Folge je Quelle
     for spec in collect_specs(config):
         if only and only not in spec.key:
             continue
+        source = source_base(spec.symbols[0][0])
+        if spec.optional and len(spec.symbols) == 1 and refused[source] >= MAX_REFUSALS:
+            results.append(
+                FetchResult(
+                    spec.key,
+                    spec.kind,
+                    "fehlgeschlagen",
+                    message=f"{source}: Quelle lehnt Abrufe ab, nicht weiter versucht",
+                    optional=True,
+                )
+            )
+            continue
         result = _fetch_spec(spec, providers, cache, pit, force, all_sources, now)
         results.append(result)
+        if result.status == "fehlgeschlagen" and REFUSED.search(result.message):
+            refused[source] += 1
+        elif result.status in ("ok", "ersatzquelle"):
+            refused[source] = 0
         level = logging.INFO if result.status == "ok" else logging.WARNING
         log.log(
             level, "%-48s %-13s %s %s", spec.key, result.status, result.provider, result.message
@@ -420,12 +445,15 @@ def run_validation(
     findings: list[Finding] = []
     cross_rows: list[dict[str, object]] = []
     tolerance = config.sources.cross_check_tolerance
+    missing: dict[str, list[str]] = {}  # optionale Reihen ohne Daten je Quelle
     for spec in collect_specs(config):
         available = [(n, s, cache.read(n, s)) for n, s in spec.symbols]
         present = [(n, s, c) for n, s, c in available if c is not None]
         if not present:
-            severity = "Hinweis" if spec.optional else "Fehler"
-            findings.append(Finding(severity, spec.key, "Abruf", "keine Daten im Cache"))  # type: ignore[arg-type]
+            if spec.optional:
+                missing.setdefault(source_base(spec.symbols[0][0]), []).append(spec.key)
+            else:
+                findings.append(Finding("Fehler", spec.key, "Abruf", "keine Daten im Cache"))
             continue
         present.sort(
             key=lambda item: (
@@ -469,6 +497,9 @@ def run_validation(
                     findings += summarize_cross_check(
                         deviations, scope, (name, other_name), tolerance
                     )
+    for source, keys in missing.items():
+        text = f"{len(keys)} optionale Reihen ohne Daten: {', '.join(keys[:4])}"
+        findings.append(Finding("Hinweis", source, "Abruf", text + (" …" if keys[4:] else "")))
     loader = SeriesLoader(cache, providers)
     builder = UniverseBuilder(config, loader)
     expected = list(config.universe.enabled_assets())

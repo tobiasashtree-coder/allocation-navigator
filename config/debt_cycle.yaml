@@ -85,6 +85,7 @@ score:
   start: "1960-01"
   panel_start_year: 1870
   min_components: 3             # weniger verfügbare Bestandteile: kein Score
+  min_components_phase: 6       # aktueller Stand: unter der Hälfte der elf Bestandteile keine Phase
   required_components: [debt_gdp]  # ohne Staatsverschuldung kein Score (E-99)
   min_reference: 30             # Mindestzahl Referenzwerte je Bestandteil
   warn_if_phases_apart: 1
@@ -107,6 +108,13 @@ score:
     # Ersatz, wenn der IMF nicht erreichbar ist (E-119): dieselben WEO-Daten über FRED,
     # nominales BIP von Eurostat, ONS, BEA und Cabinet Office über FRED.
     debt_fred: {source: fred, symbol: "GGGDTA{iso2}A188N", note: "WEO über FRED, Bruttoschulden % BIP"}
+    # Staatsfinanzen ohne IMF (E-125): USA Bund (OMB über FRED), Euro-Länder Eurostat; % BIP.
+    interest_us: {source: fred, symbols_by_country: {US: FYOIGDA188S}, countries: [US]}
+    revenue_us: {source: fred, symbols_by_country: {US: FYFRGDA188S}, countries: [US]}
+    net_lending_us: {source: fred, symbols_by_country: {US: FYFSGDA188S}, countries: [US]}
+    interest_eu: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.D41PAY.{iso2}", countries: [DE, FR, IT]}
+    revenue_eu: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.TR.{iso2}", countries: [DE, FR, IT]}
+    net_lending_eu: {source: eurostat, symbol: "gov_10a_main/A.PC_GDP.S13.B9.{iso2}", countries: [DE, FR, IT]}
     # ---------------------------------------------------------- Zinsen, Notenbank (FRED)
     long_rate:
       source: fred
@@ -148,6 +156,8 @@ score:
       note: Nominales BIP; USA und Japan in Mrd. als Jahresrate, übrige Länder nur für das Wachstum
     # ---------------------------------------------------------- BIS
     credit_gap: {source: bis, symbol: "WS_CREDIT_GAP/Q.{iso2}.P.A.C", frequency: Q, aggregate: last, publication_lag: {months: 6}}
+    # BIS-Kreditdaten über FRED (E-125): Kredite an Private % BIP; Lücke = Abstand zum 15-Jahres-Mittel
+    credit_private: {source: fred, symbol: "Q{iso2}PAM770A", frequency: Q, aggregate: last, publication_lag: {months: 6}}
     dsr: {source: bis, symbol: "WS_DSR/Q.{iso2}.P", frequency: Q, publication_lag: {months: 6}}
     # Effektive Wechselkurse der BIS über FRED (Abruf direkt bei der BIS lieferte für alle
     # Länder dieselbe Reihe, E-66).

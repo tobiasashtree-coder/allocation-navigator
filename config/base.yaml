@@ -64,6 +64,9 @@ profiles:
   offensiv: {label: Offensiv, core: 0.35, equity: 0.65, min_years: 12, text: "35 % Basis, 65 % Aktien weltweit"}
 profile: ausgeglichen           # Voreinstellung; die Anwendung speichert die Wahl des Nutzers
 equity_mix: {equity_us: 0.62, equity_europe: 0.22, equity_japan: 0.06, equity_em: 0.10}  # wie 60/40
+# Aktienregionen (E-126): risiko = wie von der Risikoparität ergeben (Voreinstellung);
+# markt = derselbe Aktienanteil, verteilt wie equity_mix.
+equity_split: risiko
 exclude: []                     # ausgeschlossene Klassen, z. B. [bitcoin]
 
 constraints:

@@ -191,7 +191,11 @@ def build_target(
         "kein Gewicht unter null": bool((weights >= -1e-12).all()),
         "Obergrenzen": bool((weights <= caps + 1e-9).all()),
         "Tracking Error": te <= te_max + 1e-9,
-        "Zerlegung ohne Rest": bool(np.allclose(b + (start - b) + tilt, weights, atol=1e-12)),
+        "Zerlegung ohne Rest": bool(
+            np.allclose(
+                parts[["Basis", "Overlay", *QUADRANTS]].to_numpy().sum(axis=1), weights, atol=1e-12
+            )
+        ),
     }
     series = pd.Series(weights, index=assets)
     result = Target(

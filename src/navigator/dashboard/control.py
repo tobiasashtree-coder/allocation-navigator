@@ -121,6 +121,11 @@ def setup_screen(ctx: Context) -> None:
         "Einmalig einrichten, danach genügt ein Klick im Monat. Hast du den Navigator schon "
         "benutzt, übernimmst du Schlüssel, Portfolio und Daten aus dem bisherigen Ordner."
     )
+    st.info(
+        "Nutzungsrechte: Einige Kursdaten (Yahoo Finance, Tiingo, AQR) sind nur für private, nicht "
+        "gewerbliche Zwecke frei. Family Offices, Stiftungen und Berater klären den Einsatz bitte "
+        "vorher mit den Anbietern."
+    )
     left, right = st.columns(2, gap="large")
     with left, st.container(border=True):
         st.markdown("**Bisherigen Ordner übernehmen**")

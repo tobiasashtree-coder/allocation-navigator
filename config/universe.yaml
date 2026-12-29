@@ -166,7 +166,7 @@ assets:
     role: Wachstum und Inflation fallend
     hedged: true
     fx_exposure: {EUR: 1.0}
-    example: {name: "iShares € Govt Bond 7-10yr UCITS ETF EUR (Acc)", isin: IE00B3VTN290}
+    example: {name: "iShares € Govt Bond 7-10yr UCITS ETF EUR (Acc)", isin: IE00B3VTN290, ter: 0.15}
     segments:
       - id: ishares_eur_govt_7_10_acc
         kind: price

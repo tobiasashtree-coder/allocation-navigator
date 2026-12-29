@@ -12,7 +12,8 @@ from navigator.config import AppConfig
 from navigator.data.pit import PitStore
 from navigator.data.validate import markdown_table
 from navigator.features.credit_cycle import PHASE_LABELS, classify_credit_cycle, credit_inputs
-from navigator.features.scores import Scores, compute_scores
+from navigator.features.scores import Scores, compute_scores, seasonal_share
+from navigator.formatting import pct
 from navigator.paths import ProjectPaths
 from navigator.regimes.rules import LABELS, classify
 from navigator.runlog import utc_now, write_run
@@ -193,7 +194,7 @@ def write_report(
     if paths.demo:
         lines += ["> **DEMO-DATEN.** Synthetische Reihen; keine Aussage über Märkte.", ""]
     lines += [
-        f"Erstellt: {utc_now().isoformat(timespec='seconds')} · Konfigurations-Hash: "
+        f"Erstellt: {utc_now():%d.%m.%Y %H:%M} UTC · Konfigurations-Hash: "
         f"`{config.config_hash[:12]}`",
         "",
         "## Aktueller Stand",
@@ -229,10 +230,17 @@ def write_report(
     coverage = result.scores.z.notna().sum().rename("Monate mit Wert").to_frame()
     first = result.scores.z.apply(lambda c: c.first_valid_index())
     coverage["ab"] = [d.strftime("%Y-%m") if pd.notna(d) else "" for d in first]
+    coverage["Saisonanteil"] = [
+        "" if pd.isna(x) else pct(x, 0)
+        for x in (seasonal_share(result.scores.z[c]) for c in result.scores.z.columns)
+    ]
     lines += [
         "## Verfügbarkeit der Indikatoren",
         "",
         markdown_table(coverage.rename_axis("Indikator")),
+        "Saisonanteil: So viel der Schwankung erklärt allein der Kalendermonat. Hohe Werte hießen, "
+        "dass ein Indikator die Jahreszeit statt der Konjunktur misst (E-122).",
+        "",
     ]
     markdown = "\n".join(lines)
     md_path = paths.reports / "regime_a_latest.md"

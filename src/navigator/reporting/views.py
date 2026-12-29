@@ -212,6 +212,7 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         },
         "profile": config.base.profile,
         "exclude": sorted(config.base.exclude),
+        "equity_split": config.base.equity_split,
         "cash_rate": rec.cash_rate,
         "base_volatility": rec.base.volatility(),
         "currency_risk": rec.currency_risk,

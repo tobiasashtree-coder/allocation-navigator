@@ -359,13 +359,18 @@ class ValidationReport:
             columns=["Stufe", "Bereich", "Prüfung", "Befund"],
         )
 
+    @property
+    def created_text(self) -> str:
+        """Zeitpunkt in deutscher Schreibweise."""
+        return f"{pd.Timestamp(self.created_at):%d.%m.%Y %H:%M} UTC"
+
     def to_markdown(self) -> str:
         """Bericht als Markdown."""
         parts = ["# Validierungsbericht Datenschicht", ""]
         if self.demo:
             parts += ["> **DEMO-DATEN.** Synthetische Reihen, keine echten Marktdaten.", ""]
         parts += [
-            f"Erstellt: {self.created_at} · Konfigurations-Hash: `{self.config_hash[:12]}`",
+            f"Erstellt: {self.created_text} · Konfigurations-Hash: `{self.config_hash[:12]}`",
             "",
             f"**{self.count('Fehler')} Fehler, {self.count('Warnung')} Warnungen, "
             f"{self.count('Hinweis')} Hinweise.**",
@@ -390,7 +395,7 @@ class ValidationReport:
         if self.demo:
             body.append('<p class="demo"><b>DEMO-DATEN.</b> Synthetische Reihen.</p>')
         body.append(
-            f"<p>Erstellt: {html.escape(self.created_at)} · Konfigurations-Hash: "
+            f"<p>Erstellt: {html.escape(self.created_text)} · Konfigurations-Hash: "
             f"<code>{self.config_hash[:12]}</code></p>"
             f"<p><b>{self.count('Fehler')} Fehler, {self.count('Warnung')} Warnungen, "
             f"{self.count('Hinweis')} Hinweise.</b></p>"

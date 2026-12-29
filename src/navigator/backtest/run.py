@@ -35,6 +35,7 @@ from navigator.runlog import utc_now, write_run
 MAIN = "A mit Bestätigung durch B"
 MAIN_OVERLAY = MAIN + " + Schuldenzyklus"
 BASE = "Basis (statisch)"
+BASE_MARKET = "Basis, Aktienregionen nach Marktgröße"
 
 # Zentrale Parameter der Empfehlungskette: Bezeichnung -> Pfade in base.outputs
 SENSITIVITY: dict[str, list[tuple[str, str]]] = {
@@ -138,6 +139,12 @@ def run_backtest(
     b = bt.benchmarks
     add(BASE, decider.static_base)
     add(MAIN, decider.regime("ab", False))
+    if config.base.equity_split == "risiko" and config.base.equity_mix:
+        custom = config.model_copy(deep=True)
+        custom.base.equity_split = "markt"
+        by_market = Decider(custom, inputs)
+        by_market._core = decider._core  # dieselbe Risikoparität, andere Aktienregionen (E-126)
+        add(BASE_MARKET, by_market.static_base)
     if b.get("combined_with_overlay", True):
         add(MAIN_OVERLAY, decider.regime("ab", True))
     if b.get("method_a", True):
@@ -510,12 +517,18 @@ def write_report(
         "* = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei "
         "gleicher Volatilität wie die Basis.",
         "",
-        "Einschränkungen: Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 "
+        "Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im heutigen, "
+        "nachträglich revidierten Stand; sie gelten erst nach ihrer Veröffentlichungsfrist als "
+        "bekannt. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, "
+        "lange EUR-Staatsanleihen bis 2009 auf berechneten Renditen, Bitcoin gibt es ab 2010. Wo "
+        "Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach "
+        "der Naht. Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 "
         "nach Ansicht von Episoden ab 2008 gewählt, die Kette im Dezember 2026 nach dem ersten "
         "Backtest umgebaut). Die Schwellen des Schuldenzyklus beruhen auf Daten bis 2020. Das "
         "Overlay läuft hier mit der gemessenen, in der Empfehlung mit der manuellen Phase.",
         "",
-        f"## Prüfzeitraum ab {p.get('test_start', '2008-01')} (nur echte Proxies, alle Klassen)",
+        f"## Prüfzeitraum ab {p.get('test_start', '2008-01')} "
+        "(überwiegend echte Fonds, einzelne Ersatzreihen)",
         "",
         markdown_table(
             metrics_display(_period_table(result, str(p.get("test_start", "2008-01")), None))

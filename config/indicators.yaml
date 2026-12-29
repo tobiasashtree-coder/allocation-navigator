@@ -160,7 +160,7 @@ indicators:
     change: pct
   # ----------------------------------------------------- Eurozone Inflation
   ea_core_hicp:
-    name: Kern-HVPI Eurozone (3M annualisiert minus 12M)
+    name: Kern-HVPI Eurozone (Jahresrate gegenüber vor 3 Monaten)
     region: EA
     axis: inflation
     symbols:
@@ -170,7 +170,7 @@ indicators:
       "ecb#2": "HICP/M.U2.N.TOT_X_NRG_FOOD.4D0.INX"
       "ecb#3": "ICP/M.U2.N.XEF000.4.INX"
     publication_lag: {months: 1}
-    change: core_momentum
+    change: yoy_momentum            # Reihe nicht saisonbereinigt (E-122)
     note: >-
       Die EZB hat ICP am 04.02.2026 eingestellt (neuer Datensatz HICP); Eurostat veröffentlicht
       seit 2026 unter prc_hicp_minr mit Basis 2025=100 und EA21. ecb#3 (alt) endet 12/2025.

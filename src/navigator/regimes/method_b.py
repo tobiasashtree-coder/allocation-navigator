@@ -141,7 +141,7 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
     if paths.demo:
         lines += ["> **DEMO-DATEN.** Synthetische Reihen; keine Aussage über Märkte.", ""]
     lines += [
-        f"Erstellt: {utc_now().isoformat(timespec='seconds')} · Konfigurations-Hash: "
+        f"Erstellt: {utc_now():%d.%m.%Y %H:%M} UTC · Konfigurations-Hash: "
         f"`{config.config_hash[:12]}`",
         "",
     ]

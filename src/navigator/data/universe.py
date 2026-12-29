@@ -237,8 +237,28 @@ class UniverseBuilder:
             if not (fx.has(base) and fx.has(currency)):
                 return None
             total = fx.convert_returns(local, currency, base)
-        effect = (total - local.reindex(total.index)).rename("currency")
+        effect = ((1 + total) / (1 + local.reindex(total.index)) - 1).rename("currency")
         return total, effect
+
+    @staticmethod
+    def exposure_effect(
+        asset: AssetClass, base: str, fx: FxRates, index: pd.Index
+    ) -> pd.Series | None:
+        """Währungsbeitrag nach den hinterlegten Währungen der Anlage (E-127).
+
+        Die Notierungswährung des Fonds sagt darüber nichts: Ein Fonds auf europäische Aktien kann
+        in USD notieren. Schwellenländer zählen näherungsweise wie USD; übrige Währungen (OTHER)
+        haben keine Kursreihe und bleiben im lokalen Anteil.
+        """
+        if asset.hedged or not asset.fx_exposure:
+            return None
+        out = pd.Series(0.0, index=index)
+        for currency, share in asset.fx_exposure.items():
+            code = "USD" if currency == "EM" else currency
+            if code in (base, "OTHER") or not (fx.has(base) and fx.has(code)):
+                continue
+            out = out + float(share) * fx.fx_return(code, base).reindex(index).fillna(0.0)
+        return out
 
     # --------------------------------------------------------------- Universum
     def build(
@@ -267,7 +287,12 @@ class UniverseBuilder:
                 continue
             spliced, effect = result
             columns["returns"][key] = spliced.returns
-            columns["currency_effect"][key] = effect.reindex(spliced.returns.index).fillna(0.0)
+            by_exposure = self.exposure_effect(asset, base, fx, spliced.returns.index)
+            columns["currency_effect"][key] = (
+                effect.reindex(spliced.returns.index).fillna(0.0)
+                if by_exposure is None
+                else by_exposure
+            )
             columns["quality"][key] = spliced.quality
             columns["segment"][key] = spliced.segment
             columns["backfill"][key] = spliced.backfill

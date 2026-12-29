@@ -212,6 +212,22 @@ def _sub(a: pd.Series | None, b: pd.Series | None) -> pd.Series | None:
     return (a - b).dropna()
 
 
+def _add(a: pd.Series | None, b: pd.Series | None) -> pd.Series | None:
+    return None if a is None or b is None else (a + b).dropna()
+
+
+def _ratio(a: pd.Series | None, b: pd.Series | None) -> pd.Series | None:
+    if a is None or b is None or a.empty or b.empty:
+        return None
+    return (a / b.where(b > 0) * 100.0).dropna()
+
+
+def _gap(credit: pd.Series) -> pd.Series:
+    """Abstand der Kreditquote zu ihrem Mittel der letzten 15 Jahre."""
+    full = _years(credit.dropna())
+    return (full - full.rolling(15, min_periods=10).mean()).dropna()
+
+
 def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     """Alle Bestandteile als Jahresreihen aus den bekannten Rohreihen eines Landes.
 
@@ -227,8 +243,14 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     interest_recent = _sub(g("primary_balance_fm"), g("net_lending_weo"))
     revenue = _chain(g("revenue_fm"), g("revenue_fpp"))
     interest = _chain(interest_recent, g("interest_fpp"))
-    if not interest.empty and not revenue.empty:
-        out["interest_revenue"] = (interest / revenue.where(revenue > 0) * 100.0).dropna()
+    # Zins und Einnahmen je Quelle ins Verhältnis setzen, nie über Quellen hinweg (E-125)
+    burden = _chain(
+        _ratio(interest, revenue),
+        _ratio(g("interest_us"), g("revenue_us")),
+        _ratio(g("interest_eu"), g("revenue_eu")),
+    )
+    if not burden.empty:
+        out["interest_revenue"] = burden
 
     growth_weo, inflation = g("real_growth_weo"), g("inflation_weo")
     nominal_growth = None
@@ -251,7 +273,13 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     rev, exp_ = g("jst_revenue"), g("jst_expenditure")
     if rev is not None and exp_ is not None and jst_gdp is not None:
         jst_balance = ((rev - exp_) / jst_gdp * 100.0).dropna()
-    balance = _chain(g("primary_balance_fm"), g("primary_balance_fpp"), jst_balance)
+    balance = _chain(
+        g("primary_balance_fm"),
+        _add(g("net_lending_us"), g("interest_us")),
+        _add(g("net_lending_eu"), g("interest_eu")),
+        g("primary_balance_fpp"),
+        jst_balance,
+    )
     if not balance.empty:
         out["primary_deficit"] = -balance
 
@@ -278,9 +306,9 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     jst_gap = None
     loans = g("jst_tloans")
     if loans is not None and jst_gdp is not None:
-        credit = _years((loans / jst_gdp * 100.0).dropna())
-        jst_gap = (credit - credit.rolling(15, min_periods=10).mean()).dropna()
-    gap = _chain(g("credit_gap"), jst_gap)
+        jst_gap = _gap(loans / jst_gdp * 100.0)
+    credit = g("credit_private")
+    gap = _chain(g("credit_gap"), None if credit is None else _gap(credit), jst_gap)
     if not gap.empty:
         out["private_credit_gap"] = gap
 

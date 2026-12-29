@@ -25,7 +25,7 @@ from navigator import jobs
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.profile import expected_range, suggest_profile
-from navigator.allocation.recommend import month_end, variant_label
+from navigator.allocation.recommend import CURRENCY_NOTE, month_end, variant_label
 from navigator.backtest.metrics import metrics_display
 from navigator.backtest.run import BASE, MAIN
 from navigator.config import QUADRANTS
@@ -70,7 +70,13 @@ from navigator.reporting.views import (
     strength_text,
     variant_probabilities,
 )
-from navigator.settings import check_exclusions, level_labels, level_variant
+from navigator.settings import (
+    EQUITY_SPLITS,
+    check_exclusions,
+    level_labels,
+    level_variant,
+    profile_text,
+)
 
 COLORS = {**QUADRANT_COLORS, "financial_stress": GREY}
 LABELS = {**QUADRANT_LABELS, "financial_stress": "Finanzstress"}
@@ -199,7 +205,7 @@ def sidebar(ctx: Context) -> dict[str, Any]:
     run = False
     if changed:
         st.sidebar.warning("Einstellungen weichen von der Konfiguration ab: Szenario.")
-        run = st.sidebar.button("Szenario berechnen (etwa eine Minute)")
+        run = st.sidebar.button("Szenario berechnen")
     desktop = os.environ.get("NAVIGATOR_DESKTOP") == "1"  # dort endet es mit dem Fenster
     if not desktop and st.sidebar.button("Programm beenden"):
         jobs.stop()
@@ -232,7 +238,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     left, right = st.columns([1.35, 1], gap="large")
     with left:
         ui.hero(
-            f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {profile_label(ctx)}",
+            f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {profile_text(ctx.config)}",
             headline(rec, variant),
             str(v["situations"][variant]),
             evidence_text(ctx.view("backtest"), ctx.config, variant),
@@ -498,6 +504,21 @@ def page_regime(ctx: Context, rec: View | None, variant: str) -> None:
         if not last.empty:
             st.markdown("**Warum die Methoden aktuell abweichen**")
             st.write(str(last.iloc[-1]))
+    if ("GMM", "regime") in b.columns:
+        other = b[("GMM", "regime")].dropna()
+        mine = b[("B", "regime")].dropna()
+        if not other.empty and not mine.empty:
+            same = other.iloc[-1] == mine.iloc[-1]
+            st.markdown("**Gegenprobe zu Methode B**")
+            st.write(
+                f"Ein einfacheres Modell ohne Gedächtnis sieht {LABELS[other.iloc[-1]]}, "
+                + (
+                    "also dasselbe wie Methode B."
+                    if same
+                    else f"Methode B dagegen {LABELS[mine.iloc[-1]]}. Die Aussage von B ist "
+                    "zurzeit also unsicher."
+                )
+            )
     with st.expander("Kreuztabelle (Zeilen: A, Spalten: B, Anzahl Monate)"):
         show(table.rename(index=LABELS, columns=LABELS), 0, index=True)
     report = ctx.markdown("regime_b_latest.md")
@@ -547,6 +568,9 @@ def page_debt(ctx: Context) -> None:
             "nicht erreichbar. Die Hauptempfehlung ist davon nicht betroffen."
         )
     last = latest_debt(debt)
+    score = ctx.config.debt_cycle.score
+    total = sum(c.enabled for c in score.components.values())
+    measured = last["components"].fillna(0).astype(int).to_dict() if "components" in last else {}
     rows, counter = [], []
     for country in ctx.config.debt_cycle.score.countries:
         entry = ctx.config.debt_cycle.assessments.get(country, {})
@@ -558,12 +582,22 @@ def page_debt(ctx: Context) -> None:
         rows.append(
             {
                 "Land": COUNTRIES.get(country, country),
+                "Gemessen": f"{measured.get(country, 0)} von {total}",
                 "Score": last["score"].get(country),
-                "Phase, gemessen": (last["phase"].get(country) if "phase" in last else None) or "–",
+                "Phase, gemessen": (
+                    (last["phase"].get(country) if "phase" in last else None) or "–"
+                    if measured.get(country, 0) >= score.min_components_phase
+                    else "zu wenige Messwerte"
+                ),
                 "Phase, eigene Einschätzung": entry.get("phase") or "–",
             }
         )
     show(pd.DataFrame(rows))
+    st.caption(
+        "„Gemessen“ zählt die verfügbaren Bestandteile, zum Beispiel Schuldenstand, Zinslast oder "
+        f"Kreditlücke. Unter {score.min_components_phase} von {total} nennt das Tool keine Phase. "
+        "Schuldenstände erscheinen mit ein bis zwei Jahren Verzögerung."
+    )
     for text in counter:
         st.write(text)
     report = ctx.markdown("debt_latest.md")
@@ -602,6 +636,35 @@ def derivation_steps(d: Derivation, variant: str) -> list[tuple[str, str]]:
         out.append((f"Schuldenzyklus: {pp(d.overlay, 2)}", "Manuelle Einschätzung je Land."))
     out.append((f"Zielgewicht: {pct(d.target)}", "Basis plus Anpassung."))
     return out
+
+
+def base_notes(ctx: Context, rec: View) -> None:
+    """Erklärt auffällige Gewichte der Basis (E-126)."""
+    base = rec.tables["targets"]["base"].fillna(0.0)
+    names = {k: a.name for k, a in ctx.config.universe.assets.items()}
+    twice = [
+        a
+        for a in base.index
+        if sum(a in members for members in ctx.config.base.baskets.values()) > 1
+    ]
+    top = sorted(twice, key=lambda a: -float(base[a]))
+    with st.expander("Warum sieht die Basis so aus? Auffällige Gewichte"):
+        st.write(
+            "Die Basis fragt nicht, wie groß ein Markt ist, sondern in welchem Umfeld eine Anlage "
+            "hilft und wie stark sie schwankt. Deshalb weicht sie deutlich von einem üblichen "
+            "Weltportfolio ab. Das ist eine bewusste Annahme und kein Beleg, dass diese Anlagen "
+            "besser sind."
+        )
+        st.markdown(
+            "- **Doppelt eingeplant:** Diese Anlagen helfen in zwei Umfeldern und bekommen deshalb "
+            "mehr: " + ", ".join(f"{names[a]} ({pct(float(base[a]))})" for a in top) + ".\n"
+            "- **Allein in ihrer Rolle:** Kurze Staatsanleihen schwanken kaum. Damit sie "
+            "gleich viel zum Risiko beitragen, brauchen sie viel Geld.\n"
+            "- **Kleine Positionen:** Aktien USA, Europa und Japan teilen sich mit Anleihen und "
+            "Immobilien ein einziges Umfeld; jede einzelne ist deshalb klein.\n"
+            "- **Ändern:** Unter „Mein Profil“ lassen sich Aktien nach Marktgröße verteilen, "
+            "Anlagen ausschließen oder mehr Aktien beimischen."
+        )
 
 
 def waterfall(row: pd.Series, name: str, variant: str) -> go.Figure:
@@ -667,6 +730,7 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
         "Annahme: −2 = das Umfeld schadet der Klasse stark, 0 = kein Einfluss, +2 = es hilft ihr "
         "stark. Die Annahmen stehen fest und werden nicht an die Vergangenheit angepasst."
     )
+    base_notes(ctx, rec)
     st.markdown("### Alle Klassen im Überblick (Prozentpunkte)")
     full = parts.loc[order].rename(columns={**QUADRANT_LABELS, "Overlay": "Schuldenzyklus"}) * 100
     full = full.rename(columns={"Regime": "Abweichung"})
@@ -701,6 +765,7 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
         + ", ".join(f"{k} {pct(x)}" for k, x in sorted(v["exposure"].items()))
         + f" · Anteil der Wechselkurse am Risiko: {pct(v['currency_risk'])}"
     )
+    st.caption(CURRENCY_NOTE)
     currency = rec.tables["currency"].copy()
     currency.insert(0, "Klasse", [names.get(str(a), str(a)) for a in currency.index])
     show(currency)
@@ -720,8 +785,8 @@ def level_display(table: pd.DataFrame) -> pd.DataFrame:
 def page_backtest(ctx: Context, variant: str) -> None:
     page_title(
         "Backtest",
-        "Was die Methode in der Vergangenheit gebracht hätte, Monat für Monat nur mit den damals "
-        "bekannten Daten gerechnet und nach Kosten.",
+        "Was die Methode in der Vergangenheit gebracht hätte: Monat für Monat gerechnet, nach "
+        "Kosten und nur mit Daten, die damals schon veröffentlicht waren.",
     )
     bt = ctx.view("backtest")
     if bt is None:
@@ -757,6 +822,11 @@ def page_backtest(ctx: Context, variant: str) -> None:
         ("Rendite pro Jahr", "Größter Rückgang", "Schwankung"),
     )
     st.write(evidence_text(bt, ctx.config, variant))
+    st.caption(
+        "Nicht perfekt: Daten der Eurozone und der OECD-Frühindikator liegen nur im heutigen, "
+        "nachträglich korrigierten Stand vor. Trendfolge beruht bis 2019 auf "
+        "einer Ersatzreihe. Einzelheiten stehen im Backtest-Bericht."
+    )
     chosen = st.multiselect("Strategien im Diagramm", names, default=default)
     fig = go.Figure()
     for name in chosen:
@@ -878,15 +948,6 @@ def page_data(ctx: Context) -> None:
             st.rerun()
 
 
-def profile_label(ctx: Context) -> str:
-    """Name des Anlegerprofils, mit Hinweis auf Ausschlüsse."""
-    base = ctx.config.base
-    out = base.chosen_profile.label
-    if base.exclude:
-        out += " ohne " + ", ".join(ctx.config.universe.assets[a].name for a in base.exclude)
-    return out
-
-
 def group_share(ctx: Context, rec: View, variant: str, group: str) -> float:
     """Zielgewicht einer Gruppe, zum Beispiel aller Aktien."""
     weights = rec.tables["targets"][variant].fillna(0.0)
@@ -971,8 +1032,8 @@ def page_profile(ctx: Context, rec: View | None) -> None:
             ),
         )
         st.caption(
-            "Rückblick ohne Makro-Anpassung, in Euro, nach Handelskosten, vor Steuern; vor 2000 "
-            "teils aus Ersatzreihen. „Grobe Erwartung“ ist der heutige Geldmarktzins plus der "
+            "Rückblick ohne Makro-Anpassung, in Euro, nach Handelskosten, vor Steuern; bis "
+            "2019 teils aus Ersatzreihen. „Grobe Erwartung“ ist der heutige Geldmarktzins plus der "
             "halbe bis ganze frühere Vorsprung. Beim Vorschlag wird der größte Rückgang um ein "
             "Viertel erhöht, weil die Zukunft schlechter sein kann. Das ist keine Prüfung, ob "
             "eine Anlage für dich geeignet ist."
@@ -994,15 +1055,30 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         default=ctx.config.base.exclude,
         format_func=lambda a: names[a],
         placeholder="nichts ausgeschlossen",
+        select_all=False,
         key="exclude_choice",
+    )
+    split = st.radio(
+        "Verteilung der Aktien auf die Regionen",
+        list(EQUITY_SPLITS),
+        index=list(EQUITY_SPLITS).index(ctx.config.base.equity_split),
+        format_func=lambda k: EQUITY_SPLITS[k],
+        key="split_choice",
+        horizontal=True,
+    )
+    st.caption(
+        "Nach Risiko bekommen Schwellenländer mehr als die USA, weil sie in zwei Umfeldern "
+        "eingeplant sind. Nach Marktgröße gilt: 62 % USA, 22 % Europa, 10 % Schwellenländer, "
+        "6 % Japan. Der gesamte Aktienanteil bleibt gleich."
     )
     problem = check_exclusions(ctx.config, str(picked), exclude)
     if problem:
         st.error(problem)
-    same = picked == ctx.config.base.profile and set(exclude) == set(ctx.config.base.exclude)
+    base = ctx.config.base
+    same = (picked, set(exclude), split) == (base.profile, set(base.exclude), base.equity_split)
     if st.button("Profil übernehmen", type="primary", disabled=same or problem is not None):
         with st.spinner("Empfehlung wird neu gerechnet …"):
-            choose_profile(ctx, str(picked), exclude)
+            choose_profile(ctx, str(picked), exclude, str(split))
         st.session_state["setup_note"] = (
             "Profil übernommen. Die Übersicht zeigt die neue Aufteilung."
         )

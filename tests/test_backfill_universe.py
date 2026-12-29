@@ -146,11 +146,11 @@ def test_currency_effect_is_separated_and_consistent(universes: dict[str, Univer
     assert (eur.currency_effect["bond_eur_long"].dropna() == 0).all()
     carry = usd.currency_effect["bond_eur_long"].dropna()
     assert 0 < carry.abs().max() < 0.02
-    # Ungesichert: (1 + lokal) * (1 + Währung) - 1; der Effekt ist die Differenz zur Lokalrendite.
+    # Ungesichert: (1 + lokal) * (1 + Währung) - 1, E-127.
     local = usd.returns["equity_us"]
     effect = eur.currency_effect["equity_us"]
     joined = pd.concat([eur.returns["equity_us"], local, effect], axis=1).dropna().loc["2005":]
-    assert np.allclose(joined.iloc[:, 0], joined.iloc[:, 1] + joined.iloc[:, 2])
+    assert np.allclose(1 + joined.iloc[:, 0], (1 + joined.iloc[:, 1]) * (1 + joined.iloc[:, 2]))
     # Cash folgt der Basiswährung.
     assert not np.allclose(
         eur.returns["cash"].dropna().tail(24), usd.returns["cash"].dropna().tail(24)
@@ -226,3 +226,10 @@ def test_trend_backfill_carries_documented_costs(config: AppConfig) -> None:
         0.0285,
         0.0185,
     ]
+
+
+def test_currency_effect_follows_the_holdings(universes: dict[str, UniverseData]) -> None:
+    """Europäische Aktien sind keine Dollar-Anlage, auch wenn der Fonds in USD notiert (E-127)."""
+    eur = universes["EUR"].currency_effect
+    assert eur["equity_europe"].std() < 0.5 * eur["equity_us"].std()
+    assert eur["infrastructure"].abs().sum() > 0  # Fonds notiert in EUR, hält aber USD-Werte

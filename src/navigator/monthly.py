@@ -45,6 +45,7 @@ from navigator.reporting.views import (
     variant_probabilities,
 )
 from navigator.runlog import utc_now, write_run
+from navigator.settings import profile_text, variant_level
 
 STEPS = {
     "Datenabruf": "Daten laden",
@@ -327,6 +328,12 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                 "",
             ]
         situation = view.values.get("situations", {}).get(variant, view.values["situation"])
+        lines += [
+            f"**Stichtag:** {stamp:%d.%m.%Y} · **Anlegerprofil:** {profile_text(config)} "
+            f"({config.base.chosen_profile.text}) · **Makro-Einfluss:** "
+            f"{variant_level(config, variant)}",
+            "",
+        ]
         lines += ["## Lage", "", str(situation), ""]
         lines += [evidence_text(_load_view(paths.reports, "backtest"), config, variant), ""]
         table = allocation_table(view, variant).set_index("Klasse")

@@ -93,8 +93,8 @@ def refresh_report(ctx: Context) -> None:
 def needs_recompute(ctx: Context, rec: View) -> bool:
     """Gehört das Ergebnis zu einem anderen Anlegerprofil als dem eingestellten?"""
     base = ctx.config.base
-    stored = (rec.values.get("profile"), rec.values.get("exclude"))
-    return stored != (base.profile, sorted(base.exclude))
+    stored = tuple(rec.values.get(k) for k in ("profile", "exclude", "equity_split"))
+    return stored != (base.profile, sorted(base.exclude), base.equity_split)
 
 
 def recompute(ctx: Context) -> None:
@@ -122,9 +122,11 @@ def recompute(ctx: Context) -> None:
     refresh_report(ctx)
 
 
-def choose_profile(ctx: Context, profile: str, exclude: list[str]) -> None:
+def choose_profile(
+    ctx: Context, profile: str, exclude: list[str], equity_split: str = "risiko"
+) -> None:
     """Speichert Profil und Ausschlüsse und rechnet die Empfehlung neu."""
-    save_profile(ctx.config, ctx.paths, profile, exclude)
+    save_profile(ctx.config, ctx.paths, profile, exclude, equity_split)
     ctx.config = apply_settings(load_config(ctx.paths.config), ctx.paths)
     if snapshot_path(ctx.paths.reports, "recommend").exists():
         recompute(ctx)
@@ -233,6 +235,7 @@ def scenario(
     """
     from navigator.allocation.recommend import (
         RecommendInputs,
+        in_currency,
         inputs_folder,
         load_and_recommend,
         recommend_from,
@@ -245,8 +248,10 @@ def scenario(
     config.currency.base = base_currency
     current = ctx.view("recommend")
     inputs = RecommendInputs.load(inputs_folder(ctx.paths))
-    if inputs is not None and current is not None and inputs.currency == base_currency:
+    if inputs is not None and current is not None:
         asof = pd.Timestamp(str(current.values["asof"]))
+        if inputs.currency != base_currency:
+            inputs = in_currency(inputs, config, ctx.paths, asof)
         rec = recommend_from(inputs, config, asof, True, None, simulations, base_method)
     else:
         rec = load_and_recommend(config, ctx.paths, None, True, None, simulations, base_method)

@@ -12,6 +12,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels
 from navigator.allocation.recommend import BASE_ONLY
 from navigator.config import AppConfig
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 FILE_NAME = "einstellungen.json"
 NO_TILT = "ohne"
 """Stufe „Ohne“: keine Makro-Anpassung."""
+EQUITY_SPLITS = {"risiko": "nach Risiko (Voreinstellung)", "markt": "nach Marktgröße"}
 
 
 def settings_file(paths: ProjectPaths) -> Path:
@@ -100,28 +102,60 @@ def check_exclusions(config: AppConfig, profile: str, exclude: list[str]) -> str
     for quadrant, members in config.base.baskets.items():
         if not set(members) & set(left):
             return (
-                "Zu viele Ausschlüsse: Für mindestens ein Umfeld bleibt keine Anlage übrig "
-                f"({quadrant})."
+                f"Zu viele Ausschlüsse: Für das Umfeld „{QUADRANT_LABELS[quadrant]}“ bleibt keine "
+                "Anlage übrig."
             )
     if config.base.profiles[profile].equity > 0 and not set(config.base.equity_mix) & set(left):
         return "Dieses Profil braucht mindestens eine Aktienklasse."
     return None
 
 
-def save_profile(config: AppConfig, paths: ProjectPaths, profile: str, exclude: list[str]) -> None:
-    """Speichert Anlegerprofil und Ausschlüsse."""
+def read_equity_split(paths: ProjectPaths) -> str | None:
+    """Verteilung der Aktienregionen oder ``None`` (Konfiguration gilt)."""
+    value = _read(paths).get("aktienregionen")
+    return value if value in EQUITY_SPLITS else None
+
+
+def profile_text(config: AppConfig) -> str:
+    """Profil in Worten, mit Ausschlüssen und Aktienregionen."""
+    base = config.base
+    out = base.chosen_profile.label
+    if base.exclude:
+        out += " ohne " + ", ".join(config.universe.assets[a].name for a in base.exclude)
+    if base.equity_split == "markt":
+        out += ", Aktienregionen nach Marktgröße"
+    return out
+
+
+def variant_level(config: AppConfig, variant: str) -> str:
+    """Bezeichnung der Stufe des Makro-Einflusses zu einer Variante (oder die Variante selbst)."""
+    names = {level_variant(config, k): label for k, label in level_labels(config).items()}
+    return names.get(variant, variant)
+
+
+def save_profile(
+    config: AppConfig,
+    paths: ProjectPaths,
+    profile: str,
+    exclude: list[str],
+    equity_split: str = "risiko",
+) -> None:
+    """Speichert Anlegerprofil, Ausschlüsse und Verteilung der Aktienregionen."""
+    if equity_split not in EQUITY_SPLITS:
+        raise ValueError(f"unbekannte Verteilung: {equity_split}")
     if profile not in config.base.profiles:
         raise ValueError(f"unbekanntes Profil: {profile}")
     if problem := check_exclusions(config, profile, exclude):
         raise ValueError(problem)
-    _write(paths, profil=profile, ausschluss=sorted(exclude))
+    _write(paths, profil=profile, ausschluss=sorted(exclude), aktienregionen=equity_split)
 
 
 def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
     """Konfiguration mit den Einstellungen des Nutzers."""
     level = read_level(config, paths)
     profile, exclude = read_profile(config, paths)
-    if level is None and profile is None and not exclude:
+    split = read_equity_split(paths)
+    if level is None and profile is None and not exclude and split is None:
         return config
     out = config.model_copy(deep=True)
     if level is not None:
@@ -130,4 +164,6 @@ def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
         out.base.profile = profile
     if exclude:
         out.base.exclude = exclude
+    if split is not None:
+        out.base.equity_split = split  # type: ignore[assignment]
     return out

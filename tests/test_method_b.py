@@ -113,10 +113,34 @@ def test_refit_dates_are_yearly_after_minimum_history() -> None:
     assert refit_dates(index[:100], FAST) == []
 
 
-def test_prepare_fills_missing_with_neutral_value() -> None:
+def test_prepare_keeps_missing_values() -> None:
     frame = pd.DataFrame({"a": [1.0, np.nan, np.nan], "b": [2.0, 3.0, np.nan]})
     out = prepare(frame, 0.5)
-    assert out.index.tolist() == [0, 1] and out.loc[1, "a"] == 0.0
+    assert out.index.tolist() == [0, 1] and np.isnan(out.loc[1, "a"])
+
+
+def test_missing_history_creates_no_artificial_state() -> None:
+    """Merkmale, die später beginnen, dürfen kein eigenes, unerreichbares Regime bilden (E-122)."""
+    features, truth = _synthetic(600, seed=11)
+    late = features.copy()
+    late.iloc[:250, [1, 3]] = np.nan
+    params = fit_hmm(late.to_numpy(), 4, FAST)
+    assert params.transmat is not None
+    off = params.transmat - np.diag(np.diag(params.transmat))
+    assert (off.max(axis=0) > 0.005).all(), "jeder Zustand muss erreichbar sein"
+    assert (1.0 / (1.0 - np.diag(params.transmat)) < 60).all()
+    result = run_method_b(late, FAST, ["g1", "g2"], ["i1", "i2"])
+    joined = pd.concat([result.regime.rename("b"), truth.rename("t")], axis=1).dropna()
+    assert (joined["b"] == joined["t"]).mean() > 0.75
+
+
+def test_missing_values_do_not_change_likelihood() -> None:
+    means, variances = np.array([[0.5, -1.0]]), np.array([[1.0, 2.0]])
+    params = GaussianParams(means, variances, np.ones(1))
+    alone = GaussianParams(means[:, :1], variances[:, :1], np.ones(1))
+    x = np.array([[0.3, np.nan]])
+    assert params.log_densities(x) == pytest.approx(alone.log_densities(x[:, :1]))
+    assert params.feature_loglik(x[0], 0)[1] == 0.0
 
 
 def test_method_b_recovers_synthetic_regimes() -> None:

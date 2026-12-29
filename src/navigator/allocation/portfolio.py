@@ -243,5 +243,9 @@ def trade_plan(
             if asof == due
             else f"Regulärer Umschichtungstermin ist das Quartalsende ({due:%d.%m.%Y})."
         )
-        message = f"Handlungsbedarf: {count} Klassen anpassen, Umschlag {pct(sells)}. {when}"
+        invested = float(np.where(is_cash & (delta < 0), -delta, 0.0).sum())
+        what = f"Umschlag {pct(sells)}"
+        if invested > 5e-4:
+            what += f", Neuanlage aus dem Geldmarkt {pct(invested)}"
+        message = f"Handlungsbedarf: {count} Klassen anpassen, {what}. {when}"
     return TradePlan(table, needed, sells, message, notes)

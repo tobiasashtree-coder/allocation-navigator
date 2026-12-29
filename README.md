@@ -98,7 +98,7 @@ uv run navigator regime run --method both         # Regime nach Methode A und B
 uv run navigator debt run                         # langfristiger Schuldenzyklus
 uv run navigator recommend [--portfolio ist.csv]  # Empfehlung; Portfolio sonst aus portfolio.csv
 uv run navigator backtest                         # Backtest aller Vergleichsstrategien (einige Minuten)
-uv run navigator dashboard                        # Dashboard mit sieben Seiten und Erklärvideo
+uv run navigator dashboard                        # Dashboard mit acht Seiten und Erklärvideo
 ```
 
 Die Portfolio-Datei hat die Spalten `Klasse;Betrag` (oder `Gewicht`), mit Klassennamen wie im

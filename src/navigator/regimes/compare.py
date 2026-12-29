@@ -66,6 +66,8 @@ def describe(key: str, value: float, names: dict[str, str]) -> str:
     """Merkmal der Methode B mit Richtung, z. B. „steigender Realrenditen" oder „… (z −1,2)"."""
     if key in FEATURE_LABELS:
         label, up, down = FEATURE_LABELS[key]
+        if abs(value) < 0.25:
+            return f"kaum veränderter {label}"
         return (
             f"{up if value > 0 else down} {label}s"
             if label.endswith("Niveau")

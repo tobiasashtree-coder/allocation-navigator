@@ -160,6 +160,19 @@ def usable(returns: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
     return returns.drop(columns=[a for a in config.base.exclude if a in returns.columns])
 
 
+def split_equity(weights: pd.Series, config: AppConfig) -> pd.Series:
+    """Verteilt den Aktienanteil nach Marktgröße, wenn so eingestellt (E-126)."""
+    if config.base.equity_split != "markt":
+        return weights
+    mix = pd.Series(config.base.equity_mix, dtype="float64")
+    mix = mix[mix.index.isin(weights.index)]
+    if mix.sum() <= 0:
+        return weights
+    out = weights.copy()
+    out[mix.index] = float(weights[mix.index].sum()) * mix / mix.sum()
+    return out
+
+
 def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
     """Mischt die Basis nach dem Anlegerprofil mit weltweiten Aktien oder Geldmarkt (E-116).
 
@@ -167,7 +180,7 @@ def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
     Ausschluss), übernehmen die übrigen ihren Anteil; fehlen alle, übernimmt die Basis.
     """
     profile = config.base.chosen_profile
-    weights, cov = core.weights.copy(), core.cov
+    weights, cov = split_equity(core.weights, config).copy(), core.cov
     mix = pd.Series(config.base.equity_mix, dtype="float64")
     mix = mix[mix.index.isin(cov.index)]
     equity = profile.equity if mix.sum() > 0 else 0.0

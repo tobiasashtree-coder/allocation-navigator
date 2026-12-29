@@ -4,11 +4,10 @@
 # historischen Durchschnittsrenditen je Regime die Vorzeichen bestätigen; Abweichungen
 # werden berichtet, aber nie automatisch übernommen.
 #
-# STATUS: Entwurf. Abgeleitet aus der Quadranten-Abbildung und der Spalte „Rolle im
-# Regime" der Spezifikation. Bitte am Prüfpunkt M1 durchsehen, bevor M2 beginnt;
-# danach sind die Werte festgeschrieben.
+# STATUS: festgeschrieben seit Beginn von M2 (17.11.2026). Abgeleitet aus der
+# Quadranten-Abbildung und der Spalte „Rolle im Regime" der Spezifikation.
 
-status: Entwurf, Freigabe am Prüfpunkt M1 offen
+status: festgeschrieben seit 17.11.2026
 scale_note: "-2 stark negativ, -1 negativ, 0 neutral, +1 positiv, +2 stark positiv (relativ zur Basis)"
 
 rules:
@@ -39,8 +38,9 @@ credit_cycle:
 
 # Methode B (Abschnitt 5): Hidden-Markov-Modell mit gaußschen Verteilungen (diagonal).
 # Merkmale: die Rohindikatoren aus 4.1 ohne Handgewichtung (USA, als Point-in-Time-z-Werte)
-# und vier Marktmerkmale, alle als 6-Monats-Veränderung (Prüfpunkt M3, 17.11.2026). Fehlende Werte gelten als 0 (= Durchschnitt), solange mindestens
-# min_feature_share der Merkmale vorliegt. Neuschätzung mit expandierendem Fenster einmal je
+# und vier Marktmerkmale, alle als 6-Monats-Veränderung (Prüfpunkt M3, 17.11.2026). Der
+# Kreditspread steht nur bei den Marktmerkmalen, damit er nicht doppelt zählt (E-123). Fehlende
+# Werte zählen nicht mit (E-123), solange mindestens min_feature_share der Merkmale vorliegt. Neuschätzung mit expandierendem Fenster einmal je
 # Jahr (nach dem Monatsende von refit_month), dazwischen monatlich gefiltert.
 hmm:
   n_states: 4
@@ -58,7 +58,6 @@ hmm:
     - us_indpro
     - us_unrate
     - us_curve_10y3m
-    - us_credit_spread
     - us_real_retail
     - us_core_cpi
     - us_breakeven_5y5y

@@ -83,6 +83,13 @@ def current_table(
             if measured is None or (isinstance(measured, float) and np.isnan(measured))
             else measured
         )
+        count = (
+            int(row.get("components", 0))
+            if not row.empty and pd.notna(row.get("components"))
+            else 0
+        )
+        if count < config.debt_cycle.score.min_components_phase:
+            measured = None  # zu wenige Messwerte für eine Aussage (E-125)
         years = (
             [v for k, v in row.items() if str(k).endswith(":year") and pd.notna(v)]
             if not row.empty
@@ -95,9 +102,7 @@ def current_table(
                 "gemessene Phase": measured or "–",
                 "manuelle Phase": manual or "–",
                 "Abstand": phase_distance(measured, manual),
-                "Bestandteile": int(row.get("components", 0))
-                if not row.empty and pd.notna(row.get("components"))
-                else 0,
+                "Bestandteile": count,
                 "jüngstes Datenjahr": int(max(years)) if years else None,
             }
         )
@@ -131,6 +136,16 @@ def run_debt(
             + ", ".join(COUNTRY_NAMES.get(c, c) for c in empty)
             + ": Es fehlen Daten, vor allem zur Staatsverschuldung (Quelle IMF). Einzelheiten "
             "stehen in der Tabelle der Bestandteile."
+        )
+    total = sum(c.enabled for c in config.debt_cycle.score.components.values())
+    need = config.debt_cycle.score.min_components_phase
+    few = [str(c) for c, r in table.iterrows() if pd.notna(r["Score"]) and r["Bestandteile"] < need]
+    if few:
+        warnings.append(
+            "Keine Phase für "
+            + ", ".join(COUNTRY_NAMES.get(c, c) for c in few)
+            + f": weniger als {need} von {total} Bestandteilen gemessen; der Score ist nur ein "
+            "grober Hinweis."
         )
     warnings += [f"Daten: {issue}" for issue in result.issues]
     if not result.thresholds_fixed:
@@ -230,7 +245,7 @@ def write_report(
     if paths.demo:
         lines += ["> **DEMO-DATEN.** Synthetische Reihen; keine Aussage über Märkte.", ""]
     lines += [
-        f"Erstellt: {utc_now().isoformat(timespec='seconds')} · Stichtag: "
+        f"Erstellt: {utc_now():%d.%m.%Y %H:%M} UTC · Stichtag: "
         f"{(asof or pd.Timestamp.today()).date()} · Konfigurations-Hash: "
         f"`{config.config_hash[:12]}`",
         "",
