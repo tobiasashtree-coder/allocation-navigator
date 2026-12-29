@@ -23,12 +23,14 @@ from navigator.allocation.base import (
 from navigator.allocation.portfolio import (
     TradePlan,
     parse_number,
+    partly_executed,
     portfolio_from_values,
     read_portfolio,
     record_trades,
     trade_plan,
     write_portfolio,
 )
+from navigator.allocation.quotas import CURRENCY, group_names
 from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths, project_paths
@@ -116,13 +118,14 @@ def refresh_report(ctx: Context) -> None:
 def needs_recompute(ctx: Context, rec: View) -> bool:
     """Gehört das Ergebnis zu einem anderen Anlegerprofil als dem eingestellten?"""
     base = ctx.config.base
-    keys = ("profile", "exclude", "equity_split", "base_currency")
+    keys = ("profile", "exclude", "equity_split", "base_currency", "quotas")
     stored = tuple(rec.values.get(k) for k in keys)
     return stored != (
         base.profile,
         sorted(base.exclude),
         base.equity_split,
         ctx.config.currency.base,
+        {k: list(v) for k, v in base.quotas.items()},
     )
 
 
@@ -168,12 +171,13 @@ def choose_profile(
     exclude: list[str],
     equity_split: str = "risiko",
     currency: str | None = None,
+    quotas: dict[str, tuple[float, float]] | None = None,
 ) -> None:
     """Rechnet mit dem neuen Profil und speichert es erst, wenn das gelungen ist."""
-    config = with_choice(ctx.config, profile, exclude, equity_split, currency)
+    config = with_choice(ctx.config, profile, exclude, equity_split, currency, quotas)
     if snapshot_path(ctx.paths.reports, "recommend").exists():
         recompute(ctx, config)
-    save_profile(ctx.config, ctx.paths, profile, exclude, equity_split, currency)
+    save_profile(ctx.config, ctx.paths, profile, exclude, equity_split, currency, quotas)
     ctx.config = config
     refresh_report(ctx)
 
@@ -204,6 +208,34 @@ def funds_table(ctx: Context, view: View, variant: str) -> tuple[pd.DataFrame, f
             }
         )
     return pd.DataFrame(rows), cost / covered if covered > 0.5 else None
+
+
+def quota_frame(ctx: Context) -> pd.DataFrame:
+    """Eingabetabelle der Quoten: je Gruppe Mindest- und Höchstanteil in Prozent, leer = keine."""
+    rows = {}
+    for name in [*group_names(ctx.config), CURRENCY]:
+        low, high = ctx.config.base.quotas.get(name, (0.0, 1.0))
+        rows[name] = {
+            "mindestens %": de(low * 100, 1).removesuffix(",0") if low > 0 else "",
+            "höchstens %": de(high * 100, 1).removesuffix(",0") if high < 1 else "",
+        }
+    return pd.DataFrame.from_dict(rows, orient="index").rename_axis("Gruppe").reset_index()
+
+
+def parse_quotas(frame: pd.DataFrame) -> dict[str, tuple[float, float]]:
+    """Quoten aus der Eingabetabelle; leere Felder heißen „keine Vorgabe“."""
+    out = {}
+    for _, row in frame.iterrows():
+        texts = [row["mindestens %"], row["höchstens %"]]
+        empty = [t is None or pd.isna(t) or not str(t).strip() for t in texts]
+        values = parse_amounts(
+            pd.Series(["" if e else t for e, t in zip(empty, texts, strict=True)])
+        )
+        low = float(values.iloc[0]) / 100
+        high = 1.0 if empty[1] else float(values.iloc[1]) / 100
+        if low > 0 or high < 1:
+            out[str(row["Gruppe"])] = (low, high)
+    return out
 
 
 def parse_amounts(texts: pd.Series) -> pd.Series:
@@ -241,12 +273,18 @@ def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
     )
 
 
-def confirm_plan(ctx: Context, rec: View, plan: TradePlan) -> None:
-    """Übernimmt ausgeführte Aufträge: neues Portfolio, Anrechnung auf das Quartal (E-141)."""
+def confirm_plan(ctx: Context, rec: View, plan: TradePlan, done: list[str] | None = None) -> None:
+    """Übernimmt ausgeführte Aufträge: neues Portfolio, Anrechnung auf das Quartal (E-141).
+
+    ``done`` nennt einzelne Aufträge (E-162); ohne Angabe gelten alle als ausgeführt.
+    """
     portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
-    new = unbundle_world(plan.table["Neu"].astype(float), ctx.config) * (portfolio.total or 100.0)
+    held, sold = plan.table["Neu"].astype(float), plan.turnover
+    if done is not None:
+        held, sold = partly_executed(plan, done)
+    new = unbundle_world(held, ctx.config) * (portfolio.total or 100.0)
     write_portfolio(ctx.paths.portfolio, {str(k): float(v) for k, v in new.items()}, ctx.config)
-    record_trades(ctx.paths.trades, pd.Timestamp(str(rec.values["asof"])), plan.turnover)
+    record_trades(ctx.paths.trades, pd.Timestamp(str(rec.values["asof"])), sold)
     refresh_report(ctx)
 
 
@@ -279,13 +317,13 @@ def implementation_facts(
     out = {}
     base = ctx.config.base
     for split in EQUITY_SPLITS:
-        config = with_choice(
-            ctx.config,
-            base.profile if profile is None else profile,
-            base.exclude if exclude is None else exclude,
-            split,
-        )
         try:
+            config = with_choice(
+                ctx.config,
+                base.profile if profile is None else profile,
+                base.exclude if exclude is None else exclude,
+                split,
+            )
             known, _ = current_returns(inputs.returns, config, asof)
             chosen = profile_base(known, config)
         except ValueError:

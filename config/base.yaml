@@ -63,7 +63,19 @@ profiles:
   wachstum: {label: Wachstum, core: 0.65, equity: 0.35, min_years: 8, text: "65 % Basis, 35 % Aktien weltweit"}
   offensiv: {label: Offensiv, core: 0.35, equity: 0.65, min_years: 12, text: "35 % Basis, 65 % Aktien weltweit"}
 profile: ausgeglichen           # Voreinstellung; die Anwendung speichert die Wahl des Nutzers
-equity_mix: {equity_us: 0.62, equity_europe: 0.22, equity_japan: 0.06, equity_em: 0.10}  # wie 60/40
+equity_mix: {equity_us: 0.62, equity_europe: 0.22, equity_japan: 0.06, equity_em: 0.10}  # heute
+# Damalige Marktgewichte für den Backtest (E-159), je Jahresende. Dazwischen laufen die Gewichte mit
+# den bis dahin bekannten Renditen mit. Gerundete Näherung aus veröffentlichten Angaben (MSCI,
+# Dimson/Marsh/Staunton, siehe docs/decisions.md), auf vier Regionen umgerechnet. Einmal
+# festgelegt am 29.12.2026, nicht an Ergebnisse angepasst.
+equity_mix_history:
+  1972: {equity_us: 0.65, equity_europe: 0.25, equity_japan: 0.10, equity_em: 0.00}
+  1980: {equity_us: 0.55, equity_europe: 0.27, equity_japan: 0.17, equity_em: 0.01}
+  1989: {equity_us: 0.30, equity_europe: 0.24, equity_japan: 0.45, equity_em: 0.01}
+  1996: {equity_us: 0.42, equity_europe: 0.30, equity_japan: 0.20, equity_em: 0.08}
+  2009: {equity_us: 0.45, equity_europe: 0.31, equity_japan: 0.10, equity_em: 0.14}
+  2016: {equity_us: 0.57, equity_europe: 0.22, equity_japan: 0.09, equity_em: 0.12}
+  2025: {equity_us: 0.62, equity_europe: 0.22, equity_japan: 0.06, equity_em: 0.10}
 # Aktienregionen (E-126): risiko = wie von der Risikoparität ergeben (Voreinstellung);
 # markt = derselbe Aktienanteil, verteilt wie equity_mix; einfach = wie markt, zusätzlich gehen
 # Positionen unter smallest_position in den übrigen Anlagen ihrer Gruppe auf (E-130).
@@ -84,6 +96,8 @@ world_fund:
   ter: 0.17
   note: Enthält Industrie- und Schwellenländer
 exclude: []                     # ausgeschlossene Klassen, z. B. [bitcoin]
+# Mindest- und Höchstanteil je Gruppe (E-160), z. B. {Aktien: [0.0, 0.30], Fremdwährung: [0.0, 0.40]}
+quotas: {}
 
 constraints:
   long_only: true

@@ -19,6 +19,8 @@ from navigator.allocation.base import (
     BaseAllocation,
     base_allocation,
     covariance,
+    erc_weights,
+    market_mix,
     usable,
     with_profile,
 )
@@ -37,6 +39,7 @@ from navigator.allocation.influence import (
     level_probabilities,
 )
 from navigator.allocation.overlay import apply_overlay, enforce_caps
+from navigator.allocation.quotas import tilt_share
 from navigator.allocation.recommend import conviction_at, probabilities_at
 from navigator.config import QUADRANTS, AppConfig
 
@@ -182,13 +185,17 @@ class Decider:
     def known_returns(self, t: pd.Timestamp) -> pd.DataFrame:
         return self.inputs.returns[self.inputs.returns.index <= t]
 
+    def mix(self, t: pd.Timestamp) -> dict[str, float]:
+        """Damalige Marktgewichte der Aktienregionen (E-159)."""
+        return market_mix(self.known_returns(t), self.config)
+
     def base(self, t: pd.Timestamp) -> BaseAllocation:
         if t not in self._base:
             if t not in self._core:
                 self._core[t] = base_allocation(
                     usable(self.known_returns(t), self.config), self.config
                 )
-            self._base[t] = with_profile(self._core[t], self.config)
+            self._base[t] = with_profile(self._core[t], self.config, self.mix(t))
         return self._base[t]
 
     def frame(self, t: pd.Timestamp) -> _Frame:
@@ -249,7 +256,8 @@ class Decider:
                 f.cov,
                 self.te_max,
             )
-            weights = start + tilt.sum(axis=1)
+            total = tilt.sum(axis=1)
+            weights = start + total * tilt_share(total, start, f.assets, self.config)
         return pd.Series(weights, index=f.assets)
 
     # -- Strategien -------------------------------------------------------------------------
@@ -305,13 +313,20 @@ class Decider:
     def sixty_forty(self, t: pd.Timestamp) -> pd.Series:
         spec = self.config.backtest.benchmarks.get("sixty_forty", {})
         eq, bonds = spec.get("weights", [0.6, 0.4])
-        world = {"equity_us": 0.62, "equity_europe": 0.22, "equity_japan": 0.06, "equity_em": 0.10}
+        world = self.mix(t)
         known = self.known_returns(t).iloc[-1]
         world = {k: v for k, v in world.items() if pd.notna(known.get(k))}
         total = sum(world.values())
         weights = {k: eq * v / total for k, v in world.items()}
         weights[str(spec.get("bonds", "bond_eur_long"))] = bonds
         return pd.Series(weights)
+
+    def plain_parity(self, t: pd.Timestamp) -> pd.Series:
+        """Risikoparität über alle Klassen ohne Umfeldkörbe: niemand ist doppelt eingeplant."""
+        self.base(t)
+        core = self._core[t].cov
+        weights = pd.Series(erc_weights(core.to_numpy()), index=core.index)
+        return enforce_caps(weights, self.config)
 
     def equal_weight(self, t: pd.Timestamp) -> pd.Series:
         known = self.known_returns(t).iloc[-36:]

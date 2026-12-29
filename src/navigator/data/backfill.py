@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from navigator.config import CalibrationConfig
+from navigator.formatting import pp
 
 
 @dataclass
@@ -42,6 +43,7 @@ class Calibration:
     beta: float
     correlation: float
     applied: bool
+    gaps: str = ""  # Monate mit dem größten Abstand, Hilfe beim Prüfen
 
 
 @dataclass
@@ -79,6 +81,13 @@ def calibrate(
     alpha = (1.0 - config.shrinkage) * float(y.mean() - beta * x.mean())
     alpha = float(np.clip(alpha, -config.alpha_bound_monthly, config.alpha_bound_monthly))
     return alpha, beta, months, corr
+
+
+def largest_gaps(newer: pd.Series, older: pd.Series, seam: pd.Timestamp, count: int = 3) -> str:
+    """Monate, in denen beide Reihen seit der Naht am weitesten auseinanderlagen."""
+    gap = (newer - older)[lambda x: x.index >= seam].dropna()
+    top = gap.reindex(gap.abs().sort_values(ascending=False).index[:count])
+    return "; ".join(f"{day:%Y-%m} {pp(value)}" for day, value in top.items())
 
 
 def splice(
@@ -119,7 +128,17 @@ def splice(
         alpha, beta, months, corr = calibrate(returns, older.returns, seam, config)
         applied = months >= config.min_months and corr >= config.min_correlation
         calibrations.append(
-            Calibration(older.id, newer_id, str(seam.date()), months, alpha, beta, corr, applied)
+            Calibration(
+                older.id,
+                newer_id,
+                str(seam.date()),
+                months,
+                alpha,
+                beta,
+                corr,
+                applied,
+                largest_gaps(returns, older.returns, seam),
+            )
         )
         adjusted = alpha + beta * part
         returns = pd.concat([adjusted, returns])

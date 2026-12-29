@@ -1,7 +1,7 @@
 """Anlegerprofil: Welche Mischung passt zu Verlustgrenze, Renditewunsch und Anlagedauer? (E-116)
 
 Die Profile sind feste Mischungen aus ``base.yaml``. Dieses Modul ordnet ihnen Kennzahlen aus dem
-Rückblick zu und schlägt das chancenreichste Profil vor, das die Angaben des Anlegers einhält. Es
+Rückblick zu und schlägt das Profil mit dem kleinsten Risiko vor, das den Renditewunsch erreicht. Es
 ersetzt keine Geeignetheitsprüfung.
 """
 
@@ -68,7 +68,7 @@ def suggest_profile(
     years: int,
     cash_rate: float,
 ) -> Suggestion:
-    """Chancenreichstes Profil innerhalb von Verlustgrenze und Anlagedauer.
+    """Ruhigstes Profil, das den Renditewunsch innerhalb von Verlustgrenze und Dauer erreicht.
 
     ``statistics`` hat eine Zeile je Profil (Schlüssel aus ``base.yaml``). Verlust und Dauer sind
     Grenzen, die Rendite ist ein Wunsch: Passt sie nicht dazu, wird das gesagt und nicht das
@@ -106,7 +106,16 @@ def suggest_profile(
     best = max(order, key=lambda k: ranges[k][1])
     enough = [k for k in order if ranges[k][0] >= wanted_return]
     if enough:  # nicht mehr Risiko als nötig
-        return Suggestion(enough[0], reasons)
+        low, high = ranges[enough[0]]
+        why = (
+            f"Es ist das ruhigste Profil, das deinen Renditewunsch von {pct(wanted_return)} "
+            "auch bei "
+            f"vorsichtiger Annahme erreicht (grob {pct(low)} bis {pct(high)})."
+        )
+        if len(enough) > 1:
+            more = " und ".join(config.base.profiles[k].label for k in enough[1:])
+            why += f" {more} würde auch passen, schwankt aber stärker."
+        return Suggestion(enough[0], [why, *reasons])
     low, high = ranges[best]
     conflict = ""
     if high < wanted_return:

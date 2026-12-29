@@ -37,6 +37,8 @@ Basis** (Placebo-p-Wert 0,38 bis 0,61, siehe
    festlegen. Dort lassen sich auch einzelne Anlagen ausschließen und Aktien nach Marktgröße
    verteilen, kleine Positionen zusammenlegen und die Basiswährung wählen. Beim ersten Start fragt
    die Übersicht nach Umsetzung und Makro-Einfluss.
+   Mindest- und Höchstquoten aus einer Anlagerichtlinie gehören ebenfalls dorthin.
+   Ausgeführte Aufträge kreuzt du in der Übersicht einzeln an oder übernimmst alle auf einmal.
 5. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 
 Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen

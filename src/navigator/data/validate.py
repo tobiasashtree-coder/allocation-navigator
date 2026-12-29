@@ -9,6 +9,7 @@ unterstützten Basiswährung.
 from __future__ import annotations
 
 import html
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -278,6 +279,59 @@ def summarize_cross_check(
     ]
 
 
+BLOCKING_MOVE, BLOCKING_MOVE_BITCOIN = 0.35, 1.0
+"""Monatsrendite im laufenden Schätzfenster, ab der ein Kurs erst zu bestätigen ist (E-163)."""
+
+
+@dataclass(frozen=True)
+class Suspicious:
+    """Ein auffälliger Monatswert, der die laufende Empfehlung beeinflusst."""
+
+    asset: str
+    month: str  # JJJJ-MM
+    value: float
+    blocking: bool
+    reason: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.asset} {self.month}"
+
+
+def suspicious_returns(
+    returns: pd.DataFrame, window: int = 60, confirmed: Collection[str] = ()
+) -> list[Suspicious]:
+    """Auffällige Monatsrenditen der letzten ``window`` Monate (E-163).
+
+    Sehr große Bewegungen sperren die Empfehlung, bis der Nutzer sie bestätigt. Kleinere fallen auf,
+    wenn sie weit außerhalb der üblichen Schwankung liegen und sich im Folgemonat fast ganz
+    zurückdrehen (typisch für einen falschen Kurs) oder den letzten Monat betreffen.
+    """
+    out = []
+    for name in returns.columns:
+        asset = str(name)
+        part = returns[name].dropna().iloc[-window:]
+        if asset == "cash" or len(part) < 12:
+            continue
+        limit = BLOCKING_MOVE_BITCOIN if asset == "bitcoin" else BLOCKING_MOVE
+        middle = float(part.median())
+        usual = 1.4826 * float((part - middle).abs().median())
+        for i, value in enumerate(part.to_numpy(dtype=float)):
+            month = f"{part.index[i]:%Y-%m}"
+            if f"{asset} {month}" in confirmed:
+                continue
+            if abs(value) > limit:
+                out.append(Suspicious(asset, month, value, True, "ungewöhnlich große Bewegung"))
+                continue
+            if asset == "bitcoin" or abs(value) < 0.08 or abs(value - middle) < 5 * usual:
+                continue
+            if i == len(part) - 1:
+                out.append(Suspicious(asset, month, value, False, "auffälliger letzter Monat"))
+            elif abs((1 + value) * (1 + float(part.iloc[i + 1])) - 1) < 0.25 * abs(value):
+                out.append(Suspicious(asset, month, value, False, "im Folgemonat zurückgedreht"))
+    return out
+
+
 def check_universe(returns: pd.DataFrame, expected_assets: list[str], base: str) -> list[Finding]:
     """Abdeckung: jede Assetklasse als Monatsreihe in der Basiswährung, mit plausiblen Werten."""
     findings: list[Finding] = []
@@ -365,6 +419,7 @@ COLUMN_NAMES = {
     "beta": "Beta",
     "correlation": "Korrelation",
     "applied": "angewendet",
+    "gaps": "größte Abstände",
 }
 
 
@@ -397,6 +452,7 @@ class ValidationReport:
         """Zeitpunkt in deutscher Schreibweise."""
         return f"{pd.Timestamp(self.created_at):%d.%m.%Y %H:%M} UTC"
 
+    suspicious: list[Suspicious] = field(default_factory=list)  # auffällige Kurse (E-163)
     names: dict[str, str] = field(default_factory=dict)  # Kürzel -> Name der Klasse oder Reihe
 
     def german(self, table: pd.DataFrame) -> pd.DataFrame:

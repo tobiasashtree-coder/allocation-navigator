@@ -257,6 +257,7 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 - **Risikoschätzung:** Kovarianz aus 5 Jahren Monatsdaten, exponentiell gewichtet, mit Ledoit-Wolf-Schrumpfung. Berechnet in der Basiswährung, damit das Währungsrisiko in die Risikobeiträge eingeht.
 
 - **Anlegerprofil** *(ergänzt am 29.12.2026, E-116)*: Die Risikoparität ist das Profil „Ausgeglichen“ und voreingestellt. „Defensiv“ mischt 40 % Geldmarkt bei, „Wachstum“ 35 % und „Offensiv“ 65 % Aktien weltweit. Einzelne Klassen lassen sich ausschließen, und der Aktienanteil lässt sich nach Marktgröße statt nach Risiko auf die Regionen verteilen (E-126). „Einfach“ legt zusätzlich Positionen unter 3 % innerhalb ihrer Gruppe zusammen (E-130). Umfeld-Anpassung und Ampel beziehen sich auf die Basis des gewählten Profils.
+- **Quoten** *(ergänzt am 29.12.2026, E-160)*: Mindest- und Höchstanteile je Gruppe und für ungesicherte Fremdwährung gelten für Ziel, Auftragsliste und Monatsbericht. **Marktgewichte im Backtest** *(E-159)*: Aktien nach Marktgröße nutzen die damaligen, geschätzten Gewichte.
 
 ### 7.2 Vom Regime zum Gewicht
 
@@ -324,7 +325,7 @@ Der Backtest muss zeigen, ob die Regime-Steuerung nach Kosten einen Mehrwert geg
 3. Methode B.
 4. Zusammenführung A + B.
 5. Zusammenführung plus Schuldenzyklus-Overlay.
-6. 60/40 aus EUR-Sicht (MSCI-World-Proxy / EUR-Staatsanleihen).
+6. 60/40 aus EUR-Sicht (MSCI-World-Proxy / EUR-Staatsanleihen). Regionen nach damaliger Marktgröße (E-159).
 7. Gleichgewichtung aller Klassen sowie Minimum-Varianz-Portfolio.
 8. **Obergrenze:** Regime mit perfekter Voraussicht (geglättete, rückblickende Regime). Zeigt, wie viel Wert die Regime-Erkennung höchstens liefern könnte; klar als nicht umsetzbar markiert.
 9. **Placebo:** 1.000 zufällige Reihenfolgen der beobachteten Regime-Episoden (gleiche Verweildauer, gleiche Größe der Abweichungen, E-95), gemessen an der Information Ratio gegen die Basis. Ergibt einen p-Wert dafür, ob die Ergebnisse besser als Zufall sind.

@@ -410,6 +410,8 @@ class BaseAllocationConfig(StrictModel):
     profiles: dict[str, Profile] = Field(default_factory=dict)
     profile: str = "ausgeglichen"
     equity_mix: dict[str, float] = Field(default_factory=dict)
+    equity_mix_history: dict[int, dict[str, float]] = Field(default_factory=dict)  # E-159
+    quotas: dict[str, tuple[float, float]] = Field(default_factory=dict)  # E-160
     exclude: list[str] = Field(default_factory=list)
     equity_split: Literal["risiko", "markt", "einfach", "kompakt"] = "risiko"
     smallest_position: float = 0.03  # nur bei equity_split „einfach“
@@ -436,6 +438,12 @@ class BaseAllocationConfig(StrictModel):
             },
             **{f"max_weight.{k}": v for k, v in self.constraints.get("max_weight", {}).items()},
         }
+        for name, (low, high) in self.quotas.items():
+            if not 0 <= low <= high <= 1:
+                raise ValueError(f"quotas.{name}: erwartet wird 0 <= Minimum <= Maximum <= 1")
+        for year, mix in self.equity_mix_history.items():
+            if abs(sum(mix.values()) - 1.0) > 1e-6 or set(mix) != set(self.equity_mix):
+                raise ValueError(f"equity_mix_history.{year}: gleiche Regionen, Summe 1 erwartet")
         for key, value in wanted.items():
             if value is None:
                 continue

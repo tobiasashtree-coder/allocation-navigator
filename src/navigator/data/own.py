@@ -23,6 +23,7 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -31,6 +32,9 @@ from zipfile import BadZipFile
 import pandas as pd
 
 from navigator.config import AppConfig
+from navigator.data.validate import BLOCKING_MOVE, BLOCKING_MOVE_BITCOIN
+from navigator.formatting import pct
+from navigator.runlog import utc_now
 
 FOLDER = "eigene"
 US_EQUITY = "us_equity_price"
@@ -67,7 +71,11 @@ def _rows(path: Path) -> list[list[str]]:
         except (ValueError, OSError, KeyError, BadZipFile) as exc:
             raise OwnFileError(f"{path.name}: Die Excel-Datei ist nicht lesbar") from exc
         return [[_cell(x) for x in row] for row in sheet.itertuples(index=False)]
-    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    data = path.read_bytes()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:  # deutsches Excel speichert CSV-Dateien im Windows-Zeichensatz
+        text = data.decode("cp1252", errors="replace")
     head = text.splitlines()[0] if text.strip() else ""
     delimiter = max((";", "\t", ","), key=head.count)
     return list(csv.reader(io.StringIO(text), delimiter=delimiter))
@@ -91,6 +99,13 @@ def aliases(config: AppConfig) -> dict[str, str]:
         if asset.example is not None:
             out[asset.example.isin.casefold()] = key
     return out
+
+
+def _heading(cell: str) -> tuple[str, str]:
+    """Überschrift in Bezeichnung und Währung zerlegt: „Gold EUR“, „Gold (EUR)“, „Gold, EUR“."""
+    codes = "|".join(CURRENCIES)
+    found = re.fullmatch(rf"(.*?)[\s,/_-]*[(\[]?\s*({codes})\s*[)\]]?", cell.strip(), re.IGNORECASE)
+    return (found[1].strip(), found[2].upper()) if found else (cell.strip(), "")
 
 
 def _long_columns(head: list[str]) -> tuple[int, int, int, int] | None:
@@ -126,24 +141,70 @@ def _column(path: Path, name: str, known: dict[str, str]) -> list[list[str]] | N
             raise OwnFileError(f"{path.name}: {name} steht in mehreren Währungen in der Datei")
         return [["Datum", currencies.pop()], *([r[day], r[price]] for r in picked)]
     for index, cell in enumerate(rows[0]):
-        words = cell.split()
-        if not index or not words:
+        if not index or not cell.strip():
             continue
-        whole = known.get(cell.strip().casefold(), "")
-        if whole != name and known.get(" ".join(words[:-1]).casefold(), "") != name:
+        title, code = _heading(cell)
+        if name not in (
+            known.get(title.casefold(), ""),
+            known.get(cell.strip().casefold(), ""),
+        ):
             continue
-        if whole == name:
+        if not code:
             raise OwnFileError(
                 f"{path.name}: Die Überschrift „{cell.strip()}“ braucht Klasse und Währung, zum "
                 f"Beispiel „{name} EUR“"
             )
         picked = [r for r in rows[1:] if len(r) > index and r[index].strip()]
-        return [["Datum", words[-1]], *([r[0], r[index]] for r in picked)] if picked else None
+        return [["Datum", code], *([r[0], r[index]] for r in picked)] if picked else None
     return None
 
 
-def save_upload(config: AppConfig, folder: Path, name: str, content: bytes) -> list[str]:
-    """Prüft eine gemeinsame Datei und legt sie ab; liefert die gefundenen Klassen.
+def skipped_labels(path: Path, known: set[str]) -> list[str]:
+    """Bezeichnungen in der Datei, zu denen es keine Klasse gibt."""
+    rows = _rows(path)
+    if not rows:
+        return []
+    if long := _long_columns(rows[0]):
+        labels = [r[long[1]].strip() for r in rows[1:] if len(r) > max(long)]
+        return list(dict.fromkeys(x for x in labels if x and x.casefold() not in known))
+    return [
+        c.strip()
+        for c in rows[0][1:]
+        if c.strip() and not {c.strip().casefold(), _heading(c)[0].casefold()} & known
+    ]
+
+
+def series_notes(name: str, prices: pd.Series, today: pd.Timestamp) -> list[str]:
+    """Auffälligkeiten einer eigenen Reihe; Werte in der Zukunft sind ein Fehler."""
+    if prices.index[-1] > today:
+        raise OwnFileError(f"{name}: Der Kurs vom {prices.index[-1]:%d.%m.%Y} liegt in der Zukunft")
+    if name == US_EQUITY:
+        return []
+    monthly = prices.groupby(prices.index.to_period("M")).last()
+    notes = []
+    wanted = pd.period_range(monthly.index[0], monthly.index[-1], freq="M")
+    recent = wanted[-MONTHS_NEEDED:]
+    if gaps := [str(m) for m in recent if m not in monthly.index]:
+        notes.append(f"{name}: Es fehlen Monate ({', '.join(gaps[:4])}{' …' * (len(gaps) > 4)})")
+    if len(monthly) < MONTHS_NEEDED:
+        notes.append(
+            f"{name}: nur {len(monthly)} Monatswerte; für die Zeit davor gelten die bisherigen "
+            f"Quellen, ohne sie braucht die Empfehlung {MONTHS_NEEDED}"
+        )
+    moves = monthly.pct_change().dropna().iloc[-(MONTHS_NEEDED - 1) :]
+    limit = BLOCKING_MOVE_BITCOIN if name == "bitcoin" else BLOCKING_MOVE
+    for month, value in moves[moves.abs() > limit].items():
+        notes.append(
+            f"{name}: {pct(float(value), 0, True)} im Monat {month}. Stimmt der Kurs? Ohne deine "
+            "Bestätigung rechnet das Tool damit nicht"
+        )
+    return notes
+
+
+def save_upload(
+    config: AppConfig, folder: Path, name: str, content: bytes
+) -> tuple[list[str], list[str]]:
+    """Prüft eine gemeinsame Datei und legt sie ab; liefert gefundene Klassen und Hinweise.
 
     Erst wenn alle Spalten lesbar sind, ersetzt sie die bisherige.
     """
@@ -154,19 +215,26 @@ def save_upload(config: AppConfig, folder: Path, name: str, content: bytes) -> l
         trial = Path(temp) / FOLDER
         trial.mkdir()
         (trial / target).write_bytes(content)
-        found = [
-            n for n in own_names(config) if read_own(Path(temp), n, aliases(config)) is not None
-        ]
+        known = aliases(config)
+        series = {n: read_own(Path(temp), n, known) for n in own_names(config)}
+        found = [n for n, item in series.items() if item is not None]
+        today = pd.Timestamp(utc_now().date())
+        notes = [x for n, item in series.items() if item for x in series_notes(n, item[0], today)]
+        unknown = skipped_labels(trial / target, {*known, US_EQUITY})
+        if unknown:
+            shown = ", ".join(f"„{x}“" for x in unknown[:8]) + (" …" if len(unknown) > 8 else "")
+            notes.insert(0, f"Übersprungen, weil unbekannt: {shown}")
     if not found:
         raise OwnFileError(
-            "In der Datei steht keine bekannte Klasse. Überschriften sind Kürzel, Klassennamen "
+            (f"{notes[0]}. " if unknown else "")
+            + "In der Datei steht keine bekannte Klasse. Überschriften sind Kürzel, Klassennamen "
             "oder "
             "die ISIN der Beispielfonds, zusammen mit der Währung."
         )
     for old in ALL_FILES:
         (own / old).unlink(missing_ok=True)
     (own / target).write_bytes(content)
-    return found
+    return found, notes
 
 
 def missing_own(config: AppConfig, folder: Path) -> list[str]:

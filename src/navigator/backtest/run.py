@@ -36,6 +36,7 @@ MAIN = "A mit Bestätigung durch B"
 MAIN_OVERLAY = MAIN + " + Schuldenzyklus"
 BASE = "Basis (statisch)"
 BASE_NO_BITCOIN = "Basis ohne Bitcoin"
+PLAIN_PARITY = "Risikoparität ohne Körbe"
 BASE_SPLITS = {
     "markt": "Basis, Aktienregionen nach Marktgröße",
     "einfach": "Basis, einfache Umsetzung",
@@ -163,6 +164,8 @@ def run_backtest(
         add("nur Methode B", decider.regime("b", False))
     if b.get("sixty_forty"):
         add("60/40 (EUR)", decider.sixty_forty)
+    if b.get("risk_parity_plain", True):
+        add(PLAIN_PARITY, decider.plain_parity)
     if b.get("equal_weight", True):
         add("Gleichgewichtung", decider.equal_weight)
     if b.get("minimum_variance", True):
@@ -532,7 +535,10 @@ def write_report(
         "bekannt. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, "
         "lange EUR-Staatsanleihen bis 2009 auf berechneten Renditen, Bitcoin gibt es ab 2010; "
         "dass es heute dazugehört, ist Wissen im Nachhinein (Vergleich: Basis ohne "
-        "Bitcoin). Gold beruht bis 2004 auf Monatsdurchschnitten; das glättet die "
+        "Bitcoin). Wo Aktien nach Marktgröße verteilt sind (60/40, Weltmarkt, Einfach, Kompakt, "
+        "Wachstum, Offensiv), gelten die damaligen Marktgewichte, geschätzt aus sieben "
+        "gerundeten Stützjahren und den Renditen dazwischen; vor 1997 ist das grob (E-159). "
+        "Gold beruht bis 2004 auf Monatsdurchschnitten; das glättet die "
         "Schwankung und kann sein Gewicht erhöhen. "
         "Rückgänge sind aus Monatsendwerten gerechnet, innerhalb eines Monats waren sie höher. Wo "
         "Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach "

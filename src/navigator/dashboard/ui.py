@@ -268,10 +268,13 @@ def _unbroken(name: str) -> str:
     return name.replace("–", "\u2060–\u2060").replace(" J.", "\u00a0J.")
 
 
-def weights_table(table: pd.DataFrame, groups: Mapping[str, str], currency: str) -> str:
+def weights_table(
+    table: pd.DataFrame, groups: Mapping[str, str], currency: str, plain: bool = False
+) -> str:
     """Zielgewichte nach Gruppen mit Balken, Basisstrich und aufklappbarer Begründung.
 
-    ``table`` stammt aus ``allocation_table`` (Index: Kennung der Klasse).
+    ``table`` stammt aus ``allocation_table`` (Index: Kennung der Klasse). ``plain`` lässt Basis,
+    Abweichung und Ampel weg: Ohne Makro-Anpassung gibt es nichts zu vergleichen.
     """
     amount = "Betrag" in table.columns
     top = max(float(table[["Ziel %", "Basis %"]].max().max()), 1e-9) * 1.02
@@ -282,15 +285,15 @@ def weights_table(table: pd.DataFrame, groups: Mapping[str, str], currency: str)
         money = f'<span class="num">{thousands(row["Betrag"])}</span>' if amount else ""
         return (
             f'<span class="num {cls}">{de(row["Ziel %"])} %</span>'
-            f'<span class="num opt">{de(row["Basis %"])} %</span>'
-            f'<span class="num">{de(row["Abweichung Pp."], 1, True)}</span>{money}'
+            f'<span class="num opt gap">{de(row["Basis %"])} %</span>'
+            f'<span class="num gap">{de(row["Abweichung Pp."], 1, True)}</span>{money}'
         )
 
     money_head = f'<span class="num">Betrag {escape(currency)}</span>' if amount else ""
     out = [
         '<div class="nv-row nv-cols"><span>Anlageklasse</span><span class="opt"></span>'
-        '<span class="num">Ziel</span><span class="num opt">Basis</span>'
-        f'<span class="num">Abw. Pp.</span>{money_head}<span>Ampel</span></div>'
+        '<span class="num">Ziel</span><span class="num opt gap">Basis</span>'
+        f'<span class="num gap">Abw. Pp.</span>{money_head}<span class="gap">Ampel</span></div>'
     ]
     for name, _ in order.items():
         part = table[group == name]
@@ -298,7 +301,7 @@ def weights_table(table: pd.DataFrame, groups: Mapping[str, str], currency: str)
             f'<div class="nv-row nv-group"><span>{escape(str(name))}</span>'
             '<span class="opt"></span>'
             + cells(part.select_dtypes("number").sum().to_dict(), "")
-            + "<span></span></div>"
+            + '<span class="gap"></span></div>'
         )
         for asset, row in part.iterrows():
             light = str(row["Ampel"])
@@ -307,14 +310,16 @@ def weights_table(table: pd.DataFrame, groups: Mapping[str, str], currency: str)
                 f'<details data-asset="{escape(str(asset))}"><summary class="nv-row">'
                 f'<span class="nv-name">{escape(_unbroken(str(row["Klasse"])))}</span>'
                 f'<span class="nv-bar opt"><i style="width:{row["Ziel %"] / top * 100:.2f}%"></i>'
-                f'<b style="left:{row["Basis %"] / top * 100:.2f}%"></b></span>'
+                f'<b class="gap" style="left:{row["Basis %"] / top * 100:.2f}%"></b></span>'
                 + cells(row.to_dict(), "nv-target")
-                + f'<span class="nv-light {cls}">{escape(light)}</span></summary>'
+                + f'<span class="nv-light gap {cls}">{escape(light)}</span></summary>'
                 f'<div class="nv-why">{escape(str(row["Begründung"]))}</div></details>'
             )
     key = (
         '<p class="nv-key"><span class="k1">Ziel</span><span class="k2">Basis ohne '
         "Makro-Anpassung</span>Zeile anklicken für die Begründung</p>"
     )
-    cls = "nv-w nv-money" if amount else "nv-w"
+    if plain:
+        key = '<p class="nv-key">Zeile anklicken für die Begründung</p>'
+    cls = ("nv-w nv-money" if amount else "nv-w") + (" nv-plain" if plain else "")
     return f'<div class="{cls}">{"".join(out)}</div>{key}'

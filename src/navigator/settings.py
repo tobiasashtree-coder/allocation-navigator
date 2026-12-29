@@ -14,6 +14,7 @@ from typing import Any
 
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels
+from navigator.allocation.quotas import quota_problem
 from navigator.allocation.recommend import BASE_ONLY
 from navigator.config import AppConfig
 from navigator.paths import ProjectPaths, write_atomic
@@ -139,6 +140,33 @@ def read_equity_split(paths: ProjectPaths) -> str | None:
     return value if value in EQUITY_SPLITS else None
 
 
+def read_quotas(config: AppConfig, paths: ProjectPaths) -> dict[str, tuple[float, float]]:
+    """Gespeicherte Quoten je Gruppe (E-160); unbrauchbare Angaben werden gemeldet."""
+    data = _read(paths).get("quoten")
+    if not isinstance(data, dict):
+        return {}
+    try:
+        out = {str(k): (float(v[0]), float(v[1])) for k, v in data.items()}
+    except (TypeError, ValueError, IndexError, KeyError):
+        log.warning("Die gespeicherten Quoten sind nicht lesbar und gelten nicht")
+        return {}
+    if problem := quota_problem(config, out):
+        log.warning("Die gespeicherten Quoten gelten nicht: %s", problem)
+        return {}
+    return out
+
+
+def read_confirmed_prices(paths: ProjectPaths) -> list[str]:
+    """Auffällige Kurse, die der Nutzer geprüft hat, als „Klasse JJJJ-MM“ (E-163)."""
+    data = _read(paths).get("kurse_geprueft", [])
+    return [str(x) for x in data] if isinstance(data, list) else []
+
+
+def confirm_price(paths: ProjectPaths, key: str) -> None:
+    """Merkt sich, dass ein auffälliger Kurs stimmt."""
+    _write(paths, kurse_geprueft=sorted({*read_confirmed_prices(paths), key}))
+
+
 def profile_text(config: AppConfig) -> str:
     """Profil in Worten, mit Ausschlüssen und Aktienregionen."""
     base = config.base
@@ -151,6 +179,8 @@ def profile_text(config: AppConfig) -> str:
         out += ", einfache Umsetzung"
     elif base.equity_split == "kompakt":
         out += ", kompakte Umsetzung"
+    if base.quotas:
+        out += ", mit Quoten"
     return out
 
 
@@ -206,6 +236,7 @@ def with_choice(
     exclude: list[str],
     equity_split: str,
     currency: str | None = None,
+    quotas: dict[str, tuple[float, float]] | None = None,
 ) -> AppConfig:
     """Konfiguration mit einem anderen Profil, ohne etwas zu speichern."""
     if profile not in config.base.profiles:
@@ -217,6 +248,10 @@ def with_choice(
     out = config.model_copy(deep=True)
     out.base.profile, out.base.exclude = profile, sorted(exclude)
     out.base.equity_split = equity_split  # type: ignore[assignment]
+    if quotas is not None:
+        out.base.quotas = quotas
+    if problem := quota_problem(out, out.base.quotas):
+        raise ValueError(problem)
     if currency is not None:
         if currency not in config.currency.supported:
             raise ValueError(f"unbekannte Währung: {currency}")
@@ -231,8 +266,9 @@ def save_profile(
     exclude: list[str],
     equity_split: str = "risiko",
     currency: str | None = None,
+    quotas: dict[str, tuple[float, float]] | None = None,
 ) -> None:
-    """Speichert Anlegerprofil, Ausschlüsse und Verteilung der Aktienregionen."""
+    """Speichert Anlegerprofil, Ausschlüsse, Quoten und Verteilung der Aktienregionen."""
     if equity_split not in EQUITY_SPLITS:
         raise ValueError(f"unbekannte Verteilung: {equity_split}")
     if profile not in config.base.profiles:
@@ -244,6 +280,8 @@ def save_profile(
         "ausschluss": sorted(exclude),
         "aktienregionen": equity_split,
     }
+    if quotas is not None:
+        changes["quoten"] = {k: list(v) for k, v in quotas.items()}
     if currency is not None:
         if currency not in config.currency.supported:
             raise ValueError(f"unbekannte Währung: {currency}")
@@ -259,7 +297,9 @@ def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
     currency = read_currency(config, paths)
     if read_commercial(paths):
         config = without_private_sources(config)
-    if level is None and profile is None and not exclude and split is None and currency is None:
+    quotas = read_quotas(config, paths)
+    chosen = (level, profile, split, currency)
+    if all(x is None for x in chosen) and not exclude and not quotas:
         return config
     out = config.model_copy(deep=True)
     if level is not None:
@@ -270,6 +310,8 @@ def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
         out.base.exclude = exclude
     if split is not None:
         out.base.equity_split = split  # type: ignore[assignment]
+    if quotas and quota_problem(out, quotas) is None:
+        out.base.quotas = quotas
     if currency is not None:
         out.currency.base = currency
     return out

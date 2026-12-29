@@ -26,6 +26,7 @@ from navigator.allocation.chain import (
     CONVICTION_NOTE,
     QUADRANT_LABELS,
     Target,
+    base_reason,
     build_target,
     expectation_matrix,
     explain,
@@ -255,6 +256,24 @@ def level_inputs(
     return probs, agreed_strength(a, b)
 
 
+def volatility_jump(
+    returns: pd.DataFrame, config: AppConfig, base: BaseAllocation, method: str
+) -> str:
+    """Hinweis, wenn die geschätzte Schwankung der Basis plötzlich springt (E-163)."""
+    try:
+        before = profile_base(returns.iloc[:-1], config, method).volatility()
+    except ValueError:  # Vormonat ohne genug Historie
+        return ""
+    now = base.volatility()
+    if before <= 0 or abs(now / before - 1) < 0.25:
+        return ""
+    return (
+        f"Die geschätzte Schwankung der Basis ist gegenüber dem Vormonat von {pct(before)} auf "
+        f"{pct(now)} gesprungen. Das kann an den Märkten liegen oder an einem falschen Kurs; bitte "
+        "vor dem Handeln die Seite „Daten“ ansehen."
+    )
+
+
 def run_recommendation(
     config: AppConfig,
     returns: pd.DataFrame,
@@ -301,14 +320,29 @@ def run_recommendation(
             if method in before:
                 old = lights(build_target(base, config, *before[method], ov), config)
             variants[name] = Variant(
-                name, p, strength, target, light, old, explain(target, light, p, config, ov)
+                name,
+                p,
+                strength,
+                target,
+                light,
+                old,
+                explain(target, light, p, config, ov, strength),
             )
     if "ab" in variants:
         p = variants["ab"].probs
         target = build_target(base, config, p, 0.0)
         light = lights(target, config)
         variants[BASE_ONLY] = Variant(
-            BASE_ONLY, p, 0.0, target, light, light, explain(target, light, p, config, None)
+            BASE_ONLY,
+            p,
+            0.0,
+            target,
+            light,
+            light,
+            pd.Series(
+                {str(a): base_reason(str(a), base, config) for a in target.weights.index},
+                dtype=object,
+            ),
         )
     if scores is not None and "ab" in variants:
         b_frame = probabilities.get("b", pd.DataFrame())
@@ -324,8 +358,11 @@ def run_recommendation(
             if then is not None:
                 old = lights(build_target(base, config, *then, None, level.scale), config)
             variants[name] = Variant(
-                name, *now, target, light, old, explain(target, light, now[0], config, None)
+                name, *now, target, light, old, explain(target, light, now[0], config, None, now[1])
             )
+    if text := volatility_jump(returns, config, base, base_method):
+        for item in variants.values():
+            item.target.notes.append(text)
     if not variants:
         raise ValueError(f"Keine Regime-Wahrscheinlichkeiten bis {asof.date()} vorhanden.")
     main = main_variant(config, variants)
@@ -398,6 +435,7 @@ def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
             shown.insert(
                 1, f"Betrag {currency}", [f"{v:,.0f}".replace(",", ".") for v in t["Betrag"]]
             )
+        shown["Beispiel (ISIN)"] = t["ISIN"].to_numpy()
         lines += [markdown_table(shown, "{:.1f}")]
     return lines + [f"- {n}" for n in trades.notes] + ([""] if trades.notes else [])
 
@@ -533,6 +571,10 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
         f"## Basis (Volatilität {pct(rec.base.volatility())} pro Jahr)",
         "",
         markdown_table(base, "{:.1f}"),
+        f"Schrumpfung der Kovarianz (Ledoit-Wolf): {pct(rec.base.shrinkage, 0)}. Je höher, desto "
+        "stärker nähert die Schätzung die Schwankungen einander an; ruhige Anlagen bekommen dann "
+        "weniger Gewicht als nach ihrer beobachteten Schwankung.",
+        "",
         "## Gegenproben (ohne Einfluss auf die Gewichte)",
         "",
         "**Annahme gegen Historie:** Überrendite pro Jahr je Umfeld, zuerst die Annahme, in "

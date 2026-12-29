@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from navigator.allocation.base import base_allocation, profile_base, without_cash
+from navigator.allocation.base import base_allocation, market_mix, profile_base, without_cash
 from navigator.allocation.chain import build_target
 from navigator.allocation.portfolio import drop_small_trades
 from navigator.allocation.profile import expected_range, profile_statistics, suggest_profile
@@ -97,7 +97,10 @@ def test_backtest_uses_the_same_base_and_no_future(
     first = Decider(cfg, Inputs(returns, {}, empty, empty)).static_base(t)
     second = Decider(cfg, Inputs(changed, {}, empty, empty)).static_base(t)
     pd.testing.assert_series_equal(first, second)
-    now = profile_base(returns[returns.index <= t], cfg).weights
+    known = returns[returns.index <= t]
+    past = cfg.model_copy(deep=True)
+    past.base.equity_mix = market_mix(known, cfg)  # damalige Marktgewichte (E-159)
+    now = profile_base(known, past).weights
     np.testing.assert_allclose(first.to_numpy(), now.reindex(first.index).to_numpy(), atol=1e-12)
 
 

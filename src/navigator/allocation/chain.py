@@ -28,6 +28,13 @@ import pandas as pd
 
 from navigator.allocation.base import BaseAllocation
 from navigator.allocation.overlay import OverlayResult, asset_cap, usd_share
+from navigator.allocation.quotas import (
+    CURRENCY,
+    foreign_share,
+    group_bounds,
+    group_totals,
+    tilt_share,
+)
 from navigator.config import QUADRANTS, AppConfig
 from navigator.formatting import de, pct, pp
 
@@ -214,6 +221,7 @@ def build_target(
     by_quadrant = tilt_core(
         expectations, p, float(np.clip(conviction, 0, 1)), scale, limits, start, caps, cov, te_max
     )
+    by_quadrant = by_quadrant * tilt_share(by_quadrant.sum(axis=1), start, assets, config)
     tilt = by_quadrant.sum(axis=1)
     weights = start + tilt
     parts = pd.DataFrame({"Basis": b, "Overlay": start - b}, index=pd.Index(assets, name="asset"))
@@ -234,6 +242,12 @@ def build_target(
         ),
     }
     series = pd.Series(weights, index=assets)
+    if bounds := group_bounds(config):
+        totals = group_totals(series, config)
+        checks["Quoten"] = all(
+            low - 1e-6 <= float(totals.get(g, 0.0)) <= high + 1e-6
+            for g, (low, high) in bounds.items()
+        )
     result = Target(
         weights=series,
         parts=parts,
@@ -243,6 +257,14 @@ def build_target(
         checks=checks,
         usd_exposure=usd_share(series, config),
     )
+    foreign_max = config.base.quotas.get(CURRENCY, (0.0, 1.0))[1]
+    if (over := foreign_share(series, config) - foreign_max) > 1e-6:
+        result.notes.append(
+            f"Dein ungesicherter Fremdwährungsanteil läge bei {pct(foreign_max + over)}, erlaubt "
+            f"sind {pct(foreign_max)}. Halte {pct(over)} des Vermögens in Anteilsklassen, die "
+            "gegen "
+            f"{config.currency.base} abgesichert sind, am einfachsten bei den Aktien."
+        )
     if overlay is not None and overlay.usd_cap is not None:
         result.usd_cap = overlay.usd_cap
         excess = result.usd_exposure - overlay.usd_cap
@@ -274,14 +296,83 @@ def _driver_text(quadrant: str, prob: float, expectation: float) -> str:
     return f"{label} würde sie {effect}, ist aber unwahrscheinlicher als neutral ({pct(prob, 0)})"
 
 
+def base_reason(asset: str, base: BaseAllocation, config: AppConfig) -> str:
+    """Woher das Basisgewicht einer Klasse kommt: Umfelder, Schwankung, Profil, Umsetzung."""
+    spec, profile = config.base, config.base.chosen_profile
+    name = {k: a.name.split(" (")[0] for k, a in config.universe.assets.items()}
+    if asset == "cash":
+        text = f"Fester Anteil deines Profils {profile.label}" if profile.cash else "Geldmarkt"
+        return text + (", angehoben auf deine Mindestquote." if _moved(base, asset) else ".")
+    region = asset in spec.equity_mix
+    roles = [QUADRANT_LABELS[q] for q, members in spec.baskets.items() if asset in members]
+    parts = []
+    if region and spec.equity_split != "risiko":
+        parts.append("Anteil nach der Marktgröße innerhalb der Aktien")
+    elif roles:
+        parts.append(
+            "Eingeplant für "
+            + ("das Umfeld " if len(roles) == 1 else "zwei Umfelder: ")
+            + " und ".join(f"„{x}“" for x in roles)
+        )
+    if base.vols is not None and float(base.vols.get(asset, 0.0)) > 0:
+        vol = float(base.vols[asset])
+        parts.append(
+            f"schwankt um rund {pct(vol, 0 if vol >= 0.03 else 1)} pro Jahr"
+            + ("" if region and spec.equity_split != "risiko" else "; je ruhiger, desto mehr Geld")
+        )
+    if region and profile.equity:
+        parts.append(f"enthält die Aktienbeimischung deines Profils {profile.label}")
+    if spec.equity_split == "kompakt" and not region:
+        held = (
+            set(base.stages.index[base.stages["Profil"] > 5e-5])
+            if base.stages is not None
+            else set()
+        )
+        group = next((g for g in spec.compact_groups if asset in g), [])
+        taken = [name[a] for a in group if a != asset and a in held]
+        if taken:
+            parts.append("übernimmt den Anteil von " + " und ".join(taken))
+    if _moved(base, asset):
+        parts.append("an deine Quoten angepasst")
+    return ". ".join(x[0].upper() + x[1:] for x in parts) + "."
+
+
+def _moved(base: BaseAllocation, asset: str) -> bool:
+    if base.stages is None or asset not in base.stages.index:
+        return False
+    row = base.stages.loc[asset]
+    return abs(float(row["Quoten"] - row["Umsetzung"])) >= 5e-4
+
+
+def quiet_reason(signal: float, conviction: float, limit: float) -> str:
+    """Warum eine Klasse fast an der Basis bleibt: kein Signal oder gebremstes Signal (E-161)."""
+    if limit <= 0:
+        return "Dieser Anteil gehört zum Profil und bleibt fest"
+    if abs(signal) / 2.0 * limit < 0.005:  # auch mit voller Stärke unter einem halben Punkt
+        return "Das Umfeld gibt für diese Klasse keine klare Richtung vor"
+    side = "eher für" if signal > 0 else "eher gegen"
+    text = f"Die Makrodaten sprechen {side} diese Klasse (Signal {de(signal, 2, True)})"
+    if conviction < 0.65:
+        return (
+            f"{text}, aber beide Methoden sind sich {conviction_word(conviction)} einig; das "
+            "bremst "
+            "die Anpassung fast vollständig"
+        )
+    return f"{text}, es fehlt aber eine Gegenseite, oder eine Grenze lässt nicht mehr zu"
+
+
 def explain(
     target: Target,
     light: pd.Series,
     probs: pd.Series,
     config: AppConfig,
     overlay: OverlayResult | None,
+    conviction: float = 1.0,
 ) -> pd.Series:
     """Klartext je Klasse: Richtung, Größe und die Treiber genau dieses Gewichts."""
+    limits = dict(
+        zip(target.weights.index, tilt_limits(config, list(target.weights.index)), strict=True)
+    )
     p = probs.reindex(list(QUADRANTS)).fillna(0.0)
     p = p / p.sum() if p.sum() > 0 else p
     exp = config.regime_map.expectations
@@ -304,7 +395,9 @@ def explain(
             why = overlay.reasons.get(str(asset), "")
             reasons.append(f"Schuldenzyklus {pp(row['Overlay'])}" + (f": {why}" if why else ""))
         if not reasons:
-            reasons.append("Das Regime gibt für diese Klasse keine klare Richtung vor")
+            reasons.append(
+                quiet_reason(float(target.signal[asset]), conviction, float(limits[asset]))
+            )
         out[str(asset)] = f"{text}. " + ". ".join(reasons) + "."
     return pd.Series(out, dtype=object)
 

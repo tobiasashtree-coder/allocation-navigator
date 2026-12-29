@@ -128,7 +128,7 @@ REFERENCE_BACKTEST = {
     "60/40 (EUR)": (0.074, -0.214, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
-CHAIN_VERSION = 6
+CHAIN_VERSION = 7
 """Version von Kette und Signalen; ältere Schnappschüsse sind nicht vergleichbar (E-90, E-123)."""
 
 
@@ -219,6 +219,9 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
     tables["base"] = pd.DataFrame(
         {"Gewicht": rec.base.weights, "Risikobeitrag": rc.reindex(rec.base.weights.index)}
     ).rename_axis("asset")
+    tables["risk"] = pd.DataFrame(
+        {k: risk_contributions(v.target.weights, rec.base.cov) for k, v in variants.items()}
+    ).rename_axis("asset")
     tables["currency"] = rec.currency.rename_axis("asset")
     if rec.base.stages is not None:
         tables["stages"] = rec.base.stages.rename_axis("asset")
@@ -242,6 +245,8 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         "situations": {
             k: "Die Makro-Anpassung ist ausgeschaltet, es gilt die Basis deines Profils."
             if k == BASE_ONLY
+            else single_method_text(k, v.probs) + overlay_text(v, k)
+            if k.partition("+")[0] in ("a", "b")
             else situation_text(
                 v.probs if split_level(k)[1] else rec.probs.get("a"),
                 rec.probs.get("b"),
@@ -256,6 +261,7 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         "profile": config.base.profile,
         "exclude": sorted(config.base.exclude),
         "equity_split": config.base.equity_split,
+        "quotas": {k: list(v) for k, v in config.base.quotas.items()},
         "cash_rate": rec.cash_rate,
         "base_volatility": rec.base.volatility(),
         "currency_risk": rec.currency_risk,
@@ -269,6 +275,30 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         "scenario": scenario,
     }
     return View("recommend", tables, values)
+
+
+def single_method_text(name: str, probs: pd.Series) -> str:
+    """Lage, wenn nur eine Methode die Gewichte bestimmt: Einigkeit spielt dann keine Rolle."""
+    method = name.partition("+")[0]
+    source = "Makrodaten USA und Eurozone" if method == "a" else "Statistik, USA"
+    top = str(probs.idxmax())
+    value = float(probs[top])
+    view = "sieht kein klares Regime; am ehesten" if value < 0.4 else "sieht vor allem"
+    return (
+        f"Methode {method.upper()} ({source}) {view} „{QUADRANT_LABELS.get(top, top)}“ "
+        f"({pct(value, 0)}). In dieser Variante bestimmt sie die Anpassung allein und mit voller "
+        "Stärke; die andere Methode zählt nicht."
+    )
+
+
+def group_risk(view: View, config: AppConfig, variant: str) -> pd.DataFrame:
+    """Anteil am Vermögen und am Risiko je Gruppe."""
+    weights = view.tables["targets"][variant].fillna(0.0)
+    risk = view.tables["risk"][variant].reindex(weights.index).fillna(0.0)
+    groups = [config.universe.assets[str(a)].group for a in weights.index]
+    out = pd.DataFrame({"Vermögen %": weights * 100, "Risiko %": risk * 100})
+    out = out.groupby(groups).sum().rename_axis("Gruppe")
+    return out[out["Vermögen %"] > 5e-3].sort_values("Vermögen %", ascending=False)
 
 
 def overlay_text(variant: Any, name: str) -> str:
@@ -312,6 +342,7 @@ def backtest_view(result: Any, config: AppConfig) -> View:
         "n_trials": result.n_trials,
         "profile": config.base.profile,
         "exclude": sorted(config.base.exclude),
+        "quotas": {k: list(v) for k, v in config.base.quotas.items()},
         "equity_split": config.base.equity_split,
         "profile_text": profile_text(config),
         "start": str(result.start.date()),
@@ -354,7 +385,8 @@ def bundle_table(table: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
     limit = float(config.base.outputs["ampel"]["threshold_pp"])
     row["Ampel"] = "grün" if gap >= limit else "rot" if gap <= -limit else "gelb"
     row["Begründung"] = "Vier Regionen in einem Fonds: " + "; ".join(
-        f"{r['Klasse']} {pct(r['Ziel %'] / 100)} ({pp(r['Abweichung Pp.'] / 100)})"
+        f"{r['Klasse']} {pct(r['Ziel %'] / 100)}"
+        + (f" ({pp(r['Abweichung Pp.'] / 100)})" if part["Abweichung Pp."].any() else "")
         for _, r in part.iterrows()
     )
     out = table.drop(members)
@@ -416,7 +448,9 @@ def tested_with(backtest: View | None, config: AppConfig) -> str:
     own = backtest is not None and backtest.current
     values = backtest.values if own and backtest is not None else {}
     exclude, split = values.get("exclude", []), values.get("equity_split", "risiko")
-    if sorted(base.exclude) == exclude and base.equity_split == split:
+    quotas = {k: list(v) for k, v in base.quotas.items()}
+    same = sorted(base.exclude) == exclude and base.equity_split == split
+    if same and quotas == values.get("quotas", {}):
         return ""
     text = (
         f"Die Kennzahlen gelten für „{values.get('profile_text', 'Ausgeglichen')}“ und "

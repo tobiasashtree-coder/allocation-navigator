@@ -158,9 +158,10 @@ def data_update(
 def data_validate(demo: DemoOption = False, root: RootOption = None) -> None:
     """Prüft die gespeicherten Daten und schreibt den Validierungsbericht."""
     from navigator.data.pipeline import run_validation
+    from navigator.settings import read_confirmed_prices
 
     config, paths = _setup(root, demo)
-    report = run_validation(config, paths)
+    report = run_validation(config, paths, confirmed=read_confirmed_prices(paths))
     markdown_path, html_path = report.write(paths.reports)
     typer.echo(
         f"{report.count('Fehler')} Fehler, {report.count('Warnung')} Warnungen, "

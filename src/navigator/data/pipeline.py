@@ -13,10 +13,11 @@ import logging
 import re
 import shutil
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -47,7 +48,9 @@ from navigator.data.validate import (
     cross_check,
     cross_check_detail,
     summarize_cross_check,
+    suspicious_returns,
 )
+from navigator.formatting import de, pct
 from navigator.http import HttpClient
 from navigator.paths import ProjectPaths
 from navigator.runlog import utc_now, write_run
@@ -477,9 +480,15 @@ def series_table(config: AppConfig, cache: SeriesCache) -> pd.DataFrame:
 
 
 def run_validation(
-    config: AppConfig, paths: ProjectPaths, providers: dict[str, Provider] | None = None
+    config: AppConfig,
+    paths: ProjectPaths,
+    providers: dict[str, Provider] | None = None,
+    confirmed: Collection[str] = (),
 ) -> ValidationReport:
-    """Prüft alle gespeicherten Reihen und das Universum in jeder Basiswährung."""
+    """Prüft alle gespeicherten Reihen und das Universum in jeder Basiswährung.
+
+    ``confirmed`` nennt auffällige Kurse, die der Nutzer schon geprüft hat (E-163).
+    """
     providers = providers or make_providers(config, paths)
     cache = make_cache(config, paths)
     now = utc_now()
@@ -565,6 +574,18 @@ def run_validation(
         have = sum(a in universe.returns.columns for a in expected)
         complete.append(f"{base}: {have}/{len(expected)}")
         if base == config.currency.base:
+            finished = pd.Timestamp(now.date()) - pd.offsets.MonthEnd(1)
+            held = universe.returns.drop(columns=config.base.exclude, errors="ignore")
+            report.suspicious = suspicious_returns(held[held.index <= finished], 60, confirmed)
+            findings += [
+                Finding(
+                    "Fehler" if x.blocking else "Warnung",
+                    f"{base}/{x.asset}",
+                    "Auffälliger Kurs",
+                    f"{x.month}: {pct(x.value, 1, True)} in einem Monat ({x.reason})",
+                )
+                for x in report.suspicious
+            ]
             calibration_rows = [
                 {"asset": asset, **asdict(cal)}
                 for asset, items in universe.calibrations.items()
@@ -585,6 +606,7 @@ def run_validation(
                             f"{row['correlation']:.2f}); unkalibriert verkettet",
                         )
                     )
+            findings += _weak_seams(config, calibration_rows)
             report.tables["Synthetische Reihen gegen Fonds"] = _synthetic_checks(
                 config, builder, findings
             )
@@ -605,6 +627,24 @@ def run_validation(
         },
     )
     return report
+
+
+def _weak_seams(config: AppConfig, rows: list[dict[str, Any]]) -> list[Finding]:
+    """Zwei echte Fonds derselben Klasse, die unerwartet verschieden laufen."""
+    real = {
+        s.id for a in config.universe.assets.values() for s in a.segments if s.quality == "proxy"
+    }
+    return [
+        Finding(
+            "Warnung",
+            f"{row['asset']}/{row['newer']}",
+            "Fondswechsel",
+            f"läuft anders als der Vorgänger {row['older']} (Korrelation "
+            f"{de(row['correlation'], 2)}); größte Abstände: {row['gaps']}",
+        )
+        for row in rows
+        if row["newer"] in real and row["older"] in real and row["correlation"] < 0.9
+    ]
 
 
 def _synthetic_checks(

@@ -21,8 +21,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from navigator.allocation.portfolio import read_portfolio, trade_plan
+from navigator.allocation.base import WORLD_NAME
+from navigator.allocation.portfolio import example_isins, read_portfolio, trade_plan
+from navigator.allocation.quotas import foreign_share, quota_table
 from navigator.allocation.recommend import (
+    BASE_ONLY,
     Precomputed,
     main_variant,
     month_end,
@@ -32,7 +35,7 @@ from navigator.allocation.recommend import (
 from navigator.config import AppConfig
 from navigator.data.own import OwnFileError, missing_own, own_or_excluded
 from navigator.data.pipeline import FetchResult, NoConnectionError
-from navigator.data.validate import markdown_table
+from navigator.data.validate import Suspicious, markdown_table
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths, write_atomic
 from navigator.reporting.html import render_html
@@ -42,6 +45,7 @@ from navigator.reporting.views import (
     bundle_table,
     confirmed_text,
     evidence_text,
+    group_risk,
     load_view,
     shown_phases,
     snapshot_path,
@@ -49,7 +53,12 @@ from navigator.reporting.views import (
     variant_probabilities,
 )
 from navigator.runlog import utc_now, write_run
-from navigator.settings import profile_text, read_commercial, variant_level
+from navigator.settings import (
+    profile_text,
+    read_commercial,
+    read_confirmed_prices,
+    variant_level,
+)
 
 STEPS = {
     "Datenabruf": "Daten laden",
@@ -122,7 +131,7 @@ class MonthlyRun:
             # Erwartete Fehler tragen eine verständliche Meldung, andere nennen ihren Typ.
             detail = (
                 str(exc)
-                if isinstance(exc, (NoConnectionError, OwnFileError))
+                if isinstance(exc, (NoConnectionError, OwnFileError, SuspiciousPriceError))
                 else traceback.format_exception_only(type(exc), exc)[-1].strip()
             )
             self.steps.append(Step(name, "Fehler", time.monotonic() - start, detail))
@@ -197,10 +206,18 @@ def run_monthly(
         return "; ".join(parts)
 
     def step_validate() -> str:
-        report = run_validation(config, paths)
+        report = run_validation(config, paths, confirmed=read_confirmed_prices(paths))
         report.write(paths.reports)
+        write_suspicious(paths, report.suspicious)
         errors, warnings = report.count("Fehler"), report.count("Warnung")
         text = f"{errors} Fehler, {warnings} Warnungen, {report.count('Hinweis')} Hinweise"
+        if stop := [x for x in report.suspicious if x.blocking]:
+            names = {k: a.name for k, a in config.universe.assets.items()}
+            shown = "; ".join(f"{names[x.asset]} {x.month}: {pct(x.value, 0, True)}" for x in stop)
+            raise SuspiciousPriceError(
+                f"Auffällige Kurse, bitte erst prüfen: {shown}. Ohne Bestätigung entsteht keine "
+                "neue Empfehlung. Bestätigen oder berichtigen lässt sich das auf der Seite „Daten“."
+            )
         if errors:
             raise RuntimeError(text)
         return ("Hinweis: " if warnings else "") + text
@@ -278,6 +295,32 @@ def run_monthly(
     return run
 
 
+class SuspiciousPriceError(RuntimeError):
+    """Ein Kurs ist so auffällig, dass ihn erst der Nutzer bestätigen muss (E-163)."""
+
+
+def suspicious_file(paths: ProjectPaths) -> Path:
+    """Auffällige Kurse des letzten Laufs, für die Oberfläche."""
+    return paths.reports / "auffaellige_kurse.json"
+
+
+def write_suspicious(paths: ProjectPaths, found: list[Suspicious]) -> None:
+    """Speichert die auffälligen Kurse des Laufs (auch eine leere Liste)."""
+    paths.reports.mkdir(parents=True, exist_ok=True)
+    write_atomic(suspicious_file(paths), json.dumps([asdict(x) for x in found]))
+
+
+def open_suspicious(config: AppConfig, paths: ProjectPaths) -> list[Suspicious]:
+    """Auffällige Kurse, die noch niemand bestätigt hat; ausgeschlossene Klassen zählen nicht."""
+    try:
+        rows = json.loads(suspicious_file(paths).read_text(encoding="utf-8"))
+        found = [Suspicious(**x) for x in rows]
+    except (OSError, ValueError, TypeError):
+        return []
+    done = read_confirmed_prices(paths)
+    return [x for x in found if x.key not in done and x.asset not in config.base.exclude]
+
+
 def data_notes(failed: list[FetchResult], stale: list[FetchResult]) -> str:
     """Ausgefallene und veraltete Reihen als Aufzählung, gezählt je Quelle."""
     lines = []
@@ -327,6 +370,24 @@ def _last_run(paths: ProjectPaths) -> MonthlyRun | None:
         return MonthlyRun([Step(**s) for s in state["steps"]], dict(state["notes"]))
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def governance_section(view: View, config: AppConfig, variant: str) -> list[str]:
+    """Risiko je Gruppe und Einhaltung der Quoten, für Anlageausschuss oder Gremium (E-160)."""
+    lines = [
+        "",
+        "## Risiko und Vorgaben",
+        "",
+        markdown_table(group_risk(view, config, variant), "{:.1f}"),
+        "Risiko % = Anteil der Gruppe an der geschätzten Schwankung des ganzen Portfolios. "
+        "Ungesicherte Fremdwährung: "
+        f"{pct(foreign_share(view.tables['targets'][variant], config))}.",
+        "",
+    ]
+    quotas = quota_table(view.tables["targets"][variant], config)
+    if quotas.empty:
+        return [*lines, "Quoten: keine festgelegt (möglich unter „Mein Profil“).", ""]
+    return [*lines, markdown_table(quotas.set_index("Quote"), "{:.1f}")]
 
 
 def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun | None) -> Path:
@@ -390,6 +451,15 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             before = previous.tables[f"detail:{variant}"].set_index("Klasse")["Ziel"] * 100
             table.insert(1, "Vormonat %", before.reindex(table.index))
             table.insert(2, "Änderung Pp.", table["Ziel %"] - table["Vormonat %"])
+        if variant == BASE_ONLY:  # ohne Anpassung gibt es nichts zu vergleichen
+            table = table.drop(columns=["Basis %", "Abweichung Pp.", "Ampel"])
+        isins = {
+            config.universe.assets[k].name if k in config.universe.assets else WORLD_NAME: v
+            for k, v in example_isins(config).items()
+        }
+        table.insert(
+            len(table.columns) - 1, "Beispiel (ISIN)", [isins.get(n, "–") for n in table.index]
+        )
         failed = [k for k, ok in view.values["checks"][variant].items() if not ok]
         lines += [
             f"## Empfohlene Gewichtung zum Stichtag {stamp:%d.%m.%Y}",
@@ -404,6 +474,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             "",
         ]
         lines += [f"- {n}" for n in view.values["target_notes"][variant]]
+        lines += governance_section(view, config, variant)
         lines += ["## Umschichtung", ""]
         if paths.portfolio.exists():
             weights = view.tables["targets"][variant]

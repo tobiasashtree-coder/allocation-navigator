@@ -94,3 +94,12 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
 @media (max-width:1100px){.nv-facts{grid-template-columns:repeat(2,1fr)}
  .nv-facts div:nth-child(odd){border-left:0;padding-left:0}}
 [data-testid="stMain"]{overflow-anchor:none}
+
+.nv-plain .gap{display:none!important}
+.nv-plain .nv-row{grid-template-columns:minmax(13rem,1.5fr) minmax(7rem,2.6fr) 4.7rem}
+.nv-plain.nv-money .nv-row{grid-template-columns:minmax(13rem,1.5fr) minmax(6rem,2fr) 4.7rem 6.4rem}
+@container (max-width:800px){.nv-plain .nv-row{grid-template-columns:minmax(9rem,1fr) 4.4rem}
+ .nv-plain.nv-money .nv-row{grid-template-columns:minmax(8rem,1fr) 4.4rem 6.2rem}}
+[data-testid="stFileUploaderDropzoneInstructions"]{display:none}
+[data-testid="stFileUploaderDropzone"] button{font-size:0}
+[data-testid="stFileUploaderDropzone"] button::after{content:"Datei auswählen";font-size:1rem}

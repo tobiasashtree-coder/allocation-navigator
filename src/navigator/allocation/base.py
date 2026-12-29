@@ -20,6 +20,7 @@ import pandas as pd
 from scipy.optimize import minimize
 
 from navigator.allocation.overlay import enforce_caps
+from navigator.allocation.quotas import apply_quotas
 from navigator.config import AppConfig
 
 EXCLUDED = ("cash",)
@@ -67,6 +68,17 @@ def covariance(returns: pd.DataFrame, config: AppConfig) -> tuple[pd.DataFrame, 
     return frame, delta
 
 
+def observed_volatility(cov: pd.DataFrame, delta: float) -> pd.Series:
+    """Beobachtete Schwankung je Klasse: macht die Schrumpfung der Varianzen rückgängig.
+
+    Die Schrumpfung hebt sehr ruhige Klassen an und senkt sehr unruhige; für Texte zählt, was der
+    Anleger tatsächlich gesehen hat.
+    """
+    var = np.diag(cov.to_numpy())
+    raw = var if delta >= 1 else (var - delta * var.mean()) / (1 - delta)
+    return pd.Series(np.sqrt(np.maximum(raw, 0.0)), index=cov.index)
+
+
 def erc_weights(cov: np.ndarray) -> np.ndarray:
     """Gewichte mit gleichem Risikobeitrag (long only, Summe 1)."""
     n = cov.shape[0]
@@ -111,6 +123,7 @@ class BaseAllocation:
     shrinkage: float
     basket_weights: pd.Series
     basket_members: dict[str, pd.Series]
+    vols: pd.Series | None = None  # beobachtete Schwankung je Klasse, ohne Schrumpfung
     stages: pd.DataFrame | None = None  # Risikoparität, Profil und Umsetzung je Klasse
 
     def volatility(self) -> float:
@@ -144,6 +157,7 @@ def base_allocation(returns: pd.DataFrame, config: AppConfig) -> BaseAllocation:
         shrinkage=delta,
         basket_weights=pd.Series(basket_w, index=basket_names),
         basket_members=members,
+        vols=observed_volatility(cov, delta),
     )
 
 
@@ -161,11 +175,33 @@ def usable(returns: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
     return returns.drop(columns=[a for a in config.base.exclude if a in returns.columns])
 
 
-def split_equity(weights: pd.Series, config: AppConfig) -> pd.Series:
+def market_mix(returns: pd.DataFrame, config: AppConfig) -> dict[str, float]:
+    """Marktgewichte der Aktienregionen, wie sie am Ende von ``returns`` galten (E-159).
+
+    Ausgangspunkt ist das letzte Stützjahr, das dann schon abgeschlossen war; seither laufen die
+    Gewichte mit den bekannten Renditen mit. Spätere Stützjahre und Renditen gehen nie ein. Vor dem
+    ersten Stützjahr gilt dieses.
+    """
+    history = config.base.equity_mix_history
+    if not history or returns.empty:
+        return config.base.equity_mix
+    now = pd.Timestamp(returns.index[-1])
+    done = [y for y in history if pd.Timestamp(y, 12, 31) <= now]
+    year = max(done) if done else min(history)
+    mix = pd.Series(history[year], dtype="float64")
+    since = returns[returns.index > pd.Timestamp(year, 12, 31)]
+    known = [a for a in mix.index if a in since.columns]
+    mix[known] *= (1.0 + since[known].fillna(0.0)).prod()
+    return {str(k): float(v) for k, v in (mix / mix.sum()).items()}
+
+
+def split_equity(
+    weights: pd.Series, config: AppConfig, shares: dict[str, float] | None = None
+) -> pd.Series:
     """Verteilt den Aktienanteil nach Marktgröße, wenn so eingestellt (E-126)."""
     if config.base.equity_split == "risiko":
         return weights
-    mix = pd.Series(config.base.equity_mix, dtype="float64")
+    mix = pd.Series(shares or config.base.equity_mix, dtype="float64")
     mix = mix[mix.index.isin(weights.index)]
     if mix.sum() <= 0:
         return weights
@@ -258,15 +294,27 @@ def merge_small(base: BaseAllocation, config: AppConfig) -> BaseAllocation:
     return replace(base, weights=weights, cov=base.cov.loc[weights.index, weights.index])
 
 
-def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
+def with_quotas(base: BaseAllocation, config: AppConfig) -> BaseAllocation:
+    """Hält Mindest- und Höchstquoten ein (E-160); ein nötiger Geldmarktanteil kommt hinzu."""
+    weights = apply_quotas(base.weights, config)
+    if weights is base.weights:
+        return base
+    cov = base.cov.reindex(index=weights.index, columns=weights.index, fill_value=0.0)
+    return replace(base, weights=weights, cov=cov)
+
+
+def with_profile(
+    core: BaseAllocation, config: AppConfig, shares: dict[str, float] | None = None
+) -> BaseAllocation:
     """Mischt die Basis nach dem Anlegerprofil mit weltweiten Aktien oder Geldmarkt (E-116).
 
     Der Geldmarkt geht ohne Risiko in die Kovarianz ein. Fehlen Aktienklassen (Historie,
     Ausschluss), übernehmen die übrigen ihren Anteil; fehlen alle, übernimmt die Basis.
+    ``shares`` sind im Backtest die damaligen Marktgewichte (``market_mix``), sonst gelten heutige.
     """
     profile = config.base.chosen_profile
-    weights, cov = split_equity(core.weights, config).copy(), core.cov
-    mix = pd.Series(config.base.equity_mix, dtype="float64")
+    weights, cov = split_equity(core.weights, config, shares).copy(), core.cov
+    mix = pd.Series(shares or config.base.equity_mix, dtype="float64")
     mix = mix[mix.index.isin(cov.index)]
     equity = profile.equity if mix.sum() > 0 else 0.0
     weights = weights * (1.0 - equity - profile.cash)
@@ -275,10 +323,18 @@ def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
     if profile.cash > 0:
         weights["cash"] = profile.cash
         cov = cov.reindex(index=weights.index, columns=weights.index, fill_value=0.0)
-    mixed = BaseAllocation(weights, cov, core.shrinkage, core.basket_weights, core.basket_members)
-    out = merge_small(mixed, config)
+    mixed = replace(core, weights=weights, cov=cov)
+    merged = merge_small(mixed, config)
+    out = with_quotas(merged, config)
+    if out is mixed:
+        out = replace(mixed)
     out.stages = pd.DataFrame(
-        {"Risikoparität": core.weights, "Profil": weights, "Umsetzung": out.weights}
+        {
+            "Risikoparität": core.weights,
+            "Profil": weights,
+            "Umsetzung": merged.weights,
+            "Quoten": out.weights,
+        }
     ).fillna(0.0)
     return out
 

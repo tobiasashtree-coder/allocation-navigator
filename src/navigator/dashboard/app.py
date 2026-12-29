@@ -20,6 +20,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -63,7 +64,9 @@ from navigator.dashboard.data import (
     implementation_facts,
     needs_recompute,
     parse_amounts,
+    parse_quotas,
     portfolio_frame,
+    quota_frame,
     recompute,
     refresh_report,
     regime_history,
@@ -83,6 +86,7 @@ from navigator.data.own import (
     template,
 )
 from navigator.formatting import de, pct, pp
+from navigator.monthly import open_suspicious
 from navigator.reporting.views import (
     REFERENCE_BACKTEST,
     REFERENCE_BITCOIN,
@@ -106,6 +110,7 @@ from navigator.reporting.views import (
 from navigator.settings import (
     EQUITY_SPLITS,
     check_exclusions,
+    confirm_price,
     implementation_chosen,
     level_chosen,
     level_labels,
@@ -113,6 +118,7 @@ from navigator.settings import (
     read_commercial,
     save_commercial,
     settings_problem,
+    with_choice,
 )
 from navigator.setup_app import bundle_dir, restore_config
 
@@ -343,16 +349,21 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             f"Angezeigt wird die Variante „{variant_label(variant)}“ aus den "
             "Experteneinstellungen, nicht die Hauptempfehlung."
         )
+    suspicious_prices(ctx)
     if v["notes"]:
         st.warning("**Daten nicht vollständig aktuell.** " + " ".join(v["notes"]))
     failed = [k for k, ok in v["checks"][variant].items() if not ok]
     ui.facts(
         {
             "Aktienanteil": pct(group_share(ctx, rec, variant, "Aktien")),
-            "Anders verteilt als die Basis": pct(v["active_share"][variant]),
             **(
                 {}
                 if variant == BASE_ONLY
+                else {"Anders verteilt als die Basis": pct(v["active_share"][variant])}
+            ),
+            **(
+                {}
+                if variant.partition("+")[0] in (BASE_ONLY, "a", "b")
                 else {"Einigkeit der Methoden": pct(v["strength"][variant], 0)}
             ),
             "Geschätzte Schwankung pro Jahr": pct(v["volatility"][variant]),
@@ -376,10 +387,17 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     funds, cost = funds_table(ctx, rec, variant)
     groups = {k: a.group for k, a in ctx.config.universe.assets.items()}
     weights = bundle_table(allocation_table(rec, variant, amount), ctx.config)
-    st.html(ui.weights_table(weights, groups | {WORLD: "Aktien"}, currency))
+    plain = variant == BASE_ONLY
+    st.html(ui.weights_table(weights, groups | {WORLD: "Aktien"}, currency, plain))
     st.caption(
-        "Ampel: grün = mindestens 1 Prozentpunkt über der Basis, rot = mindestens 1 darunter, "
-        "Pfeil = Veränderung zum Vormonat. Summen und Abweichungen sind einzeln gerundet und "
+        (
+            ""
+            if plain
+            else "Ampel: grün = mindestens 1 Prozentpunkt über der Basis, rot = mindestens 1 "
+            "darunter, "
+            "Pfeil = Veränderung zum Vormonat. "
+        )
+        + "Summen und Abweichungen sind einzeln gerundet und "
         "können "
         "deshalb um 0,1 abweichen. Das Tool setzt eine Methode um; es ist keine "
         "Anlageberatung."
@@ -410,7 +428,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
 IMPLEMENTATION_TEXT = {
     "risiko": "Verteilt nur nach Risiko, nicht nach Marktgröße.",
     "markt": "Aktien wie im Weltmarkt: 62 % USA, 22 % Europa, 10 % Schwellenländer, 6 % Japan.",
-    "einfach": "Weniger Aufträge, sonst wie Weltmarkt.",
+    "einfach": "Wie Weltmarkt, Positionen unter 3 % gehen in verwandten Anlagen auf.",
     "kompakt": "Ein Weltfonds und ein Fonds je Untergruppe. Für Privatanleger meist am "
     "praktischsten.",
 }
@@ -434,6 +452,8 @@ def implementation_captions(
                 f"**{f.count} Positionen, Schwankung {pct(f.volatility)}**, größte: {f.largest} "
                 f"{pct(f.weight, 0)}. {text}"
             )
+            if key == "einfach" and "markt" in facts and f.count == facts["markt"].count:
+                text += " Bei deiner Auswahl ändert das zurzeit nichts an der Zahl der Positionen."
             if key == "risiko" and f.em_over_us:
                 text += EM_TEXT
         out.append(text.replace(" %", "\u00a0%"))
@@ -548,6 +568,57 @@ def level_choice(ctx: Context, rec: View, variant: str) -> bool:
     return True
 
 
+def order_table(trades: pd.DataFrame, keys: list[str], currency: str) -> list[str]:
+    """Auftragsliste mit Kästchen je Auftrag; liefert die angekreuzten Klassen (E-162)."""
+    shown = trades.copy()
+    for column in shown.select_dtypes("number"):
+        money = column == f"Betrag {currency}"
+        shown[column] = [ui.thousands(x) if money else de(x) for x in shown[column]]
+    shown.insert(0, "Erledigt", False)
+    edited = st.data_editor(
+        shown,
+        hide_index=True,
+        disabled=list(trades.columns),
+        width="stretch",
+        height=35 * len(shown) + 38,
+        column_config={
+            c: st.column_config.TextColumn(alignment="right")
+            for c in trades.select_dtypes("number").columns
+        }
+        | {"Erledigt": st.column_config.CheckboxColumn(width="small")},
+        key=f"orders_{st.session_state.get('portfolio_round', 0)}",
+    )
+    return [k for k, ticked in zip(keys, edited["Erledigt"], strict=True) if ticked]
+
+
+def suspicious_prices(ctx: Context) -> None:
+    """Auffällige Kurse des letzten Laufs: zeigen und bestätigen lassen (E-163)."""
+    found = open_suspicious(ctx.config, ctx.paths)
+    if not found:
+        return
+    names = {k: a.name for k, a in ctx.config.universe.assets.items()}
+    blocking = any(x.blocking for x in found)
+    with st.container(border=True):
+        (st.error if blocking else st.warning)(
+            "**Auffällige Kurse.** "
+            + (
+                "Solange sie nicht bestätigt sind, entsteht keine neue Empfehlung."
+                if blocking
+                else "Die Empfehlung ist damit gerechnet. Bitte vor dem Handeln prüfen."
+            )
+        )
+        for x in found:
+            left, right = st.columns([4, 1], vertical_alignment="center")
+            left.write(f"{names[x.asset]}, {x.month}: {pct(x.value, 1, True)} ({x.reason})")
+            if right.button("Kurs stimmt", key=f"price_{x.key}"):
+                confirm_price(ctx.paths, x.key)
+                st.rerun()
+        st.caption(
+            f"Stimmt ein Kurs nicht: eigene Kursdatei berichtigen oder die Anlage unter „Mein "
+            f"Profil“ ausschließen. Danach links auf „{START}“ klicken."
+        )
+
+
 def fresh_editor() -> None:
     """Verwirft getippte Werte; sonst überdeckten sie das neu gespeicherte Portfolio."""
     st.session_state["portfolio_round"] = st.session_state.get("portfolio_round", 0) + 1
@@ -569,20 +640,20 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
         plan = action_plan(ctx, rec, variant)
         assert plan is not None
         for text in plan.violations:
+            first = "unterschritten" not in text
             st.error(
-                f"{text} Der Verkauf steht ganz oben und wird "
-                "nicht "
-                "durch die Umschlaggrenze gekürzt."
+                text
+                + (
+                    " Der Verkauf steht ganz oben und wird nicht durch die Umschlaggrenze gekürzt."
+                    if first
+                    else " Die Käufe dafür stehen in der Liste."
+                )
             )
         box = st.warning if plan.urgent else st.info if plan.needed else st.success
         box(plan.message)
         for note in plan.notes:
             st.caption(note)
         moves = plan.table[plan.table["Aktion"] != "–"] if plan.needed else plan.table
-        assets = ctx.config.universe.assets
-        isin = {k: a.example.isin for k, a in assets.items() if a.example is not None}
-        if ctx.config.base.world_fund is not None:
-            isin[WORLD] = ctx.config.base.world_fund.isin
         columns = {
             "Klasse": [str(n).split(" (")[0] for n in moves["Klasse"]],
             "Aktion": moves["Aktion"],
@@ -592,10 +663,10 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
         }
         if "Betrag" in moves.columns:
             columns[f"Betrag {currency}"] = moves["Betrag"].abs()
-        columns["Beispiel (ISIN)"] = [isin.get(str(k), "–") for k in moves.index]
+        columns["Beispiel (ISIN)"] = moves["ISIN"].to_numpy()
         trades = pd.DataFrame(columns)
         if plan.needed:
-            show(trades, {f"Betrag {currency}": 0}, key="trades_table")
+            done = order_table(trades, list(map(str, moves.index)), currency)
             st.caption(
                 "Vor dem Verkauf an Steuern denken: Gewinne können Abgeltungsteuer auslösen. Das "
                 "Tool rechnet ohne Steuern. Wer neues Geld anlegt, kann damit zuerst die "
@@ -609,14 +680,24 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
                 file_name=f"Auftragsliste_{rec.values['asof']}.csv",
                 mime="text/csv",
             )
+            label = (
+                f"{len(done)} von {len(moves)} Aufträgen ausgeführt: Portfolio aktualisieren"
+                if done
+                else "Alles ausgeführt: Portfolio aktualisieren"
+            )
             if st.button(
-                "Alles ausgeführt: Portfolio aktualisieren",
+                label,
                 help="Trägt die neuen Gewichte unter „Mein Portfolio“ ein und rechnet die Verkäufe "
-                "auf die Grenze dieses Quartals an.",
+                "auf die Grenze dieses Quartals an. Für einen Teil kreuze zuerst die ausgeführten "
+                "Aufträge an.",
             ):
-                confirm_plan(ctx, rec, plan)
-                fresh_editor()
-                st.rerun()
+                try:
+                    confirm_plan(ctx, rec, plan, done or None)
+                except ValueError as exc:
+                    st.error(str(exc))
+                else:
+                    fresh_editor()
+                    st.rerun()
         else:
             with st.expander("Vergleich Ist und Ziel"):
                 show(trades, {f"Betrag {currency}": 0}, key="trades_table")
@@ -858,7 +939,7 @@ def base_steps(ctx: Context, rec: View, asset: str) -> str:
     if stages is None or asset not in stages.index or rec.values.get("scenario"):
         return core
     row = stages.loc[asset]
-    if stages["Risikoparität"].sub(stages["Umsetzung"]).abs().max() < 5e-5:
+    if stages["Risikoparität"].sub(stages["Quoten"]).abs().max() < 5e-5:
         return core
     parts = [f"Risikoparität über vier Umfelder: {pct(float(row['Risikoparität']))}"]
     if stages["Profil"].sub(stages["Risikoparität"]).abs().max() >= 5e-5:
@@ -870,6 +951,8 @@ def base_steps(ctx: Context, rec: View, asset: str) -> str:
         parts.append(f"dann {' und '.join(reasons)}: {pct(float(row['Profil']))}")
     if stages["Umsetzung"].sub(stages["Profil"]).abs().max() >= 5e-5:
         parts.append(f"nach dem Zusammenlegen: {pct(float(row['Umsetzung']))}")
+    if stages["Quoten"].sub(stages["Umsetzung"]).abs().max() >= 5e-5:
+        parts.append(f"nach deinen Quoten: {pct(float(row['Quoten']))}")
     return "; ".join(parts) + "."
 
 
@@ -951,6 +1034,14 @@ def base_notes(ctx: Context, rec: View) -> None:
         )
 
 
+def waterfall_range(row: pd.Series) -> list[float]:
+    """Achse mit mindestens ±0,5 Prozentpunkten, damit fast nichts auch klein aussieht."""
+    points = np.cumsum([float(row["Overlay"]), *(float(row[q]) for q in QUADRANTS)])
+    low, high = min(0.0, float(points.min())), max(0.0, float(points.max()))
+    room = 0.25 * max(high - low, 0.5)
+    return [min(low - room, -0.5), max(high + room, 0.5)]
+
+
 def waterfall(row: pd.Series, name: str, variant: str) -> go.Figure:
     """Beiträge der Umfelder zur Abweichung einer Klasse."""
     steps = {"Schuldenzyklus": float(row["Overlay"])} if variant.endswith("+overlay") else {}
@@ -974,7 +1065,7 @@ def waterfall(row: pd.Series, name: str, variant: str) -> go.Figure:
         height=430,
         title=f"{name}<br>Beitrag je Umfeld in Prozentpunkten",
         margin={"t": 60, "l": 10, "r": 10},
-        yaxis={"showticklabels": False, "zeroline": True},
+        yaxis={"showticklabels": False, "zeroline": True, "range": waterfall_range(row)},
     )
     return fig
 
@@ -1125,9 +1216,10 @@ def page_backtest(ctx: Context, variant: str) -> None:
     page_title(
         "Backtest",
         "Was die Methode in der Vergangenheit gebracht hätte: Monat für Monat gerechnet, nach "
-        "Kosten. Jede Entscheidung nutzt nur, was damals bekannt war, mit zwei Ausnahmen: Einige "
-        "Reihen gibt es nur in heutiger, korrigierter Fassung, und wo eine Ersatzreihe an einen "
-        "Fonds anschließt, stammt der Abgleich aus dessen ersten drei Jahren.",
+        "Kosten. Jede Entscheidung nutzt nur, was damals bekannt war, mit drei Ausnahmen: Einige "
+        "Reihen gibt es nur in heutiger, korrigierter Fassung; wo eine Ersatzreihe an einen Fonds "
+        "anschließt, stammt der Abgleich aus dessen ersten drei Jahren; und die damaligen "
+        "Marktgewichte der Aktienregionen sind aus wenigen Stützjahren geschätzt.",
     )
     bt = ctx.view("backtest")
     if bt is None:
@@ -1285,11 +1377,14 @@ def page_data(ctx: Context, rec: View | None) -> None:
             )
         elif notes:
             st.warning(" ".join(notes))
+        elif open_suspicious(ctx.config, ctx.paths):
+            pass  # die Meldung folgt gleich
         elif rec is not None:
             st.success(
                 "Alle Daten für die Empfehlung zum "
                 f"{pd.Timestamp(str(rec.values['asof'])):%d.%m.%Y} sind vorhanden und aktuell."
             )
+        suspicious_prices(ctx)
         own_files(ctx)
         commercial_use(ctx)
         st.markdown("### Technische Prüfung")
@@ -1362,11 +1457,15 @@ def commercial_use(ctx: Context) -> None:
         )
         if upload is not None and st.button("Datei prüfen und übernehmen", type="primary"):
             try:
-                found = save_upload(ctx.config, ctx.paths.static, upload.name, upload.getvalue())
+                found, notes = save_upload(
+                    ctx.config, ctx.paths.static, upload.name, upload.getvalue()
+                )
             except OwnFileError as exc:
                 st.error(f"Nicht übernommen. {exc}")
             else:
                 st.success(f"Übernommen: {len(found)} Reihen ({', '.join(found)}).")
+                if notes:
+                    st.warning("Bitte prüfen:\n\n" + "\n".join(f"- {x}." for x in notes))
         last = month_end(None)
         st.download_button(
             "Vorlage für alle Klassen (alle.csv)",
@@ -1443,6 +1542,35 @@ def group_share(ctx: Context, rec: View, variant: str, group: str) -> float:
     weights = rec.tables["targets"][variant].fillna(0.0)
     assets = ctx.config.universe.assets
     return float(sum(w for a, w in weights.items() if assets[str(a)].group == group))
+
+
+def quota_editor(ctx: Context) -> tuple[dict[str, tuple[float, float]], str | None]:
+    """Eingabe der Quoten; liefert sie und gegebenenfalls eine Fehlermeldung (E-160)."""
+    with st.expander(
+        "Quoten aus einer Anlagerichtlinie (Mindest- und Höchstanteile)",
+        expanded=bool(ctx.config.base.quotas),
+        key="quota_box",
+        on_change="rerun",
+    ):
+        st.caption(
+            "Zum Beispiel höchstens 30 % Aktien. Leere Felder heißen: keine Vorgabe. Die Quoten "
+            "gelten für das Ziel, die Auftragsliste und den Monatsbericht; auch die "
+            "Makro-Anpassung hält sie ein. Bei der Fremdwährung zählt der ungesicherte Anteil: Das "
+            "Tool nennt den Betrag, den du über abgesicherte Anteilsklassen halten solltest."
+        )
+        frame = quota_frame(ctx)
+        edited = st.data_editor(
+            frame,
+            hide_index=True,
+            disabled=["Gruppe"],
+            height=35 * len(frame) + 38,
+            width=560,
+            key="quota_editor",
+        )
+    try:
+        return parse_quotas(edited), None
+    except ValueError as exc:
+        return {}, f"Quoten: {exc}"
 
 
 def page_profile(ctx: Context, rec: View | None) -> None:
@@ -1583,11 +1711,17 @@ def page_profile(ctx: Context, rec: View | None) -> None:
             f"Die Beispielfonds und die Kennzahlen oben gelten für Euro. Für {currency} brauchst "
             "du passende Anteilsklassen."
         )
-    problem = check_exclusions(ctx.config, str(picked), exclude)
+    quotas, quota_error = quota_editor(ctx)
+    problem = check_exclusions(ctx.config, str(picked), exclude) or quota_error
+    if problem is None:
+        try:
+            with_choice(ctx.config, str(picked), exclude, str(split), str(currency), quotas)
+        except ValueError as exc:
+            problem = str(exc)
     if problem:
         st.error(problem)
     base = ctx.config.base
-    same = (picked, set(exclude), split, currency) == (
+    same = quotas == base.quotas and (picked, set(exclude), split, currency) == (
         base.profile,
         set(base.exclude),
         base.equity_split,
@@ -1596,7 +1730,7 @@ def page_profile(ctx: Context, rec: View | None) -> None:
     if st.button("Profil übernehmen", type="primary", disabled=same or problem is not None):
         try:
             with st.spinner("Empfehlung wird neu gerechnet …"):
-                choose_profile(ctx, str(picked), exclude, str(split), str(currency))
+                choose_profile(ctx, str(picked), exclude, str(split), str(currency), quotas)
         except ValueError as exc:
             st.error(f"Nicht übernommen, es gilt weiter das bisherige Profil. {exc}")
             return

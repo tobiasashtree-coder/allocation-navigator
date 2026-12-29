@@ -15,6 +15,11 @@ import pandas as pd
 
 from navigator.allocation.base import WORLD, WORLD_NAME, bundle_world, unbundle_world
 from navigator.allocation.chain import CAP_TOLERANCE, caps_array, rebalance_core
+from navigator.allocation.quotas import (
+    TOLERANCE,
+    group_bounds,
+    group_totals,
+)
 from navigator.config import AppConfig
 from navigator.formatting import de, pct
 from navigator.paths import write_atomic
@@ -200,6 +205,32 @@ def _quarter_end(asof: pd.Timestamp) -> pd.Timestamp:
     return asof + pd.offsets.QuarterEnd(0)
 
 
+def example_isins(config: AppConfig) -> dict[str, str]:
+    """ISIN des Beispielfonds je Klasse, auch für den Weltfonds."""
+    out = {k: a.example.isin for k, a in config.universe.assets.items() if a.example is not None}
+    if config.base.world_fund is not None:
+        out[WORLD] = config.base.world_fund.isin
+    return out
+
+
+def quota_breaches(weights: pd.Series, config: AppConfig) -> tuple[list[str], set[str]]:
+    """Verletzte Quoten des gehaltenen Portfolios: Meldungen und Gruppen über dem Maximum."""
+    totals = group_totals(weights, config)
+    texts, above = [], set()
+    for name, (low, high) in group_bounds(config).items():
+        now = float(totals.get(name, 0.0))
+        if now > high + TOLERANCE:
+            above.add(name)
+            texts.append(
+                f"**Quote überschritten:** {name} {pct(now)}, erlaubt sind höchstens {pct(high)}."
+            )
+        elif now < low - TOLERANCE:
+            texts.append(
+                f"**Quote unterschritten:** {name} {pct(now)}, verlangt sind mindestens {pct(low)}."
+            )
+    return texts, above
+
+
 def drop_small_trades(
     delta: np.ndarray, current: np.ndarray, caps: np.ndarray, minimum: float, band: float = 0.0
 ) -> np.ndarray:
@@ -239,6 +270,7 @@ def trade_plan(
     Klassen und Überschreitungen von Obergrenzen werden zuerst und vollständig verkauft (E-140).
     """
     used = used_turnover(portfolio.trades, asof)
+    quota_texts, above = quota_breaches(portfolio.weights.fillna(0.0), config)
     held = bundle_world(portfolio.weights.fillna(0.0), config)
     target = bundle_world(target.fillna(0.0), config)
     out = config.base.outputs["target_weights"]
@@ -251,6 +283,12 @@ def trade_plan(
     banned = np.array([a in config.base.exclude for a in assets])
     caps = np.where(banned, 0.0, caps_array(config, assets))
     forced = cur > caps + np.where(banned, 1e-6, CAP_TOLERANCE)
+    over_cap = forced.copy()
+    groups = {k: a.group for k, a in config.universe.assets.items()} | {WORLD: "Aktien"}
+    over_group = np.array([groups.get(a) in above for a in assets]) & (cur > tgt + 1e-9)
+    # Gruppe über ihrer Höchstquote: Übergewichte dieser Gruppe gehen zuerst auf ihr Ziel (E-160)
+    caps = np.where(over_group, np.minimum(caps, np.maximum(tgt - CAP_TOLERANCE, 1e-9)), caps)
+    forced = forced | over_group
     new = rebalance_core(cur, tgt, caps, band, limit, is_cash, used)
     minimum = float(out.get("min_trade_pp", 0.0)) / 100.0
     small = drop_small_trades(new - cur, cur, caps, minimum, band)
@@ -273,13 +311,15 @@ def trade_plan(
         },
         index=pd.Index(assets, name="asset"),
     )
+    isins = example_isins(config)
+    table["ISIN"] = [isins.get(a, "–") for a in assets]
     if portfolio.total is not None:
         table["Betrag"] = delta * portfolio.total
     needed = bool((np.abs(delta) > 5e-5).any())
     sells = float(np.where((delta < 0) & ~is_cash, -delta, 0.0).sum())
     notes = []
-    violations = []
-    for i in np.flatnonzero(forced):
+    violations = list(quota_texts)
+    for i in np.flatnonzero(over_cap):
         name, share = names.get(assets[i], assets[i]), pct(cur[i])
         violations.append(
             f"**Verstoß gegen deine Vorgaben:** {name} ({share}) hast du ausgeschlossen."
@@ -309,11 +349,11 @@ def trade_plan(
     largest = float(np.abs(tgt - cur).max())
     due = _quarter_end(asof)
     invested = float(np.where(is_cash & (delta < 0), -delta, 0.0).sum())
-    urgent = needed and (bool(forced.any()) or invested >= band or asof == due)
+    urgent = needed and (bool(forced.any()) or bool(quota_texts) or invested >= band or asof == due)
     if not needed and capped:
         message = (
             f"Für dieses Quartal erledigt: Mehr als {pct(limit, 0)} werden je Quartal nicht "
-            f"verkauft. Der nächste Schritt folgt nach dem {due:%d.%m.%Y}."
+            f"verkauft. Der nächste Schritt ist zum {due + pd.offsets.QuarterEnd(1):%d.%m.%Y} dran."
         )
     elif not needed:
         message = (
@@ -325,9 +365,9 @@ def trade_plan(
         when = (
             "Der Stichtag ist ein Quartalsende, also ein regulärer Umschichtungstermin."
             if asof == due
-            else "Das verletzt deine Vorgaben und kommt zuerst; die übrigen Aufträge haben bis zum "
-            f"Quartalsende Zeit ({due:%d.%m.%Y})."
-            if urgent and forced.any()
+            else "Dein Portfolio verletzt eine Vorgabe; das zu beheben kommt zuerst. Alles Übrige "
+            f"hat bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
+            if urgent and (forced.any() or quota_texts)
             else "Freies Geld kannst du sofort anlegen. Wer in Schritten einsteigt, verteilt es "
             f"auf mehrere Monate; Verkäufe haben bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
             if urgent
@@ -339,3 +379,26 @@ def trade_plan(
         head = "Handlungsbedarf" if urgent else f"Vorgemerkt für das Quartalsende ({due:%d.%m.%Y})"
         message = f"{head}: {count} Klassen anpassen, {what}. {when}"
     return TradePlan(table, needed, sells, message, notes, urgent, violations)
+
+
+def partly_executed(plan: TradePlan, done: list[str]) -> tuple[pd.Series, float]:
+    """Gewichte nach den ausgeführten Aufträgen ``done`` und der dabei verkaufte Anteil (E-162).
+
+    Was die ausgeführten Aufträge übrig lassen, liegt danach als Geldmarkt im Portfolio.
+    """
+    table = plan.table
+    ticked = np.array([str(a) in done for a in table.index])
+    new = pd.Series(np.where(ticked, table["Neu"], table["Ist"]), index=table.index, dtype=float)
+    risky = table.index != "cash"
+    rest = 1.0 - float(new[risky].sum())
+    if rest < -5e-4:
+        raise PortfolioError(
+            f"Die angekreuzten Käufe sind um {pct(-rest)} größer als das freie Geld. Bitte auch "
+            "die "
+            "Verkäufe ankreuzen, die sie bezahlt haben."
+        )
+    out = new[risky]
+    if rest > 5e-9 or "cash" in table.index:
+        out["cash"] = max(0.0, rest)
+    sold = np.where(ticked & risky, np.maximum(-table["Änderung"].to_numpy(dtype=float), 0.0), 0.0)
+    return out / out.sum(), float(sold.sum())

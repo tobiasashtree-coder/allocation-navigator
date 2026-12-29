@@ -16,6 +16,7 @@ from navigator.dashboard import ui
 from navigator.dashboard.data import Context
 from navigator.monthly import STEPS
 from navigator.reporting.views import snapshot_path
+from navigator.settings import read_commercial, save_commercial
 from navigator.setup_app import (
     KEYS,
     SetupError,
@@ -131,6 +132,16 @@ def setup_screen(ctx: Context) -> None:
         "gewerbliche Zwecke frei. Family Offices, Stiftungen und Berater brauchen eigene Rechte "
         "oder eigene Kursdateien; wie das geht, steht später auf der Seite „Daten“."
     )
+    now = read_commercial(ctx.paths)
+    wanted = st.toggle(
+        "Ich nutze das Tool gewerblich (Family Office, Stiftung, Beratung)",
+        value=now,
+        key="setup_commercial",
+        help="Private Quellen werden dann gar nicht abgerufen; alle Kurse kommen aus eigenen "
+        "Dateien. Das lässt sich jederzeit auf der Seite „Daten“ ändern.",
+    )
+    if wanted != now:
+        save_commercial(ctx.paths, wanted)
     left, right = st.columns(2, gap="large")
     with left, st.container(border=True):
         st.markdown("**Bisherigen Ordner übernehmen**")
