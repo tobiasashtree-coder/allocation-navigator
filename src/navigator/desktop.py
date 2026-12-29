@@ -40,7 +40,7 @@ def dashboard_flags(port: int) -> dict[str, Any]:
         "server.enableXsrfProtection": True,
         "server.fileWatcherType": "none",
         "browser.gatherUsageStats": False,
-        "client.toolbarMode": "viewer",
+        "client.toolbarMode": "minimal",
         "global.developmentMode": False,
         "theme.base": "light",
         "theme.primaryColor": "#1f6fd0",

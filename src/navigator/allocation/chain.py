@@ -280,14 +280,23 @@ def conviction_word(value: float) -> str:
     return "gering" if value < 0.35 else "mittel" if value < 0.65 else "hoch"
 
 
+def clear_view(probs: pd.Series, distance: float = 0.1) -> bool:
+    """Gibt es eine Richtung? Wachstum oder Inflation liegt mindestens 10 Punkte neben 50 %."""
+    p = probs.reindex(list(QUADRANTS)).fillna(0.0).astype(float)
+    growth = p["disinflationary_boom"] + p["reflation"]
+    inflation = p["reflation"] + p["stagflation"]
+    return bool(max(abs(growth - 0.5), abs(inflation - 0.5)) >= distance)
+
+
 def situation_text(
     prob_a: pd.Series | None,
     prob_b: pd.Series | None,
     conviction: float,
     directional: bool = False,
 ) -> str:
-    """Zwei bis drei Sätze zur Makrolage und zur Stärke der Abweichungen."""
+    """Zwei bis vier Sätze zur Makrolage und dazu, was die Abweichungen klein oder groß macht."""
     parts = []
+    unclear = prob_a is not None and not clear_view(prob_a)
     if prob_a is not None and prob_a.notna().any():
         top = str(prob_a.idxmax())
         value = float(prob_a[top])
@@ -310,13 +319,27 @@ def situation_text(
     if directional:  # Stufen „ausgewogen“ und „stark“: Vergleich der bevorzugten Anlagen (E-109)
         word = (
             "bevorzugen weitgehend dieselben Anlagen"
-            if conviction >= 0.65
-            else "bevorzugen teils dieselben, teils andere Anlagen"
-            if conviction >= 0.35
+            if conviction >= 0.85
+            else "bevorzugen teilweise dieselben Anlagen"
+            if conviction >= 0.6
+            else "haben bei den Anlagen kaum Gemeinsamkeiten"
+            if conviction >= 0.4
             else "bevorzugen gegensätzliche Anlagen"
         )
+        if unclear:
+            parts.append("Ohne klare Richtung bleiben die Anpassungen klein.")
         parts.append(
-            f"Beide Methoden {word}; die Anpassung wirkt mit {pct(conviction, 0)} ihrer Stärke."
+            f"Beide Methoden {word}; die Anpassung wirkt mit {pct(conviction, 0)} ihrer Stärke "
+            "(50 % heißt: kein Zusammenhang)."
+        )
+        return " ".join(parts)
+    if unclear:
+        parts.append(
+            "Ohne klare Richtung bleibt die Empfehlung nahe an der Basis. Auch die Überzeugung ist "
+            f"{conviction_word(conviction)} ({de(conviction, 2)} von 1)."
+            if conviction < 0.35
+            else "Ohne klare Richtung bleibt die Empfehlung nahe an der Basis. Die Überzeugung ist "
+            f"{conviction_word(conviction)} ({de(conviction, 2)} von 1)."
         )
         return " ".join(parts)
     parts.append(

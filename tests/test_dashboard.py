@@ -180,6 +180,9 @@ def test_macro_level_is_applied_and_remembered(
     np.testing.assert_allclose(shown, cli.loc[shown.index, "ab@stark"] * 100, atol=0.0501)
     report = ctx.markdown("monthly_latest.md")
     assert report and "Makro-Einfluss stark" in report
+    view = View.load(snapshot_path(ctx.paths.reports, "recommend"))
+    top = float(view.tables["level_probs"]["ab@stark"].max()) * 100
+    assert f"| {top:.0f} |" in report, "Tabelle und Text nutzen dieselben Wahrscheinlichkeiten"
 
 
 def test_derivation_repeats_the_calculation(cli_outputs: ProjectPaths, config: AppConfig) -> None:
@@ -214,3 +217,40 @@ def test_html_is_escaped() -> None:
     row = {"Klasse": evil, "Ziel %": 1.0, "Basis %": 1.0, "Abweichung Pp.": 0.0}
     table = pd.DataFrame([{**row, "Ampel": evil, "Begründung": evil}], index=["a"])
     assert "<script>" not in weights_table(table, {"a": evil}, evil)
+
+
+def test_amounts_in_german_and_english_notation() -> None:
+    """„50.000“ sind fünfzigtausend, nicht fünfzig (Review vom 29.12.2026)."""
+    from navigator.dashboard.data import parse_amounts
+
+    texts = ["1.000.000", "250.000", "1.250.000,50", "50,5", "1,250,000", "12.5", "", None, "7 €"]
+    want = [1e6, 250_000, 1_250_000.5, 50.5, 1_250_000, 12.5, 0, 0, 7]
+    assert list(parse_amounts(pd.Series(texts))) == want
+    for bad in ("abc", "-5", "nan", "inf", "1.2.3"):
+        with pytest.raises(ValueError, match=re.escape(bad)):
+            parse_amounts(pd.Series([bad]))
+
+
+def test_amount_field_reads_thousands(
+    cli_outputs: ProjectPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NAVIGATOR_ROOT", str(cli_outputs.root))
+    monkeypatch.setenv("NAVIGATOR_DEMO", "1")
+    at = AppTest.from_file(str(APP), default_timeout=120).run()
+    at.text_input[0].set_value("250.000").run()
+    assert not at.exception
+    assert any("250.000,00 EUR" in c.value for c in at.caption)
+
+
+def test_situation_names_the_real_cause() -> None:
+    """Klein, weil A keine Richtung zeigt, oder klein, weil A und B uneins sind."""
+    from navigator.allocation.chain import clear_view, situation_text
+    from navigator.config import QUADRANTS
+
+    b = pd.Series([0.0, 0.1, 0.9, 0.0], index=list(QUADRANTS))
+    neutral = pd.Series([0.21, 0.25, 0.24, 0.30], index=list(QUADRANTS))
+    sure = pd.Series([0.05, 0.10, 0.10, 0.75], index=list(QUADRANTS))
+    assert not clear_view(neutral) and clear_view(sure)
+    text = situation_text(neutral, b, 0.34)
+    assert "Ohne klare Richtung" in text and "deshalb bleibt" not in text
+    assert "deshalb bleibt" in situation_text(sure, b, 0.2)

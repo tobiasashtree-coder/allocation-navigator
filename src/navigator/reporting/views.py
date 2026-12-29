@@ -18,6 +18,7 @@ import pandas as pd
 
 from navigator.allocation.base import risk_contributions
 from navigator.allocation.chain import (
+    CONVICTION_NOTE,
     NEUTRAL,
     QUADRANT_LABELS,
     situation_text,
@@ -216,8 +217,19 @@ def latest_debt(history: pd.DataFrame) -> pd.DataFrame:
 
 def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab") -> str:
     """Ein Satz dazu, ob der Mehrwert der Regime-Steuerung belegt ist (je Stufe, E-109)."""
+    method = split_level(variant.partition("+")[0])[0]
+    if "+" in variant or method != "ab":
+        return (
+            "Backtest: Für diese Variante gibt es keinen eigenen Zufallstest; ein Mehrwert ist "
+            "nicht belegt."
+            + (
+                " Die manuelle Einschätzung des Schuldenzyklus lässt sich nicht rückrechnen."
+                if "+" in variant
+                else ""
+            )
+        )
     known = levels(config)
-    level = split_level(variant.partition("+")[0])[1] or next(iter(known))
+    level = split_level(variant)[1] or next(iter(known))
     label = known[level].label if level in known else ""
     own = None
     if backtest is not None and backtest.current:
@@ -280,6 +292,21 @@ def variant_probabilities(view: View, variant: str) -> pd.Series:
         return view.tables["level_probs"][variant]
     probs = view.tables["probs"]
     return probs["b" if method == "b" or "a" not in probs.columns else "a"]
+
+
+def strength_text(view: View, variant: str) -> str:
+    """Ein Satz zur Stärke der Anpassung; die Bedeutung hängt von der Stufe ab."""
+    strength = float(view.values["strength"][variant])
+    if split_level(variant.partition("+")[0])[1]:
+        return (
+            f"Stärke der Anpassung: {de(strength * 100, 0)} %. Verglichen werden die Anlagen, die "
+            "beide Methoden bevorzugen: 100 % heißt dieselben, 50 % kein Zusammenhang, 0 % "
+            f"gegensätzliche. {CONVICTION_NOTE}"
+        )
+    return (
+        "Überzeugung (Übereinstimmung von A und B): "
+        f"{de(view.values['conviction'], 2)} von 1. {CONVICTION_NOTE}"
+    )
 
 
 def derivation(view: View, config: AppConfig, variant: str, asset: str) -> Derivation:

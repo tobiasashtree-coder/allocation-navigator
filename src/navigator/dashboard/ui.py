@@ -107,7 +107,8 @@ def explain_video() -> None:
         st.video(str(video), subtitles={"Deutsch": str(ASSETS / "erklaervideo.vtt")})
         st.caption(
             "Untertitel lassen sich im Abspielfeld ein- und ausschalten. Das Video zeigt den Stand "
-            "vom 30. November 2026; aktuelle Zahlen stehen in der Übersicht."
+            "vom 30. November 2026; aktuelle Zahlen stehen in der Übersicht. Sprecherstimme "
+            "computererzeugt."
         )
 
 
@@ -239,14 +240,14 @@ def weights_table(table: pd.DataFrame, groups: Mapping[str, str], currency: str)
     order = table["Ziel %"].groupby(group).sum().sort_values(ascending=False)
 
     def cells(row: Mapping[str, Any], cls: str) -> str:
-        money = f'<span class="num opt">{thousands(row["Betrag"])}</span>' if amount else ""
+        money = f'<span class="num">{thousands(row["Betrag"])}</span>' if amount else ""
         return (
             f'<span class="num {cls}">{de(row["Ziel %"])} %</span>'
             f'<span class="num opt">{de(row["Basis %"])} %</span>'
             f'<span class="num">{de(row["Abweichung Pp."], 1, True)}</span>{money}'
         )
 
-    money_head = f'<span class="num opt">Betrag {escape(currency)}</span>' if amount else ""
+    money_head = f'<span class="num">Betrag {escape(currency)}</span>' if amount else ""
     out = [
         '<div class="nv-row nv-cols"><span>Anlageklasse</span><span class="opt"></span>'
         '<span class="num">Ziel</span><span class="num opt">Basis</span>'

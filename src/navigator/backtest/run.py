@@ -209,6 +209,7 @@ def run_backtest(
             m_test = metrics(t, cash, base_returns)
             level_rows[level.label] = {
                 "Abweichung Ø": _mean_active_share(decider, dates, level),
+                "gehalten Ø": _held_active_share(strategy, strategies[BASE]),
                 "Tracking Error": m.get("Tracking Error"),
                 "Rendite p. a.": m.get("Rendite p. a."),
                 "Sharpe": m.get("Sharpe"),
@@ -285,6 +286,12 @@ def _mean_active_share(decider: Decider, dates: list[pd.Timestamp], level: Level
     return float(np.mean(values)) if values else float("nan")
 
 
+def _held_active_share(strategy: StrategyResult, base: StrategyResult) -> float:
+    """Tatsächlich gehaltene Abweichung: nach No-Trade-Band, Umschlaggrenze und Kursdrift."""
+    gap = (strategy.weights - base.weights).dropna(how="all").abs().sum(axis=1)
+    return 0.5 * float(gap.mean())
+
+
 def influence_table(decider: Decider, dates: list[pd.Timestamp]) -> pd.DataFrame:
     """Durchschnittlich umgeschichteter Anteil je Rechenschritt: Wo bleibt der Makro-Einfluss?"""
     level = Level("", "", standardize=True)
@@ -359,7 +366,8 @@ def _influence_lines(result: BacktestResult) -> list[str]:
         "## Makro-Einfluss: Stufen im Vergleich",
         "",
         "Stufen und Bausteine standen vor dem Lauf fest (E-109). Jede Stufe hat ihren eigenen "
-        "Placebo-Test. „Abweichung Ø“ ist der durchschnittlich umgeschichtete Anteil.",
+        "Placebo-Test. „Abweichung Ø“ vergleicht die Ziele mit der Basis, „gehalten Ø“ die "
+        "Bestände: Unter 2 Prozentpunkten wird nicht gehandelt.",
         "",
         markdown_table(metrics_display(result.level_tests)),
     ]

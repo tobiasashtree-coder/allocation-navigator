@@ -21,7 +21,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from navigator.allocation.chain import CONVICTION_NOTE
 from navigator.allocation.portfolio import read_portfolio, trade_plan
 from navigator.allocation.recommend import (
     Precomputed,
@@ -42,6 +41,8 @@ from navigator.reporting.views import (
     evidence_text,
     latest_debt,
     snapshot_path,
+    strength_text,
+    variant_probabilities,
 )
 from navigator.runlog import utc_now, write_run
 
@@ -269,9 +270,33 @@ def previous_snapshot(reports: Path, asof: str) -> View | None:
     return view if view.current else None  # frühere Kette: Vergleich wäre irreführend
 
 
+def _remember_run(paths: ProjectPaths, run: MonthlyRun) -> None:
+    """Merkt sich Ablauf und Hinweise, damit ein neu geschriebener Bericht sie behält."""
+    state = {"steps": [asdict(s) for s in run.steps], "notes": run.notes}
+    path = snapshot_path(paths.reports, "run")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+
+def _last_run(paths: ProjectPaths) -> MonthlyRun | None:
+    path = snapshot_path(paths.reports, "run")
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        return MonthlyRun([Step(**s) for s in state["steps"]], dict(state["notes"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun | None) -> Path:
-    """Monatsbericht aus den Schnappschüssen (auch ohne Lauf: ``navigator report``)."""
+    """Monatsbericht aus den Schnappschüssen (auch ohne Lauf: ``navigator report``).
+
+    Ohne Lauf gelten Ablauf und Hinweise des letzten Laufs weiter.
+    """
     paths.reports.mkdir(parents=True, exist_ok=True)
+    if run is None:
+        run = _last_run(paths)
+    else:
+        _remember_run(paths, run)
     lines = ["# Monatsbericht Allokations-Navigator", ""]
     if paths.demo:
         lines += ["> **DEMO-DATEN.** Synthetische Reihen; keine Aussage über Märkte.", ""]
@@ -336,13 +361,16 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                 f"als `{paths.portfolio.name}` ablegen; dann steht hier, was zu tun ist.",
                 "",
             ]
-        probs = view.tables["probs"].rename(columns={"a": "Methode A %", "b": "Methode B %"})
+        probs = (
+            view.tables["probs"]
+            .assign(a=variant_probabilities(view, variant))
+            .rename(columns={"a": "Methode A %", "b": "Methode B %"})
+        )
         lines += [
             "## Regime",
             "",
             markdown_table((probs * 100).rename_axis("Umfeld"), "{:.0f}"),
-            f"Überzeugung (Übereinstimmung von A und B): {de(view.values['conviction'], 2)} von 1. "
-            f"{CONVICTION_NOTE}",
+            strength_text(view, variant),
             "",
         ]
     debt = paths.reports / "debt_history.csv"

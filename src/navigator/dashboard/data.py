@@ -13,6 +13,7 @@ import pandas as pd
 
 from navigator.allocation.portfolio import (
     TradePlan,
+    parse_number,
     portfolio_from_values,
     read_portfolio,
     trade_plan,
@@ -78,16 +79,37 @@ def save_portfolio(ctx: Context, frame: pd.DataFrame) -> None:
     values = {str(k): float(v) for k, v in frame["Betrag"].fillna(0.0).items()}
     portfolio_from_values(values)  # prüft, dass etwas eingetragen ist
     write_portfolio(ctx.paths.portfolio, values, ctx.config)
+    refresh_report(ctx)
+
+
+def refresh_report(ctx: Context) -> None:
+    """Schreibt den Monatsbericht neu, wenn sich Stufe oder Portfolio geändert haben."""
+    from navigator.monthly import write_monthly_report
+
+    if snapshot_path(ctx.paths.reports, "recommend").exists():
+        write_monthly_report(ctx.config, ctx.paths, None)
+
+
+def parse_amounts(texts: pd.Series) -> pd.Series:
+    """Beträge aus Text, deutsch oder englisch geschrieben; Fehler nennen die Eingabe."""
+    out = {}
+    for key, text in texts.items():
+        raw = "" if text is None or pd.isna(text) else str(text)
+        try:
+            value = parse_number(raw)
+        except ValueError:
+            raise ValueError(f"„{raw}“ ist keine Zahl.") from None
+        if not 0 <= value < 1e15:
+            raise ValueError(f"„{raw}“ ist kein gültiger Betrag.")
+        out[key] = value
+    return pd.Series(out, dtype="float64")
 
 
 def choose_level(ctx: Context, level: str) -> None:
     """Speichert die Stufe des Makro-Einflusses und schreibt den Monatsbericht neu."""
-    from navigator.monthly import write_monthly_report
-
     save_level(ctx.config, ctx.paths, level)
     ctx.config.base.outputs["main_variant"] = level_variant(ctx.config, level)
-    if snapshot_path(ctx.paths.reports, "recommend").exists():
-        write_monthly_report(ctx.config, ctx.paths, None)
+    refresh_report(ctx)
 
 
 def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:

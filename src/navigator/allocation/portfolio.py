@@ -33,16 +33,17 @@ class Portfolio:
     notes: list[str] = field(default_factory=list)
 
 
-def _number(text: str) -> float:
+def parse_number(text: str) -> float:
     """Zahl in deutscher oder englischer Schreibweise („1.234,56“, „1,234.56“, „12,5 %“)."""
-    raw = text.replace("%", "").replace("€", "").replace("\u00a0", "").replace(" ", "").strip()
+    raw = re.sub(r"[%€\s\u00a0\u202f']", "", text)
     if not raw:
         return 0.0
     if "," in raw and "." in raw:
         decimal = "," if raw.rfind(",") > raw.rfind(".") else "."
         raw = raw.replace("." if decimal == "," else ",", "").replace(",", ".")
     elif "," in raw:
-        raw = raw.replace(",", ".")
+        many = re.fullmatch(r"[1-9]\d{0,2}(,\d{3}){2,}", raw)  # „1,250,000“
+        raw = raw.replace(",", "" if many else ".")
     elif re.fullmatch(r"[1-9]\d{0,2}(\.\d{3})+", raw):  # „50.000“ ist deutsch für 50000
         raw = raw.replace(".", "")
     return float(raw)
@@ -108,7 +109,7 @@ def read_portfolio(path: Path, config: AppConfig) -> Portfolio:
             unknown.append(row[col_class].strip())
             continue
         try:
-            value = _number(row[col_value])
+            value = parse_number(row[col_value])
         except ValueError:
             raise PortfolioError(
                 f"{path.name}, Zeile {number}: „{row[col_value]}“ ist keine Zahl."

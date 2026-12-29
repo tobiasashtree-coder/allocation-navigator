@@ -74,6 +74,7 @@ PERCENT = (
     "CVaR 5 % (Monat)",
     "Tracking Error",
     "Abweichung Ø",
+    "gehalten Ø",
     "Rendite p. a. ab 2008",
     "Mehrrendite risikogleich",
     "Umschlag p. a.",

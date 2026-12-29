@@ -20,7 +20,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from navigator import jobs
-from navigator.allocation.chain import CONVICTION_NOTE, QUADRANT_LABELS
+from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.recommend import month_end, variant_label
 from navigator.backtest.metrics import metrics_display
@@ -43,6 +43,7 @@ from navigator.dashboard.data import (
     agreement,
     choose_level,
     context_from_env,
+    parse_amounts,
     portfolio_frame,
     regime_history,
     save_portfolio,
@@ -58,8 +59,10 @@ from navigator.reporting.views import (
     evidence_text,
     headline,
     latest_debt,
+    strength_text,
     variant_probabilities,
 )
+from navigator.settings import level_variant
 
 COLORS = {**QUADRANT_COLORS, "financial_stress": GREY}
 LABELS = {**QUADRANT_LABELS, "financial_stress": "Finanzstress"}
@@ -223,12 +226,17 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             str(v["situations"][variant]),
             evidence_text(ctx.view("backtest"), ctx.config, variant),
         )
-        chosen = level_choice(ctx, variant)
+        chosen = level_choice(ctx, rec, variant)
     with right:
         points = {"a": variant_probabilities(rec, variant if "@" in variant else "ab")}
         if "b" in rec.tables["probs"].columns:
             points["b"] = rec.tables["probs"]["b"]
         st.html(ui.quadrant_map(points, METHOD_NAMES))
+    if variant.endswith("+overlay") and not debt_measured(ctx):
+        st.warning(
+            "Für den Schuldenzyklus liegen zurzeit keine aktuellen Messwerte vor. Die Verschiebung "
+            "beruht allein auf der manuellen Einschätzung in config/debt_cycle.yaml."
+        )
     if not chosen:
         st.info(
             f"Angezeigt wird die Variante „{variant_label(variant)}“ aus den "
@@ -248,14 +256,18 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         section_portfolio(ctx, rec, variant, currency)
 
     st.markdown("### Empfohlene Gewichtung")
-    amount = st.number_input(
+    typed = st.text_input(
         f"Anlagebetrag in {currency} (optional)",
-        min_value=0.0,
-        value=None,
-        step=1000.0,
-        placeholder="zeigt die Beträge je Klasse",
+        placeholder="zum Beispiel 250.000",
         width=340,
     )
+    amount = None
+    try:
+        amount = float(parse_amounts(pd.Series([typed])).iloc[0]) or None
+    except ValueError as exc:
+        st.error(str(exc))
+    if amount:
+        st.caption(f"Gerechnet mit {ui.thousands(amount, 2)} {currency}.")
     groups = {k: a.group for k, a in ctx.config.universe.assets.items()}
     st.html(ui.weights_table(allocation_table(rec, variant, amount), groups, currency))
     st.caption(
@@ -272,12 +284,14 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
 LEVEL_TEXT = {
     "zurueckhaltend": "Nur deutliche und übereinstimmende Signale verschieben Gewichte. "
     "Voreinstellung.",
-    "ausgewogen": "Unsicherheit bremst nur einmal statt zweimal. Verschiebt rund doppelt so viel.",
-    "stark": "Wie „Ausgewogen“, jedes Signal wirkt doppelt. Verschiebt rund viermal so viel.",
+    "ausgewogen": "Unsicherheit bremst nur einmal statt zweimal. Im Durchschnitt der "
+    "Vergangenheit verschob das rund doppelt so viel.",
+    "stark": "Wie „Ausgewogen“, aber jedes Signal wirkt doppelt. Im Durchschnitt der "
+    "Vergangenheit verschob das rund viermal so viel.",
 }
 
 
-def level_choice(ctx: Context, variant: str) -> bool:
+def level_choice(ctx: Context, rec: View, variant: str) -> bool:
     """Auswahl des Makro-Einflusses; ``False``, wenn eine andere Variante angezeigt wird."""
     main = str(ctx.config.base.outputs["main_variant"])
     if variant != main:
@@ -295,6 +309,13 @@ def level_choice(ctx: Context, variant: str) -> bool:
         "gilt auch für den Monatsbericht.",
     )
     st.caption(LEVEL_TEXT.get(current, ""))
+    shares = rec.values["active_share"]
+    now = {known[k].label: shares.get(level_variant(ctx.config, k)) for k in known}
+    st.caption(
+        "Zurzeit anders verteilt als die Basis: "
+        + ", ".join(f"{k} {pct(x)}" for k, x in now.items() if x is not None)
+        + "."
+    )
     if choice is not None and choice != current:
         choose_level(ctx, str(choice))
         st.rerun()
@@ -340,23 +361,30 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
             f"Heutiger Wert je Klasse in {currency}, oder Prozentwerte, die zusammen 100 ergeben. "
             f"Gespeichert wird nur auf diesem Rechner (`{ctx.paths.portfolio.name}`)."
         )
+        shown = frame.assign(Betrag=[ui.thousands(x, 2) if x else "" for x in frame["Betrag"]])
         edited = st.data_editor(
-            frame,
+            shown,
             hide_index=True,
             disabled=["Klasse"],
             width="stretch",
             height=35 * len(frame) + 38,
             column_config={
-                "Betrag": st.column_config.NumberColumn(
-                    min_value=0.0, step=0.01, format="localized"
-                )
+                "Betrag": st.column_config.TextColumn(help="Zum Beispiel 50.000 oder 1.250,50")
             },
             key="portfolio_editor",
         )
-        st.caption(f"Summe: {_cell(float(edited['Betrag'].fillna(0).sum()), 2)}")
-        if st.button("Portfolio speichern", type="primary"):
+        amounts = None
+        try:
+            amounts = parse_amounts(edited["Betrag"])
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            total = float(amounts.sum())
+            unit = "% (als Prozentwerte)" if abs(total - 100) < 0.5 else currency
+            st.markdown(f"**Summe: {ui.thousands(total, 2)} {unit}**")
+        if st.button("Portfolio speichern", type="primary", disabled=amounts is None):
             try:
-                save_portfolio(ctx, edited)
+                save_portfolio(ctx, frame.assign(Betrag=amounts))
             except ValueError as exc:
                 st.error(str(exc))
             else:
@@ -411,8 +439,11 @@ def page_regime(ctx: Context, rec: View | None, variant: str) -> None:
     )
     if rec is not None:
         st.write(str(rec.values["situations"][variant]))
-        ui.chart(probability_chart(rec.tables["probs"] * 100))
-    st.caption(f"Überzeugung = Übereinstimmung beider Methoden. {CONVICTION_NOTE}")
+        probs = rec.tables["probs"].assign(
+            a=variant_probabilities(rec, variant if "@" in variant else "ab")
+        )
+        ui.chart(probability_chart(probs * 100))
+        st.caption(strength_text(rec, variant))
     a, b = regime_history(ctx)
     if a is None or b is None:
         st.info("Noch keine Regime-Historie. Bitte links auf „Neue Daten laden“ klicken.")
@@ -433,6 +464,12 @@ def page_regime(ctx: Context, rec: View | None, variant: str) -> None:
     if report:
         with st.expander("Bericht Methode B und Vergleich"):
             st.markdown(report)
+
+
+def debt_measured(ctx: Context) -> bool:
+    """Gibt es zum jüngsten Stichtag wenigstens einen gemessenen Schuldenstress-Score?"""
+    debt = ctx.csv("debt_history.csv", parse_dates=["date"])
+    return debt is not None and bool(latest_debt(debt)["score"].notna().any())
 
 
 def page_debt(ctx: Context) -> None:
@@ -464,6 +501,11 @@ def page_debt(ctx: Context) -> None:
         hovermode="x unified",
     )
     ui.chart(fig)
+    if not debt_measured(ctx):
+        st.warning(
+            "Für kein Land liegen aktuelle Messwerte vor; die Datenquelle war beim letzten Lauf "
+            "nicht erreichbar. Die Hauptempfehlung ist davon nicht betroffen."
+        )
     last = latest_debt(debt)
     rows = []
     for country in ctx.config.debt_cycle.score.countries:
@@ -629,7 +671,7 @@ def level_display(table: pd.DataFrame) -> pd.DataFrame:
     return out.rename(columns=lambda c: c if str(c).startswith(ratios) else f"{c} %")
 
 
-def page_backtest(ctx: Context) -> None:
+def page_backtest(ctx: Context, variant: str) -> None:
     page_title(
         "Backtest",
         "Was die Methode in der Vergangenheit gebracht hätte, Monat für Monat nur mit den damals "
@@ -637,7 +679,7 @@ def page_backtest(ctx: Context) -> None:
     )
     bt = ctx.view("backtest")
     if bt is None:
-        st.info(evidence_text(None, ctx.config))
+        st.info(evidence_text(None, ctx.config, variant))
         if ctx.view("recommend") is not None:
             start_button(ctx, "backtest", BACKTEST, "run_backtest")
         return
@@ -645,11 +687,13 @@ def page_backtest(ctx: Context) -> None:
         st.warning(OUTDATED.format(BACKTEST))
         start_button(ctx, "backtest", BACKTEST, "run_backtest")
         return
-    st.markdown(evidence_text(bt, ctx.config))
+    st.markdown(evidence_text(bt, ctx.config, variant))
     returns = bt.tables["returns"]
     returns.index = pd.to_datetime(returns.index)
     names = list(returns.columns)
-    default = [n for n in (BASE, MAIN, "60/40 (EUR)") if n in names]
+    level = split_level(variant.partition("+")[0])[1]
+    own = f"Einfluss: {levels(ctx.config)[level].label}" if level else MAIN
+    default = [n for n in (BASE, own, "60/40 (EUR)") if n in names]
     chosen = st.multiselect("Strategien im Diagramm", names, default=default)
     fig = go.Figure()
     for name in chosen:
@@ -709,7 +753,8 @@ def page_backtest(ctx: Context) -> None:
     if level_tests is not None and not level_tests.empty:
         st.markdown("### Makro-Einfluss: Stufen im Vergleich")
         st.write(
-            "„Abweichung Ø“ ist der im Durchschnitt umgeschichtete Anteil. Der p-Wert vergleicht "
+            "„Abweichung Ø“ vergleicht die Ziele mit der Basis, „gehalten Ø“ die Bestände: Unter 2 "
+            "Prozentpunkten wird nicht gehandelt. Der p-Wert vergleicht "
             "jede Stufe mit zufälligem Timing; belegt wäre ein Vorteil unter 0,05."
         )
         show(level_display(level_tests), {"Sharpe": 2, "Sharpe ab 2008": 2, "p-Wert": 2}, True)
@@ -726,7 +771,12 @@ def page_data(ctx: Context) -> None:
     page_title("Daten und Qualität", "Herkunft, Alter und Prüfung aller verwendeten Reihen.")
     report = ctx.markdown("validation_latest.md")
     if report:
-        st.markdown(report)
+        head, *sections = report.split("\n## ")
+        st.markdown(head.split("\n", 1)[-1])
+        for section in sections:
+            title, _, body = section.partition("\n")
+            with st.expander(title):
+                st.markdown(body)
     else:
         st.info("Noch kein Prüfbericht. Bitte links auf „Neue Daten laden“ klicken.")
     store = PrivateInfraStore(ctx.paths.processed / "private_infra.json")
@@ -764,8 +814,7 @@ def page_explain() -> None:
             ),
             (
                 "Umfeld: Wie wahrscheinlich ist welche Lage?",
-                "Zwei unabhängige Methoden schätzen, ob Wachstum und Inflation steigen oder "
-                "fallen.",
+                "Zwei Methoden schätzen, ob Wachstum und Inflation steigen oder fallen.",
             ),
             (
                 "Anpassung: vorsichtig in Richtung der Lage",
@@ -861,7 +910,7 @@ def main() -> None:
     elif page == "Schuldenzyklus":
         page_debt(ctx)
     elif page == "Backtest":
-        page_backtest(ctx)
+        page_backtest(ctx, variant)
     elif page == "Daten":
         page_data(ctx)
     else:

@@ -140,4 +140,8 @@ def explanation(
     b_name, a_name = STATE_LABELS[label_b], LABELS[regime_a]
     if result.regime.get(when) == regime_a:
         return f"A und B sehen {a_name}. B stützt sich vor allem auf {b_text}; A auf {a_text}."
-    return f"B sieht {b_name} vor allem wegen {b_text}; A sieht {a_name}, getragen von {a_text}."
+    return (
+        f"B sieht {b_name} vor allem wegen {b_text}; A führt als bestätigtes "
+        f"Umfeld {a_name}, getragen von {a_text}. Ein Wechsel zählt bei A erst, wenn er anhält; "
+        "das zurzeit wahrscheinlichste Umfeld kann deshalb ein anderes sein."
+    )

@@ -1,0 +1,7 @@
+Schrift: Hanken Grotesk, SIL Open Font License 1.1 (hanken-grotesk-LICENSE.txt).
+
+Erklärvideo: Die Sprecherstimme ist computererzeugt, mit dem Modell Supertonic 3 von
+Supertone Inc. (Beispielcode MIT, Modell OpenRAIL-M,
+https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE). Das Modell selbst ist nicht
+enthalten. Der Lizenzgeber beansprucht keine Rechte an der erzeugten Sprache; sie muss als
+maschinell erzeugt gekennzeichnet sein. Das steht im Abspann und unter dem Video.

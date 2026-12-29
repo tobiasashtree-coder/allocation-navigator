@@ -15,6 +15,7 @@ from navigator import jobs
 from navigator.dashboard import ui
 from navigator.dashboard.data import Context
 from navigator.monthly import STEPS
+from navigator.reporting.views import snapshot_path
 from navigator.setup_app import (
     KEYS,
     SetupError,
@@ -213,7 +214,9 @@ def side_panel(ctx: Context, primary: bool) -> None:
         start_button(ctx, "monthly", START, "run_monthly", primary)
         report = ctx.paths.reports / "monthly_latest.html"
         if report.exists():
-            stamp = time.strftime("%d.%m.%Y, %H:%M", time.localtime(report.stat().st_mtime))
+            result = snapshot_path(ctx.paths.reports, "recommend")
+            changed = (result if result.exists() else report).stat().st_mtime
+            stamp = time.strftime("%d.%m.%Y, %H:%M", time.localtime(changed))
             st.caption(f"Zuletzt gerechnet: {stamp}")
             if st.button("Monatsbericht öffnen"):
                 open_path(report)

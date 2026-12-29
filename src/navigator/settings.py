@@ -41,7 +41,7 @@ def read_level(config: AppConfig, paths: ProjectPaths) -> str | None:
     except (OSError, ValueError, AttributeError):
         log.warning("%s ist nicht lesbar; es gilt die Konfiguration", path.name)
         return None
-    if value is not None and value not in levels(config):
+    if value is not None and (not isinstance(value, str) or value not in levels(config)):
         log.warning("Unbekannte Stufe „%s“ in %s; es gilt die Konfiguration", value, path.name)
         return None
     return value

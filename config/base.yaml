@@ -40,7 +40,7 @@ outputs:
     limit_small_pp: 5.0         # kleine Klassen ±5 Prozentpunkte
     small_classes: [bond_em, trend, bitcoin, infrastructure, reits, commodities]
   # Makro-Einfluss (E-109): Stufen für die Hauptvariante, wählbar in der Anwendung. Vor dem
-  # Backtest vom 29.12.2026 festgelegt. Erste Stufe = Fassung der Spezifikation (Standard).
+  # Backtest vom 28.12.2026 festgelegt. Erste Stufe = Fassung der Spezifikation (Standard).
   influence:
     levels:
       zurueckhaltend: {label: Zurückhaltend}

@@ -155,6 +155,11 @@ def test_settings_choose_the_main_variant(config: AppConfig, tmp_path: Path) -> 
     assert apply_settings(config, paths).base.outputs["main_variant"] == "ab"
     with pytest.raises(ValueError, match="unbekannte Stufe"):
         save_level(config, paths, "extrem")
-    for broken in ("{kaputt", '{"makro_einfluss": "extrem"}', "[]"):
+    for broken in (
+        "{kaputt",
+        '{"makro_einfluss": "extrem"}',
+        '{"makro_einfluss": ["stark"]}',
+        "[]",
+    ):
         settings_file(paths).write_text(broken, encoding="utf-8")
         assert read_level(config, paths) is None
