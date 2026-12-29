@@ -348,6 +348,12 @@ def level_choice(ctx: Context, rec: View, variant: str) -> bool:
         "Zurzeit anders verteilt als die Basis: "
         + ", ".join(f"{k} {ui.nbsp(pct(x))}" for k, x in now.items() if x is not None)
         + "."
+        + (
+            " „Ausgewogen“ und „Stark“ verschieben wenig, wenn A und B verschiedene Anlagen "
+            "bevorzugen, so wie zurzeit."
+            if len(values := [x or 0.0 for x in now.values()]) > 1 and values[1] < values[0]
+            else ""
+        )
     )
     if choice is not None and choice != current:
         choose_level(ctx, str(choice))
