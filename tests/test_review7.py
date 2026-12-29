@@ -213,7 +213,8 @@ def test_one_row_per_price_with_isin(config: AppConfig, tmp_path: Path) -> None:
         f"31.10.2026;{gold.isin};Gold;100,5;EUR\n30.11.2026;{gold.isin};Gold;101,5;EUR\n"
         "30.11.2026;XX0000000000;Fremd;1;EUR\n"
     )
-    assert save_upload(config, tmp_path, "export.csv", text.encode()) == ["gold"]
+    names, notes = save_upload(config, tmp_path, "export.csv", text.encode())
+    assert names == ["gold"] and "XX0000000000" in notes[0]
     found = read_own(tmp_path, "gold", aliases(config))
     assert found is not None and found[1] == "EUR" and list(found[0]) == [100.5, 101.5]
 
@@ -237,7 +238,7 @@ def test_excel_with_names_and_isin(config: AppConfig, tmp_path: Path) -> None:
     frame.loc[1, f"{example.isin} USD"] = 11.0
     buffer = io.BytesIO()
     frame.to_excel(buffer, index=False)
-    names = save_upload(config, tmp_path, "export.xlsx", buffer.getvalue())
+    names, _ = save_upload(config, tmp_path, "export.xlsx", buffer.getvalue())
     assert set(names) == {"equity_us", "bond_em", "gold"}
     found = read_own(tmp_path, "equity_us", aliases(config))
     assert found is not None and list(found[0]) == [1250.0, 1251.5]

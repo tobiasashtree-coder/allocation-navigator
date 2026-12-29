@@ -42,7 +42,7 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Zuordnung, keine Kleinstaufträge, Trefferquote der Annahmen, Erklärtexte je Profil.
 - Fertig: **Befunde der siebten Prüfung** (29.12.2026, E-152 bis E-158): Überzeugung mit gemeinsamer
   Richtung, Import eigener Kurse aus CSV und Excel, Start auch mit kaputter Konfiguration.
-- Fertig: **Befunde der achten Prüfung** (29.12.2026, E-159 bis E-163): damalige Marktgewichte im
+- Fertig: **Befunde der achten Prüfung** (29.12.2026, E-159 bis E-164): damalige Marktgewichte im
   Backtest, Quoten, Begründungen bei „Ohne“, Teilausführung, Sperre bei auffälligen Kursen.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des

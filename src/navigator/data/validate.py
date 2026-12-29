@@ -89,6 +89,29 @@ def check_jumps(frame: pd.DataFrame, scope: str, threshold: float = 0.25) -> lis
     ]
 
 
+def currency_switches(
+    prices: pd.Series, usd_per_eur: pd.Series
+) -> list[tuple[pd.Timestamp, float]]:
+    """Tage, an denen eine Quelle offenbar zwischen Euro- und Dollarkursen wechselt (E-164).
+
+    Der Tagessprung entspricht dann genau dem Wechselkurs, während der Kurs davor und danach ruhig
+    läuft. An echten Krisentagen schwanken auch die Nachbartage stark.
+    """
+    moves = prices.dropna().pct_change().dropna()
+    rate = usd_per_eur.dropna().reindex(moves.index, method="ffill")
+    out = []
+    for i, day in enumerate(moves.index):
+        move, fx = float(moves.iloc[i]), float(rate.iloc[i])
+        if abs(move) < 0.04 or not np.isfinite(fx) or abs(fx - 1) < 0.04:
+            continue
+        if min(abs(1 + move - fx), abs(1 + move - 1 / fx)) > 0.012:
+            continue
+        near = moves.iloc[max(0, i - 5) : i + 6].drop(day).abs()
+        if len(near) >= 5 and float(near.max()) < 0.4 * abs(move):
+            out.append((pd.Timestamp(day), move))
+    return out
+
+
 def check_splits(frame: pd.DataFrame, scope: str, tolerance: float = 0.02) -> list[Finding]:
     """Split-Fehler: Der bereinigte Kurs springt um ein typisches Split-Verhältnis."""
     values = frame.set_index("obs_date")["value"]

@@ -1,4 +1,4 @@
-"""Befunde der achten Prüfung (E-159 bis E-163)."""
+"""Befunde der achten Prüfung (E-159 bis E-164)."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from navigator.allocation.quotas import (
 )
 from navigator.config import QUADRANTS, AppConfig
 from navigator.data.own import OwnFileError, read_own, save_upload
-from navigator.data.validate import suspicious_returns
+from navigator.data.validate import currency_switches, suspicious_returns
 from navigator.paths import ProjectPaths
 from navigator.settings import (
     apply_settings,
@@ -188,6 +188,23 @@ def test_bad_price_blocks_until_confirmed(returns: pd.DataFrame, tmp_path: Path)
     old = calm.copy()
     old.iloc[2, 11] = 9.0  # außerhalb des Fensters
     assert suspicious_returns(old) == []
+
+
+def test_currency_mixup_is_found() -> None:
+    """Fall CBUX.DE: 15 Monate lang Dollarkurse unter der Angabe Euro (E-164)."""
+    rng = np.random.default_rng(3)
+    days = pd.bdate_range("2023-03-01", "2025-12-31")
+    prices = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.006, len(days))), days)
+    rate = pd.Series(np.linspace(1.07, 1.17, len(days)), days)
+    assert currency_switches(prices, rate) == []
+    wrong = prices.copy()
+    mixed = (days >= "2024-03-13") & (days <= "2025-06-18")
+    wrong[mixed] *= rate[mixed]
+    found = [str(day.date()) for day, _ in currency_switches(wrong, rate)]
+    assert found == ["2024-03-13", "2025-06-19"]
+    crash = prices.pct_change().fillna(0.0)
+    crash.iloc[300:306] = [-0.05, 0.04, -0.10, 0.06, -0.07, 0.05]  # echte Krise: alles schwankt
+    assert currency_switches((1 + crash).cumprod() * 100, rate) == []
 
 
 def _monthly(count: int, end: str = "2026-11-30") -> list[tuple[str, str]]:

@@ -37,6 +37,7 @@ from navigator.data.synthetic import check_against_fund
 from navigator.data.universe import SeriesLoader, UniverseBuilder
 from navigator.data.validate import (
     Finding,
+    Suspicious,
     ValidationReport,
     check_dividends,
     check_gaps,
@@ -47,6 +48,7 @@ from navigator.data.validate import (
     check_universe,
     cross_check,
     cross_check_detail,
+    currency_switches,
     summarize_cross_check,
     suspicious_returns,
 )
@@ -502,6 +504,9 @@ def run_validation(
     findings: list[Finding] = []
     cross_rows: list[dict[str, object]] = []
     tolerance = config.sources.cross_check_tolerance
+    loader = SeriesLoader(cache, providers)
+    dollar = _daily_dollar(config, loader)
+    switches: list[Suspicious] = []
     missing: dict[str, list[str]] = {}  # optionale Reihen ohne Daten je Quelle
     for spec in collect_specs(config):
         available = [(n, s, cache.read(n, s)) for n, s in spec.symbols]
@@ -538,6 +543,9 @@ def run_validation(
             findings += check_jumps(frame, scope, 0.6 if crypto else 0.25)
             if not crypto:
                 findings += check_splits(frame, scope)
+                found = _switches(spec.key, scope, frame, dollar, now)
+                findings += found[0]
+                switches += found[1]
             if spec.distributing:
                 findings += check_dividends(frame, scope)
             if spec.cross_check:
@@ -562,7 +570,6 @@ def run_validation(
     for source, keys in missing.items():
         text = f"{len(keys)} optionale Reihen ohne Daten: {', '.join(keys[:4])}"
         findings.append(Finding("Hinweis", source, "Abruf", text + (" …" if keys[4:] else "")))
-    loader = SeriesLoader(cache, providers)
     builder = UniverseBuilder(config, loader)
     expected = list(config.universe.enabled_assets())
     complete = []
@@ -576,7 +583,12 @@ def run_validation(
         if base == config.currency.base:
             finished = pd.Timestamp(now.date()) - pd.offsets.MonthEnd(1)
             held = universe.returns.drop(columns=config.base.exclude, errors="ignore")
-            report.suspicious = suspicious_returns(held[held.index <= finished], 60, confirmed)
+            if not held.empty:
+                held = held[held.index <= finished]
+            report.suspicious = [
+                *(x for x in switches if x.asset in held.columns and x.key not in confirmed),
+                *suspicious_returns(held, 60, confirmed),
+            ]
             findings += [
                 Finding(
                     "Fehler" if x.blocking else "Warnung",
@@ -627,6 +639,37 @@ def run_validation(
         },
     )
     return report
+
+
+def _daily_dollar(config: AppConfig, loader: SeriesLoader) -> pd.Series | None:
+    """Tageskurse des Euro in US-Dollar (nur echte Kurse ab 1999)."""
+    for entry in config.currency.fx_series:
+        if (entry.currency, entry.quote) in (("USD", "per_eur"), ("EUR", "usd_per_unit")):
+            rate = loader.series(entry.symbols, "fx")
+            if rate is not None and not rate.empty:
+                return rate.sort_index()
+    return None
+
+
+def _switches(
+    key: str, scope: str, frame: pd.DataFrame, dollar: pd.Series | None, now: datetime
+) -> tuple[list[Finding], list[Suspicious]]:
+    """Sprünge, die genau dem Wechselkurs entsprechen: Befunde und, wenn aktuell, Sperren."""
+    if dollar is None:
+        return [], []
+    prices = frame.drop_duplicates("obs_date", keep="last").set_index("obs_date")["value"]
+    found = currency_switches(prices.sort_index(), dollar)
+    start = pd.Timestamp(now.date()) - pd.DateOffset(months=61)
+    reason = "Sprung in Höhe des Wechselkurses, vermutlich Euro und Dollar vertauscht"
+    findings = [
+        Finding("Warnung", scope, "Kurswährung", f"{day:%d.%m.%Y}: {pct(move, 1, True)} ({reason})")
+        for day, move in found
+    ]
+    asset = key.split(".")[1] if key.startswith("asset.") else ""
+    recent = [(day, move) for day, move in found if asset and day >= start]
+    return findings, [
+        Suspicious(asset, f"{day:%Y-%m}", move, abs(move) >= 0.07, reason) for day, move in recent
+    ]
 
 
 def _weak_seams(config: AppConfig, rows: list[dict[str, Any]]) -> list[Finding]:

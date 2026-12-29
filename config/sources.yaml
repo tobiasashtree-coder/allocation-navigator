@@ -125,8 +125,8 @@ sources:
         ishares_eur_govt_7_10:
           isin: IE00B3FH7618
           url: ""
-        ishares_global_infra_acc:
-          isin: IE000CK5G8J7
+        ishares_global_infra:
+          isin: IE00B1FZS467
           url: ""
   private_infra:
     priority: 50
