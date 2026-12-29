@@ -30,7 +30,7 @@ from navigator.config import AppConfig
 from navigator.formatting import de
 
 SNAPSHOT_DIR = "snapshot"
-REFERENCE_DATE = "28.12.2026"
+REFERENCE_DATE = "29.12.2026"
 DEFAULT_PROFILE = "ausgeglichen"
 REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
     "gesamt": {
@@ -102,10 +102,10 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
         },
     },
 }
-REFERENCE_P = {"zurueckhaltend": 0.63, "ausgewogen": 0.63, "stark": 0.45}
-"""p-Werte mit echten Daten, siehe ``docs/checkpoints/Makro-Einfluss-2026-12-28.md``."""
-CHAIN_VERSION = 2
-"""Version der Empfehlungskette; ältere Schnappschüsse sind nicht vergleichbar (E-90)."""
+REFERENCE_P = {"zurueckhaltend": 0.39, "ausgewogen": 0.56, "stark": 0.33}
+"""p-Werte mit echten Daten, siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
+CHAIN_VERSION = 3
+"""Version von Kette und Signalen; ältere Schnappschüsse sind nicht vergleichbar (E-90, E-123)."""
 
 
 @dataclass

@@ -75,7 +75,8 @@ class SeriesCache:
 
     def _paths(self, provider: str, symbol: str) -> tuple[Path, Path]:
         base = self.root / provider / safe_name(symbol)
-        return base.with_suffix(".parquet"), base.with_suffix(".json")
+        # Endung anhängen, nie ersetzen: Schlüssel enthalten Punkte („….DE“, „….FR“, E-129)
+        return base.parent / f"{base.name}.parquet", base.parent / f"{base.name}.json"
 
     def read(self, provider: str, symbol: str) -> tuple[pd.DataFrame, CacheMeta] | None:
         """Liest eine gespeicherte Reihe samt Begleitdaten."""

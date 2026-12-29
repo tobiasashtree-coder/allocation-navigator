@@ -29,6 +29,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
 - Fertig: **Anlegerprofil und Praxis** (29.12.2026, E-116 bis E-121): vier Profile, Ausschlüsse,
   Stufe „Ohne“, Beispielfonds, Mindestauftrag, Schuldendaten über FRED. Anteile der Profile sind
   vor dem Backtest festgelegt und werden nicht an Ergebnisse angepasst.
+- Fertig: **Befunde der zweiten Prüfung** (29.12.2026, E-122 bis E-128): Saisonmuster, Methode B mit
+  fehlenden Werten, Schuldendaten ohne IMF, Berichte mit Profil, Aktienregionen nach Marktgröße.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -95,6 +97,7 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `regimes/method_a.py` | Methode A gesamt, Episoden-Check, Bericht (`navigator regime run --method a`) |
 | `features/market.py` | Merkmale der Methode B (Indikatoren plus Marktmerkmale, standardisiert) |
 | `regimes/hmm.py` | HMM mit eigenem Vorwärtsfilter (nur gefiltert), GMM-Gegencheck, Benennung |
+| `regimes/missing.py` | Schätzung von HMM und Mischmodell mit fehlenden Merkmalen (E-123) |
 | `regimes/compare.py` | Übereinstimmung, Kreuztabelle, Begründung, Überzeugung |
 | `regimes/method_b.py` | Methode B gesamt und Bericht (`navigator regime run --method both`) |
 | `data/debt.py` | Rohreihen des Schuldenstress-Scores (Schlüssel `debt.*`) |

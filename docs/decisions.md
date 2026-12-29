@@ -200,6 +200,22 @@ sinnvolle Verstärkung prüfen. **Stufen und Bausteine vor dem Backtest festgele
 | E-120 | Der Lauf speichert die Eingaben der Empfehlung (`reports/snapshot/inputs/`). Ein Wechsel von Profil oder Ausschluss rechnet daraus neu, ohne Datenabruf und Methoden. | Jedes Mal voll rechnen (rund 60 Sekunden). | Ergebnis identisch (Test), Dauer unter einer Sekunde. |
 | E-121 | Stufe „Ohne“ zeigt die Basis des Profils ohne Umfeld-Anpassung. | Nur drei Stufen. | Der Mehrwert der Anpassung ist nicht belegt; wer sie nicht will, soll sie abschalten können. |
 
+### 29.12.2026: Befunde einer weiteren unabhängigen Prüfung
+
+Alle Änderungen folgen aus Fehlern in der Konstruktion und wurden **vor** dem neuen Backtest
+festgelegt, nicht nach dessen Ergebnis.
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-122 | Kerninflation der Eurozone: Jahresrate jetzt minus Jahresrate vor drei Monaten (`yoy_momentum`) statt „3 Monate annualisiert minus 12 Monate“. Der Bericht zu Methode A zeigt je Indikator den Saisonanteil. | Saisonbereinigte Reihe der EZB; rückblickende eigene Bereinigung. | Die Reihe ist nicht saisonbereinigt; die alte Formel maß überwiegend den Kalendermonat. Bereinigte Reihen werden nachträglich geändert. Die Jahresrate enthält kein festes Saisonmuster und nutzt nur damals bekannte Werte. |
+| E-123 | Methode B lässt fehlende Merkmale in Schätzung und Filter weg (`regimes/missing.py`), statt null einzusetzen. Vorannahmen: je Zustand und Merkmal eine gedachte Beobachtung N(0, 1), je Paar von Zuständen ein gedachter Übergang. Der Kreditspread zählt nur noch einmal (Marktmerkmal). | Nur Monate mit allen Merkmalen; Lücken weiter null. | Nullen erzeugten lange Strecken ohne Schwankung und damit einen Zustand, der kaum erreichbar war. |
+| E-124 | Berichte nennen Anlegerprofil, Ausschlüsse und Makro-Stufe im Kopf. Aussagen zur Datenbasis berichtigt: Ersatzreihen bis 2019, keine historischen Datenstände für Eurozone und OECD, Angleichung an den Nähten. | – | Ein Gremium muss am Bericht erkennen, wofür er gilt. |
+| E-125 | Schuldenzyklus: Zinslast und Primärsaldo der USA (OMB über FRED) und der Euro-Länder (Eurostat), Kreditlücke aus BIS-Daten über FRED (Abstand zum 15-Jahres-Mittel wie im Referenzpanel). Unter sechs von elf Bestandteilen nennt das Tool aktuell keine Phase. Lehnt eine Quelle fünfmal in Folge ab, wird sie im selben Lauf nicht weiter gefragt. | IMF-Filter umgehen; Phase immer zeigen. | Erlaubte Ersatzquellen; eine Phase aus drei Werten täuscht Genauigkeit vor. Die Historie bleibt unverändert, weil das Referenzpanel weniger Bestandteile hat. |
+| E-126 | Wahlweise verteilt sich der Aktienanteil nach Marktgröße (`equity_split: markt`, Seite „Mein Profil“). Voreinstellung bleibt „nach Risiko“. Die Anwendung erklärt auffällige Gewichte der Basis. Der Backtest führt die Variante mit. | Standard ändern; Körbe neu schneiden. | Schwellenländer und High Yield stehen in zwei Umfeldkörben und wiegen deshalb viel. Die Körbe hat Tobias freigegeben; eine Änderung des Standards entscheidet er. |
+| E-127 | Währungsbeitrag nach den hinterlegten Währungen der Anlagen, nicht nach der Notierung des Fonds; Schwellenländer näherungsweise wie USD, übrige Währungen im lokalen Anteil. Nur Anzeige. | Notierungswährung. | Ein Fonds auf europäische Aktien in USD ist keine Dollar-Anlage. |
+| E-129 | Der Zwischenspeicher hängt die Dateiendung an, statt sie zu ersetzen. Reihen werden einmalig neu geladen. | – | Schlüssel, die sich nur nach dem letzten Punkt unterschieden („….DE“, „….FR“), teilten sich eine Datei. Betroffen waren die neuen Eurostat-Reihen und am 17.11.2026 die BIS-Wechselkurse (E-66); andere genutzte Reihen nicht (geprüft). |
+| E-128 | Ein Szenario in anderer Währung baut nur die Renditen neu; die Lage bleibt dieselbe. | Alles neu rechnen. | Die Methoden A und B hängen nicht von der Basiswährung ab. |
+
 ## Festzuschreibende Parameter mit Status „Entwurf"
 
 **Seit E-84 (18.11.2026) festgeschrieben.** Diese Werte stehen in `config/`, sind aber in der Spezifikation nicht oder nicht eindeutig

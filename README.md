@@ -17,8 +17,8 @@ unabhängiger Prüfung umgebaut. Abnahmen, Prüfpunkte und Backtest:
 
 Das Tool liefert Analysen für die eigene Entscheidungsfindung, keine Anlageberatung.
 **Im Backtest brachte die Regime-Steuerung auf keiner Stufe einen belegten Mehrwert gegenüber der
-Basis** (Placebo-p-Wert 0,45 bis 0,63, siehe
-[`docs/checkpoints/Makro-Einfluss-2026-12-28.md`](docs/checkpoints/Makro-Einfluss-2026-12-28.md)).
+Basis** (Placebo-p-Wert 0,33 bis 0,56, siehe
+[`docs/checkpoints/Signale-2026-12-29.md`](docs/checkpoints/Signale-2026-12-29.md)).
 
 ## Windows-Anwendung (empfohlen)
 
@@ -30,7 +30,8 @@ Basis** (Placebo-p-Wert 0,45 bis 0,63, siehe
    Projektordner übernehmen (Schlüssel, Portfolio, Daten) oder den FRED-Schlüssel eintragen.
 3. Einmal im Monat auf **Neue Daten laden** klicken. Der Fortschritt steht oben im Fenster.
 4. Unter **Mein Profil** Verlustgrenze, Renditewunsch und Anlagedauer angeben und das Profil
-   festlegen. Einzelne Anlagen lassen sich dort ausschließen.
+   festlegen. Dort lassen sich auch einzelne Anlagen ausschließen und Aktien nach Marktgröße
+   verteilen.
 5. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 
 Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen

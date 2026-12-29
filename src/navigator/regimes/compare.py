@@ -23,10 +23,10 @@ from navigator.regimes.rules import LABELS
 STATE_LABELS = {**LABELS, "financial_stress": "Finanzstress"}
 
 FEATURE_LABELS = {
-    "stock_bond_corr_change_6m": ("Aktien-Anleihen-Korrelation", "steigender", "sinkender"),
-    "equity_vol_change_6m": ("Aktienvolatilität", "steigender", "sinkender"),
-    "real_yield_change_6m": ("Realrenditen", "steigender", "fallender"),
-    "credit_spread_change_6m": ("Kreditspreads", "sich ausweitender", "sich einengender"),
+    "stock_bond_corr_change_6m": "Gleichlauf von Aktien und Anleihen",
+    "equity_vol_change_6m": "Schwankung der Aktien",
+    "real_yield_change_6m": "Realrenditen",
+    "credit_spread_change_6m": "Kreditspreads",
 }
 
 
@@ -58,28 +58,32 @@ def _num(value: float, digits: int) -> str:
 def feature_name(key: str, names: dict[str, str]) -> str:
     """Kurzer lesbarer Name eines Merkmals (ohne Klammerzusatz)."""
     if key in FEATURE_LABELS:
-        return FEATURE_LABELS[key][0]
+        return FEATURE_LABELS[key]
     return names.get(key, key).split(" (")[0]
 
 
 def describe(key: str, value: float, names: dict[str, str]) -> str:
-    """Merkmal der Methode B mit Richtung, z. B. „steigender Realrenditen" oder „… (z −1,2)"."""
-    if key in FEATURE_LABELS:
-        label, up, down = FEATURE_LABELS[key]
-        if abs(value) < 0.25:
-            return f"kaum veränderter {label}"
-        return (
-            f"{up if value > 0 else down} {label}s"
-            if label.endswith("Niveau")
-            else f"{up if value > 0 else down} {label}"
-        )
-    return f"{feature_name(key, names)} (z {_num(value, 1)})"
+    """Merkmal der Methode B mit seiner Veränderung in Worten.
+
+    Alle Merkmale messen Veränderungen als z-Wert. Bei umgekehrt gezählten Indikatoren
+    (Arbeitslosenquote) zählt für den Text die Richtung der Größe selbst.
+    """
+    if "invertiert" in names.get(key, ""):
+        value = -value
+    strong = "deutlich " if abs(value) >= 1 else ""
+    if abs(value) < 0.25:
+        trend = "kaum verändert"
+    elif key in FEATURE_LABELS:
+        trend = strong + ("gestiegen" if value > 0 else "gesunken")
+    else:
+        trend = strong + ("höher als üblich" if value > 0 else "niedriger als üblich")
+    return f"{feature_name(key, names)} ({trend})"
 
 
 def describe_a(key: str, axis: str, contribution: float, names: dict[str, str]) -> str:
-    """Indikator der Methode A mit Achse und Beitrag zum Score."""
-    achse = "Wachstum" if axis == "growth" else "Inflation"
-    return f"{feature_name(key, names)} ({achse} {_num(contribution, 2)})"
+    """Indikator der Methode A und wohin er seine Achse zieht."""
+    noun = "Wachstum" if axis == "growth" else "Inflation"
+    return f"{feature_name(key, names)} ({noun} {'höher' if contribution > 0 else 'niedriger'})"
 
 
 def b_drivers(result: MethodBResult, when: pd.Timestamp, top: int = 2) -> pd.DataFrame:
@@ -141,9 +145,9 @@ def explanation(
     )
     b_name, a_name = STATE_LABELS[label_b], LABELS[regime_a]
     if result.regime.get(when) == regime_a:
-        return f"A und B sehen {a_name}. B stützt sich vor allem auf {b_text}; A auf {a_text}."
+        return f"A und B sehen „{a_name}“. Wichtigste Gründe bei B: {b_text}; bei A: {a_text}."
     return (
-        f"B sieht {b_name} vor allem wegen {b_text}; A führt als bestätigtes "
-        f"Umfeld {a_name}, getragen von {a_text}. Ein Wechsel zählt bei A erst, wenn er anhält; "
+        f"B sieht „{b_name}“. Wichtigste Gründe: {b_text}. A führt als bestätigtes Umfeld "
+        f"„{a_name}“. Wichtigste Gründe: {a_text}. Ein Wechsel zählt bei A erst, wenn er anhält; "
         "das zurzeit wahrscheinlichste Umfeld kann deshalb ein anderes sein."
     )

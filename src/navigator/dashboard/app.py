@@ -320,7 +320,7 @@ LEVEL_TEXT = {
     "ausgewogen": "Unsicherheit bremst nur einmal statt zweimal. Im Durchschnitt der "
     "Vergangenheit verschob das rund doppelt so viel.",
     "stark": "Wie „Ausgewogen“, aber jedes Signal wirkt doppelt. Im Durchschnitt der "
-    "Vergangenheit verschob das rund viermal so viel.",
+    "Vergangenheit verschob das rund dreimal so viel.",
 }
 
 

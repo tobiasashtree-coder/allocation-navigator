@@ -12,12 +12,14 @@ import pytest
 from navigator.allocation.base import split_equity
 from navigator.allocation.portfolio import Portfolio, trade_plan
 from navigator.config import AppConfig, IndicatorDefaults
+from navigator.data.cache import SeriesCache
 from navigator.data.pipeline import update_data
 from navigator.data.providers.base import SeriesNotFoundError
 from navigator.features.debt_stress import component_history
 from navigator.features.scores import seasonal_share, transform
 from navigator.paths import ProjectPaths
 from navigator.regimes.compare import describe
+from navigator.settings import profile_text, variant_level
 
 
 def _price_level(seasonal: float, months: int = 400) -> pd.Series:
@@ -61,9 +63,12 @@ def test_credit_spread_counts_once(config: AppConfig) -> None:
     assert "us_credit_spread" not in hmm.indicator_features
 
 
-def test_small_moves_are_not_called_a_trend() -> None:
-    assert describe("credit_spread_change_6m", 0.1, {}) == "kaum veränderter Kreditspreads"
-    assert describe("credit_spread_change_6m", 0.8, {}) == "sich ausweitender Kreditspreads"
+def test_reasons_are_worded_by_size_and_direction() -> None:
+    spread = "credit_spread_change_6m"
+    assert describe(spread, 0.1, {}) == "Kreditspreads (kaum verändert)"
+    assert describe(spread, 0.8, {}) == "Kreditspreads (gestiegen)"
+    jobs = {"u": "Arbeitslosenquote USA (invertiert)"}
+    assert describe("u", 1.4, jobs) == "Arbeitslosenquote USA (deutlich niedriger als üblich)"
 
 
 def test_equity_split_keeps_the_equity_share(config: AppConfig) -> None:
@@ -131,3 +136,19 @@ def test_refusing_source_is_not_asked_again(config: AppConfig, tmp_path: Path) -
     imf = [r for r in results if "imf" in r.message]
     assert len(calls) <= 10 < len(imf)
     assert any("nicht weiter versucht" in r.message for r in imf)
+
+
+def test_cache_keeps_series_with_dotted_keys_apart(tmp_path: Path) -> None:
+    """Schlüssel, die sich nur nach dem letzten Punkt unterscheiden, teilen keine Datei (E-129)."""
+    cache = SeriesCache(tmp_path)
+    keys = [f"gov_10a_main/A.PC_GDP.S13.D41PAY.{c}" for c in ("DE", "FR", "IT")]
+    assert len({cache._paths("eurostat", k)[0] for k in keys}) == 3
+
+
+def test_reports_name_the_profile(config: AppConfig) -> None:
+    custom = config.model_copy(deep=True)
+    custom.base.profile, custom.base.exclude = "offensiv", ["bitcoin"]
+    custom.base.equity_split = "markt"
+    assert profile_text(custom) == "Offensiv ohne Bitcoin, Aktienregionen nach Marktgröße"
+    assert variant_level(custom, "ab") == "Zurückhaltend"
+    assert variant_level(custom, "ohne") == "Ohne"

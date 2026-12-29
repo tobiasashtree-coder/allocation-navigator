@@ -115,7 +115,7 @@ Je Region (USA, Eurozone, optional Japan, China) und als BIP-gewichtetes globale
 | Score | Indikatoren (Quelle) | Transformation |
 | --- | --- | --- |
 | Wachstum | OECD Composite Leading Indicator; Industrieproduktion; Arbeitslosenquote (invertiert); Zinskurve 10J.–3M; High-Yield-Spread (invertiert); reale Einzelhandelsumsätze | 6-Monats-Veränderung, als z-Wert gegen ein rollierendes 10-Jahres-Fenster |
-| Inflation | Kerninflation (3M annualisiert minus 12M); 5J5J-Breakeven-Inflation; Rohstoffpreis-Momentum; Lohnwachstum; Erzeugerpreise | wie oben |
+| Inflation | Kerninflation (USA: 3M annualisiert minus 12M; Eurozone: Änderung der Jahresrate, E-122); 5J5J-Breakeven-Inflation; Rohstoffpreis-Momentum; Lohnwachstum; Erzeugerpreise | wie oben |
 
 Der Score einer Achse ist der Mittelwert der z-Werte ihrer Indikatoren, begrenzt auf ±3:
 
@@ -210,7 +210,7 @@ Für USA, Eurozone (Deutschland, Frankreich, Italien einzeln), Japan, Vereinigte
 
 | Indikator | Quelle |
 | --- | --- |
-| Staatsverschuldung in % des BIP und deren Trend | BIS, IMF; ersatzweise FRED (E-119) |
+| Staatsverschuldung in % des BIP und deren Trend | BIS, IMF; ersatzweise FRED (E-119, E-125) |
 | Zinsausgaben in % der Staatseinnahmen | OECD, CBO (USA) |
 | Realzins minus nominales Wachstum (r − g) | FRED, EZB, OECD |
 | Primärdefizit in % des BIP | IMF, OECD |
@@ -253,7 +253,7 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 - **Bitcoin** nimmt an der Risikoparität teil, ist aber bei 3 % gedeckelt.
 - **Risikoschätzung:** Kovarianz aus 5 Jahren Monatsdaten, exponentiell gewichtet, mit Ledoit-Wolf-Schrumpfung. Berechnet in der Basiswährung, damit das Währungsrisiko in die Risikobeiträge eingeht.
 
-- **Anlegerprofil** *(ergänzt am 29.12.2026, E-116)*: Die Risikoparität ist das Profil „Ausgeglichen“ und voreingestellt. „Defensiv“ mischt 40 % Geldmarkt bei, „Wachstum“ 35 % und „Offensiv“ 65 % Aktien weltweit. Einzelne Klassen lassen sich ausschließen. Umfeld-Anpassung und Ampel beziehen sich auf die Basis des gewählten Profils.
+- **Anlegerprofil** *(ergänzt am 29.12.2026, E-116)*: Die Risikoparität ist das Profil „Ausgeglichen“ und voreingestellt. „Defensiv“ mischt 40 % Geldmarkt bei, „Wachstum“ 35 % und „Offensiv“ 65 % Aktien weltweit. Einzelne Klassen lassen sich ausschließen, und der Aktienanteil lässt sich nach Marktgröße statt nach Risiko auf die Regionen verteilen (E-126). Umfeld-Anpassung und Ampel beziehen sich auf die Basis des gewählten Profils.
 
 ### 7.2 Vom Regime zum Gewicht
 
