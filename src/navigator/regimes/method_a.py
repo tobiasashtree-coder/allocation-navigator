@@ -215,7 +215,7 @@ def write_report(
             "## Beiträge der Indikatoren",
             "",
             markdown_table(
-                _contributions(result, stamp).replace({"Indikator": names} if names else {}),
+                _contributions(result, stamp).replace({"Indikator": names, "Region": regions}),
                 "{:+.2f}",
             ),
         ]

@@ -427,9 +427,10 @@ def assumption_text(check: dict[str, list[int]]) -> str:
     return (
         f"In der Historie hatte die Überrendite nach dem jeweiligen Umfeld in {hits} von {cases} "
         f"Fällen das angenommene Vorzeichen, am seltensten im Umfeld „{QUADRANT_LABELS[worst]}“ "
-        f"({known[worst][0]} von {known[worst][1]}). Das ist ein Grund, warum die Makro-Anpassung "
-        "im Rückblick keinen Vorteil brachte. Die Annahmen werden trotzdem nicht an die Historie "
-        "angepasst, weil das nur die Vergangenheit nachbilden würde."
+        f"({known[worst][0]} von {known[worst][1]}). Die Annahmen tragen also nur begrenzt; "
+        "auch deshalb ist ein Mehrwert der Makro-Anpassung nicht belegt. Sie werden trotzdem "
+        "nicht an "
+        "die Historie angepasst, weil das nur die Vergangenheit nachbilden würde."
     )
 
 

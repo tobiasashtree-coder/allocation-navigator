@@ -116,6 +116,8 @@ REFERENCE_P = {"zurueckhaltend": 0.58, "ausgewogen": 0.55, "stark": 0.39}
 REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.006}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
+REFERENCE_SPLITS = {"risiko": 0.060, "markt": 0.065, "einfach": 0.062, "kompakt": 0.055}
+"""Rendite pro Jahr der Basis seit 2008 je Umsetzung, Profil Ausgeglichen."""
 REFERENCE_BITCOIN = (0.060, 0.051)
 """Rendite der Basis seit 2008 mit und ohne Bitcoin."""
 REFERENCE_BACKTEST = {
@@ -381,6 +383,19 @@ def shown_phases(history: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
     enough = out["components"] >= config.debt_cycle.score.min_components_phase
     out["phase"] = phase.where(phase.notna(), "–").where(enough, "zu wenige Messwerte")
     return out
+
+
+def split_returns(backtest: View | None) -> dict[str, float]:
+    """Rendite der Basis seit 2008 je Umsetzung aus demselben Lauf; sonst Referenzlauf."""
+    from navigator.backtest.run import BASE, BASE_SPLITS
+
+    if backtest is None or not backtest.current:
+        return dict(REFERENCE_SPLITS)
+    column = backtest.tables["metrics_test"]["Rendite p. a."]
+    rows = {"risiko": BASE, **BASE_SPLITS}
+    if any(name not in column.index for name in rows.values()):
+        return {}  # eigener Lauf mit einer anderen Umsetzung: kein Vergleich
+    return {k: float(column[name]) for k, name in rows.items()}
 
 
 def tested_with(backtest: View | None, config: AppConfig) -> str:

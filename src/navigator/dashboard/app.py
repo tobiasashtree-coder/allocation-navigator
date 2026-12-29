@@ -95,6 +95,7 @@ from navigator.reporting.views import (
     latest_debt,
     profile_statistics_table,
     shown_phases,
+    split_returns,
     strength_text,
     tested_with,
     variant_probabilities,
@@ -406,8 +407,9 @@ IMPLEMENTATION_TEXT = {
     "Umfeldern eingeplant), nicht aus einer besseren Aussicht.",
     "markt": "Aktien wie im Weltmarkt: 62 % USA, 22 % Europa, 10 % Schwellenländer, 6 % Japan.",
     "einfach": "Weniger Aufträge, sonst wie Weltmarkt.",
-    "kompakt": "Am einfachsten umzusetzen, passend für kleinere Beträge: ein Weltfonds und je ein "
-    "Fonds für sichere Anleihen, Unternehmensanleihen, Gold, Infrastruktur und Trendfolge.",
+    "kompakt": "Ein Weltfonds und wenige Fonds für Anleihen, Gold, Infrastruktur und "
+    "Trendfolge. Am "
+    "einfachsten umzusetzen, passend für kleinere Beträge.",
 }
 
 
@@ -419,12 +421,22 @@ def implementation_captions(ctx: Context) -> list[str]:
         text = IMPLEMENTATION_TEXT[key]
         if key in facts:
             f = facts[key]
-            text += (
-                f" Zurzeit {f.count} Positionen, geschätzte Schwankung {pct(f.volatility)}, größte "
-                f"Position {f.largest} ({pct(f.weight)})."
+            text = (
+                f"**{f.count} Positionen, Schwankung {pct(f.volatility)}**, größte: {f.largest} "
+                f"{pct(f.weight, 0)}. {text}"
             )
-        out.append(text)
+        out.append(text.replace(" %", "\u00a0%"))
     return out
+
+
+def split_history(ctx: Context) -> str:
+    """Rückblick je Umsetzung in einem Satz, auch wenn er gegen eine Umsetzung spricht."""
+    returns = split_returns(ctx.view("backtest"))
+    if not returns:
+        return ""
+    shown = ", ".join(f"{EQUITY_SPLITS[k].split(':')[0]} {pct(x)}" for k, x in returns.items())
+    text = f"Rendite der Basis pro Jahr seit 2008: {shown}. Das sagt wenig über die Zukunft."
+    return text.replace(" %", "\u00a0%")
 
 
 def ask_choices(ctx: Context, rec: View) -> None:
@@ -448,6 +460,7 @@ def ask_choices(ctx: Context, rec: View) -> None:
             captions=implementation_captions(ctx),
             key="first_split",
         )
+        left.caption(split_history(ctx))
         level = right.radio(
             "Soll die Wirtschaftslage die Gewichte verschieben?",
             list(known),
@@ -991,7 +1004,7 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
     full = full[[*front, *[c for c in full.columns if c not in front]]]
     if not variant.endswith("+overlay"):
         full = full.drop(columns=["Schuldenzyklus"])
-    full.insert(0, "Klasse", [names[a] for a in order])
+    full.insert(0, "Klasse", [names[a].split(" (TIPS")[0] for a in order])
     show(full, 2, key="parts_table")
     if world_members(ctx.config):
         st.caption("Die Aktienregionen stecken alle in deinem Weltfonds; gekauft wird nur dieser.")
@@ -1516,7 +1529,7 @@ def page_profile(ctx: Context, rec: View | None) -> None:
     )
     st.caption(
         "Die Anteile von Aktien, Anleihen und Sachwerten bleiben bei jeder Wahl gleich. Was darin "
-        "steckt, ändert sich, und damit auch die Schwankung."
+        "steckt, ändert sich, und damit auch die Schwankung. " + split_history(ctx)
     )
     currencies = ctx.config.currency.supported
     currency = st.selectbox(

@@ -323,8 +323,8 @@ def trade_plan(
             else "Das verletzt deine Vorgaben und kommt zuerst; die übrigen Aufträge haben bis zum "
             f"Quartalsende Zeit ({due:%d.%m.%Y})."
             if urgent and forced.any()
-            else "Freies Geld kannst du sofort anlegen. Wer lieber in Schritten einsteigt, verteilt "
-            f"es auf mehrere Monate; Verkäufe haben bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
+            else "Freies Geld kannst du sofort anlegen. Wer in Schritten einsteigt, verteilt es "
+            f"auf mehrere Monate; Verkäufe haben bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
             if urgent
             else "Vorher musst du nichts tun."
         )
