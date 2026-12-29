@@ -159,6 +159,7 @@ class Recommendation:
     currency_risk: float
     exposure: dict[str, float]
     trades: TradePlan | None = None
+    signals_hash: str = ""  # Konfiguration, mit der die Signale entstanden
     confirmed: str = ""  # bestätigtes Umfeld der Methode A
     cash_rate: float = float("nan")  # Geldmarkt in Basiswährung, pro Jahr, letzte 3 Monate
     notes: list[str] = field(default_factory=list)
@@ -400,6 +401,38 @@ def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
     return lines + [f"- {n}" for n in trades.notes] + ([""] if trades.notes else [])
 
 
+def assumption_check(diagnosis: Diagnosis, minimum: int = 12) -> dict[str, list[int]]:
+    """Treffer und Fälle je Umfeld: Hat die Annahme dasselbe Vorzeichen wie die Historie? (E-149)
+
+    Gezählt werden Annahmen ungleich null mit mindestens ``minimum`` Monaten Historie. Die Zahlen
+    informieren nur; die Annahmen werden nicht an sie angepasst.
+    """
+    out = {}
+    for q in QUADRANTS:
+        assumed, seen = diagnosis.assumption[q], diagnosis.historical[q]
+        enough = diagnosis.counts[q].reindex(assumed.index).fillna(0) >= minimum
+        use = (assumed.abs() > 1e-9) & seen.reindex(assumed.index).notna() & enough
+        hits = np.sign(assumed[use]) == np.sign(seen.reindex(assumed.index)[use])
+        out[q] = [int(hits.sum()), int(use.sum())]
+    return out
+
+
+def assumption_text(check: dict[str, list[int]]) -> str:
+    """Trefferquote der Annahmen in Worten; leer ohne Historie."""
+    hits, cases = (sum(v[i] for v in check.values()) for i in (0, 1))
+    if not cases:
+        return ""
+    known = {q: v for q, v in check.items() if v[1]}
+    worst = min(known, key=lambda q: known[q][0] / known[q][1])
+    return (
+        f"In der Historie hatte die Überrendite nach dem jeweiligen Umfeld in {hits} von {cases} "
+        f"Fällen das angenommene Vorzeichen, am seltensten im Umfeld „{QUADRANT_LABELS[worst]}“ "
+        f"({known[worst][0]} von {known[worst][1]}). Das ist ein Grund, warum die Makro-Anpassung "
+        "im Rückblick keinen Vorteil brachte. Die Annahmen werden trotzdem nicht an die Historie "
+        "angepasst, weil das nur die Vergangenheit nachbilden würde."
+    )
+
+
 def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) -> tuple[Path, Path]:
     """Bericht ``reports/recommend_latest.md`` und Zielgewichte als CSV (Excel-tauglich)."""
     from navigator.settings import profile_text, variant_level
@@ -518,7 +551,7 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
         },
         index=pd.Index([names.get(a, a) for a in risky], name="Klasse"),
     )
-    lines += [markdown_table(compare)]
+    lines += [markdown_table(compare), assumption_text(assumption_check(d)), ""]
     if d.optimizer is not None:
         o = d.optimizer
         check = pd.DataFrame(
@@ -596,6 +629,7 @@ class RecommendInputs:
     measured: dict[str, str | None]
     debt_scores: dict[str, float]
     notes: list[str] = field(default_factory=list)  # Hinweise zur Aktualität der Daten
+    config_hash: str = ""  # Konfiguration beim Laden der Daten
 
     TABLES = ("returns", "effect", "a", "b")
 
@@ -612,6 +646,7 @@ class RecommendInputs:
             "measured": self.measured,
             "debt_scores": {k: v for k, v in self.debt_scores.items() if not np.isnan(v)},
             "notes": self.notes,
+            "config_hash": self.config_hash,
         }
         meta.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
@@ -631,6 +666,7 @@ class RecommendInputs:
             measured=state["measured"],
             debt_scores=state["debt_scores"],
             notes=state["notes"],
+            config_hash=str(state.get("config_hash", "")),
         )
 
 
@@ -670,6 +706,7 @@ def gather_inputs(
         debt.measured(),
         debt.scores(),
         indicator_notes(config, result_a.scores.z, end),
+        config.config_hash,
     )
 
 
@@ -814,6 +851,7 @@ def recommend_from(
         inputs.a[["growth", "inflation"]],
     )
     rec.notes += notes
+    rec.signals_hash = inputs.config_hash
     confirmed = inputs.a["regime"].loc[:end].dropna()
     rec.confirmed = QUADRANT_LABELS.get(str(confirmed.iloc[-1]), "") if len(confirmed) else ""
     for variant in rec.variants.values():

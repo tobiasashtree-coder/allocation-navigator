@@ -198,21 +198,29 @@ def _quarter_end(asof: pd.Timestamp) -> pd.Timestamp:
 
 
 def drop_small_trades(
-    delta: np.ndarray, current: np.ndarray, caps: np.ndarray, minimum: float
+    delta: np.ndarray, current: np.ndarray, caps: np.ndarray, minimum: float, band: float = 0.0
 ) -> np.ndarray:
     """Lässt Aufträge unter ``minimum`` weg und gleicht Käufe und Verkäufe wieder aus (E-117).
 
     Die größere Seite wird anteilig gekürzt; dadurch entfernt sich keine Klasse von ihrem Ziel.
-    Verkäufe über einer Obergrenze bleiben immer. Bliebe eine Seite leer, gilt der volle Plan.
+    Verkäufe über einer Obergrenze bleiben immer. Bliebe eine Seite leer, gilt der volle Plan nur,
+    wenn er mindestens ``band`` bewegt oder Pflichtverkäufe enthält; sonst entfällt er (E-148).
     """
     forced = (current > caps + 1e-9) & (delta < 0)
-    keep = (np.abs(delta) >= minimum) | forced
-    out = np.where(keep, delta, 0.0)
-    buys, sells = float(out[out > 0].sum()), float(-out[out < 0].sum())
-    if buys <= 1e-12 or sells <= 1e-12:
-        return delta
-    volume = min(buys, sells)
-    return np.asarray(np.where(out > 0, out * volume / buys, out * volume / sells))
+    out = np.asarray(delta, dtype=float)
+    while True:  # das Kürzen einer Seite kann weitere Aufträge unter die Mindestgröße drücken
+        keep = (np.abs(out) >= minimum - 1e-12) | forced
+        out = np.where(keep, out, 0.0)
+        buys, sells = float(out[out > 0].sum()), float(-out[out < 0].sum())
+        if buys <= 1e-12 or sells <= 1e-12:
+            worth = forced.any() or float(np.abs(delta).sum()) / 2.0 >= band
+            return delta if worth else np.zeros_like(delta)
+        volume = min(buys, sells)
+        out = np.asarray(np.where(out > 0, out * volume / buys, out * volume / sells))
+        small = (np.abs(out) > 1e-12) & (np.abs(out) < minimum - 1e-12) & ~forced
+        if not small.any():
+            whole = np.allclose(out[forced], delta[forced])  # Pflichtverkäufe nie kürzen
+            return out if whole else delta
 
 
 def trade_plan(
@@ -240,7 +248,8 @@ def trade_plan(
     caps = np.where(banned, 0.0, caps_array(config, assets))
     forced = cur > caps + 1e-6
     new = rebalance_core(cur, tgt, caps, band, limit, is_cash, used)
-    small = drop_small_trades(new - cur, cur, caps, float(out.get("min_trade_pp", 0.0)) / 100.0)
+    minimum = float(out.get("min_trade_pp", 0.0)) / 100.0
+    small = drop_small_trades(new - cur, cur, caps, minimum, band)
     dropped = int(((np.abs(new - cur) > 5e-5) & (np.abs(small) <= 5e-5)).sum())
     unbounded, new = new, cur + small
     delta = small
@@ -311,8 +320,11 @@ def trade_plan(
         when = (
             "Der Stichtag ist ein Quartalsende, also ein regulärer Umschichtungstermin."
             if asof == due
-            else "Das solltest du nicht aufschieben; mit den übrigen Aufträgen kannst du bis zum "
-            f"Quartalsende warten ({due:%d.%m.%Y})."
+            else "Das verletzt deine Vorgaben und kommt zuerst; die übrigen Aufträge haben bis zum "
+            f"Quartalsende Zeit ({due:%d.%m.%Y})."
+            if urgent and forced.any()
+            else "Freies Geld kannst du sofort anlegen. Wer lieber in Schritten einsteigt, verteilt "
+            f"es auf mehrere Monate; Verkäufe haben bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
             if urgent
             else "Vorher musst du nichts tun."
         )

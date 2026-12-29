@@ -190,6 +190,12 @@ def write_report(
     paths.reports.mkdir(parents=True, exist_ok=True)
     state = current_state(result, when)
     stamp = pd.Timestamp(str(state["Stichtag"])) if state["Stichtag"] else None
+    names = {k: v.name for k, v in config.indicators.indicators.items()}
+    regions = {"GLOBAL": "gesamt", "US": "USA", "EA": "Eurozone"}
+    state = {
+        " ".join(regions.get(word, word) for word in key.split()): value
+        for key, value in state.items()
+    }
     lines = ["# Methode A: regelbasierte Regime-Erkennung", ""]
     if paths.demo:
         lines += ["> **DEMO-DATEN.** Synthetische Reihen; keine Aussage über Märkte.", ""]
@@ -208,7 +214,10 @@ def write_report(
         lines += [
             "## Beiträge der Indikatoren",
             "",
-            markdown_table(_contributions(result, stamp), "{:+.2f}"),
+            markdown_table(
+                _contributions(result, stamp).replace({"Indikator": names} if names else {}),
+                "{:+.2f}",
+            ),
         ]
     lines += [
         "## Episoden-Check (USA)",
@@ -237,7 +246,7 @@ def write_report(
     lines += [
         "## Verfügbarkeit der Indikatoren",
         "",
-        markdown_table(coverage.rename_axis("Indikator")),
+        markdown_table(coverage.rename(index=names).rename_axis("Indikator")),
         "Saisonanteil: So viel der Schwankung erklärt allein der Kalendermonat. Hohe Werte hießen, "
         "dass ein Indikator die Jahreszeit statt der Konjunktur misst (E-122).",
         "",

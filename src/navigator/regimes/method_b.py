@@ -12,7 +12,7 @@ from navigator.data.pit import PitStore
 from navigator.data.validate import markdown_table
 from navigator.features.market import feature_matrix
 from navigator.features.scores import GLOBAL
-from navigator.formatting import pct
+from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
 from navigator.regimes.compare import (
     STATE_LABELS,
@@ -166,7 +166,7 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
             f"zurzeit am wahrscheinlichsten: {likely_a(cmp, when)}. Ein Wechsel gilt erst als "
             "bestätigt, wenn er anhält.",
             f"- Methode B (HMM): **{STATE_LABELS.get(cmp.b.label[when], '–')}**",
-            f"- Überzeugung (1 − Totalvariationsdistanz): **{cmp.conviction[when]:.2f}**. "
+            f"- Überzeugung (1 − Totalvariationsdistanz): **{de(cmp.conviction[when], 2)}**. "
             "Methode B kennt nur US-Daten; läuft die Eurozone anders, sinkt der Wert "
             "auch ohne echten Widerspruch.",
             f"- Begründung: {cmp.explanations.get(when, '')}",
@@ -188,8 +188,8 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
                 "",
                 markdown_table(drivers.set_index("Merkmal"), "{:+.2f}"),
                 f"Gedächtnis des Modells (Vormonat und Übergänge): "
-                f"{drivers.attrs['memory']:+.2f}; Vorsprung insgesamt "
-                f"{drivers.attrs['lead']:+.2f}.",
+                f"{de(drivers.attrs['memory'], 2, True)}; Vorsprung insgesamt "
+                f"{de(drivers.attrs['lead'], 2, True)}.",
                 "",
             ]
         lines += [
@@ -206,9 +206,9 @@ def write_report(config: AppConfig, paths: ProjectPaths, cmp: Comparison) -> tup
     lines += [
         "## Übereinstimmung über die Historie",
         "",
-        f"- A und B gleich: **{cmp.agreement_rate:.0%}** der gemeinsamen Monate",
-        f"- HMM und GMM-Gegencheck gleich: **{cmp.gmm_agreement:.0%}**",
-        f"- mittlere Überzeugung: **{cmp.conviction.mean():.2f}**",
+        f"- A und B gleich: **{pct(cmp.agreement_rate, 0)}** der gemeinsamen Monate",
+        f"- HMM und GMM-Gegencheck gleich: **{pct(cmp.gmm_agreement, 0)}**",
+        f"- mittlere Überzeugung: **{de(cmp.conviction.mean(), 2)}**",
         "",
         "Kreuztabelle (Zeilen: Methode A, Spalten: Methode B, Anzahl Monate):",
         "",

@@ -255,6 +255,18 @@ E-142 stand **vor** dem neuen Backtest fest. Frühere Läufe zählen als Variant
 | E-145 | Die Begründung von Methode B nennt das Gedächtnis des Modells, wenn es mehr als die Hälfte des Vorsprungs erklärt, und seit wann das Modell dort steht. Die Kennzahl „Stärke der Anpassung“ heißt „Einigkeit der Methoden“. | Nur Merkmale nennen (bisher). | Die Merkmale erklärten am 30.11.2026 weniger als die Hälfte der Aussage. |
 | E-146 | Beim ersten Start wählt der Nutzer Umsetzung und Makro-Einfluss selbst, ohne Vorauswahl; „Ohne“ steht gleichwertig daneben. Bis dahin gelten die Standards. Offene Aufgaben stehen in der Übersicht vor der Makrolage. | Standard ändern (entscheidet Tobias). | Der Mehrwert der Makro-Anpassung ist nicht belegt; das sollte keine stille Voreinstellung entscheiden. |
 
+### 29.12.2026: Befunde einer sechsten unabhängigen Prüfung
+
+E-147 stand **vor** dem neuen Backtest fest (`prior_trials` 108).
+
+| Nr. | Entscheidung | Alternativen | Grund |
+| --- | --- | --- | --- |
+| E-147 | „Kompakt“ legt nach fester Zuordnung zusammen (`compact_groups` in `base.yaml`): lange Staatsanleihen, riskante Anleihen, Gold mit Rohstoffen, Infrastruktur mit Immobilien, Trendfolge mit Bitcoin, dazu ein Weltfonds. Ersetzt die Schwelle von 10 % aus E-142. Bei jeder Umsetzung stehen Zahl der Positionen, geschätzte Schwankung und größte Position. | Schwelle mit Puffer (braucht einen Zustand und hängt vom Startzeitpunkt ab). | An der Schwelle sprang das Portfolio um bis zu ein Viertel je Quartal, und Staatsanleihen gingen in High Yield auf. |
+| E-148 | Aufträge unter der Mindestgröße entfallen auch dann, wenn dadurch eine Seite leer wird, außer der Plan bewegt mindestens 2 Prozentpunkte oder enthält Pflichtverkäufe. | Voller Plan (bisher). | Direkt nach der Ausführung erschien eine Liste mit Aufträgen über wenige Euro. |
+| E-149 | Bericht und Seite „Wie die Gewichte entstehen“ nennen, wie oft die Annahmen je Umfeld das Vorzeichen der Historie trafen. | Annahmen anpassen (verstößt gegen Regel 3). | Die Tabelle stand im Bericht, das Fazit fehlte. |
+| E-150 | Der Rechenweg erklärt das Basisgewicht mit Zahlen für Risikoparität, Profil und Umsetzung; der Aufklapptext richtet sich nach dem Profil. | Ein Text für alle (bisher). | Außerhalb des Standardprofils war die Begründung falsch. |
+| E-151 | Zahlen in den freien Abschnitten von `base.yaml` werden beim Laden geprüft. Weicht die Konfiguration von der des letzten Datenlaufs ab, bittet die Oberfläche um einen neuen Lauf. | – | Ein Tippfehler fiel erst beim Rechnen auf. |
+
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
 (0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt

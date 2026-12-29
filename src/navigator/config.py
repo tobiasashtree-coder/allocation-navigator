@@ -413,8 +413,35 @@ class BaseAllocationConfig(StrictModel):
     exclude: list[str] = Field(default_factory=list)
     equity_split: Literal["risiko", "markt", "einfach", "kompakt"] = "risiko"
     smallest_position: float = 0.03  # nur bei equity_split „einfach“
-    smallest_position_compact: float = 0.10  # nur bei equity_split „kompakt“
+    compact_groups: list[list[str]] = Field(default_factory=list)  # nur bei „kompakt“
     world_fund: FundExample | None = None  # Beispiel für alle Aktienregionen in einem Fonds
+
+    @model_validator(mode="after")
+    def _check_numbers(self) -> BaseAllocationConfig:
+        """Zahlen in den freien Abschnitten prüfen, damit Tippfehler sofort auffallen."""
+        weights = self.outputs.get("target_weights", {})
+        tilts = self.outputs.get("tilts", {})
+        wanted = {
+            "covariance.window_months": self.covariance.get("window_months"),
+            "covariance.halflife_months": self.covariance.get("halflife_months"),
+            **{f"outputs.tilts.{k}": tilts.get(k) for k in ("scale", "limit_pp", "limit_small_pp")},
+            **{
+                f"outputs.target_weights.{k}": weights.get(k)
+                for k in (
+                    "tracking_error_max",
+                    "turnover_max_quarter",
+                    "no_trade_band_pp",
+                    "min_trade_pp",
+                )
+            },
+            **{f"max_weight.{k}": v for k, v in self.constraints.get("max_weight", {}).items()},
+        }
+        for key, value in wanted.items():
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
+                raise ValueError(f"{key} muss eine Zahl ab null sein, nicht „{value}“")
+        return self
 
     @property
     def chosen_profile(self) -> Profile:

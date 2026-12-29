@@ -33,7 +33,7 @@ from navigator.dashboard.data import (
     choose_profile,
     confirm_plan,
     context_from_env,
-    implementation_counts,
+    implementation_facts,
     portfolio_frame,
     save_portfolio,
 )
@@ -168,13 +168,13 @@ def test_world_fund_roundtrip_and_exclusion(config: AppConfig) -> None:
 
 def test_compact_has_few_positions(project: ProjectPaths) -> None:
     ctx = context_from_env()
-    counts = implementation_counts(ctx)
-    assert counts["kompakt"] <= 8 < counts["risiko"]
+    counts = implementation_facts(ctx)
+    assert counts["kompakt"].count <= 8 < counts["risiko"].count
     choose_profile(ctx, "ausgeglichen", [], "kompakt")
     rec = ctx.view("recommend")
     assert rec is not None
     weights = rec.tables["targets"]["ab"]
-    assert position_count(weights, ctx.config) == counts["kompakt"]
+    assert position_count(weights, ctx.config) == counts["kompakt"].count
     assert weights.sum() == pytest.approx(1.0)
     frame, _ = portfolio_frame(ctx)
     assert WORLD in frame.index and "equity_us" not in frame.index

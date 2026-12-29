@@ -486,6 +486,8 @@ def run_validation(
         created_at=now.isoformat(timespec="seconds"),
         config_hash=config.config_hash,
         demo=paths.demo,
+        names={k: a.name for k, a in config.universe.assets.items()}
+        | {k: i.name for k, i in config.indicators.indicators.items()},
     )
     findings: list[Finding] = []
     cross_rows: list[dict[str, object]] = []

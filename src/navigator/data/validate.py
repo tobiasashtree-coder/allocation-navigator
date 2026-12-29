@@ -19,6 +19,7 @@ import pandas as pd
 
 from navigator.data.cache import CacheMeta
 from navigator.data.fx import to_month_end
+from navigator.formatting import pct
 
 Severity = Literal["Fehler", "Warnung", "Hinweis"]
 _SPLIT_RATIOS = (2.0, 3.0, 4.0, 5.0, 10.0, 1.5)
@@ -81,7 +82,7 @@ def check_jumps(frame: pd.DataFrame, scope: str, threshold: float = 0.25) -> lis
             "Warnung",
             scope,
             "Sprünge",
-            f"{len(jumps)} Sprünge über {threshold:.0%} (größter: {jumps[worst]:+.1%} "
+            f"{len(jumps)} Sprünge über {pct(threshold, 0)} (größter: {pct(jumps[worst], 1)} "
             f"am {worst.date()})",
         )
     ]
@@ -271,8 +272,8 @@ def summarize_cross_check(
             "Warnung",
             scope,
             "Zweitquelle",
-            f"{names[0]} gegen {names[1]}: {len(deviations)} Monate über {tolerance:.1%} "
-            f"(größte: {deviations.loc[worst, 'diff']:+.2%} im {worst.strftime('%Y-%m')})",
+            f"{names[0]} gegen {names[1]}: {len(deviations)} Monate über {pct(tolerance)} "
+            f"(größte: {pct(deviations.loc[worst, 'diff'], 2, True)} im {worst.strftime('%Y-%m')})",
         )
     ]
 
@@ -344,6 +345,29 @@ def markdown_table(frame: pd.DataFrame, float_format: str = "{:.3f}") -> str:
     return "\n".join(lines) + "\n"
 
 
+COLUMN_NAMES = {
+    "asset": "Klasse",
+    "start": "von",
+    "end": "bis",
+    "months": "Monate",
+    "proxy_start": "Fonds ab",
+    "original": "Anteil Originalreihe",
+    "proxy": "Anteil Fonds",
+    "synthetisch": "Anteil berechnet",
+    "backfill": "Anteil Ersatzreihen",
+    "return_pa": "Rendite p. a.",
+    "vol_pa": "Volatilität p. a.",
+    "older": "ältere Reihe",
+    "newer": "neuere Reihe",
+    "seam": "Naht",
+    "months_used": "Monate",
+    "alpha": "Alpha",
+    "beta": "Beta",
+    "correlation": "Korrelation",
+    "applied": "angewendet",
+}
+
+
 @dataclass
 class ValidationReport:
     """Ergebnis einer Validierung: Befunde und Tabellen."""
@@ -373,6 +397,21 @@ class ValidationReport:
         """Zeitpunkt in deutscher Schreibweise."""
         return f"{pd.Timestamp(self.created_at):%d.%m.%Y %H:%M} UTC"
 
+    names: dict[str, str] = field(default_factory=dict)  # Kürzel -> Name der Klasse oder Reihe
+
+    def german(self, table: pd.DataFrame) -> pd.DataFrame:
+        """Tabelle mit deutschen Überschriften und Klarnamen statt Kürzeln."""
+        out = table.rename(columns=COLUMN_NAMES)
+        out = out.rename(index=self.names) if out.index.dtype == object else out
+        out.index.name = COLUMN_NAMES.get(str(out.index.name), out.index.name)
+        for column in ("Klasse", "Indikator"):
+            if column in out.columns:
+                out[column] = [self.names.get(str(x), x) for x in out[column]]
+        for column in out.columns:
+            if out[column].dtype == bool:
+                out[column] = out[column].map({True: "ja", False: "nein"})
+        return out
+
     def to_markdown(self) -> str:
         """Bericht als Markdown."""
         parts = ["# Validierungsbericht Datenschicht", ""]
@@ -388,7 +427,7 @@ class ValidationReport:
         parts += [f"- {note}" for note in self.notes]
         parts += ["", "## Befunde", "", markdown_table(self.findings_frame())]
         for title, table in self.tables.items():
-            parts += [f"## {title}", "", markdown_table(table)]
+            parts += [f"## {title}", "", markdown_table(self.german(table))]
         return "\n".join(parts)
 
     def to_html(self) -> str:
@@ -414,7 +453,9 @@ class ValidationReport:
         for title, table in self.tables.items():
             body.append(
                 f"<h2>{html.escape(title)}</h2>"
-                + table.to_html(escape=True, float_format=lambda v: f"{v:.3f}", na_rep="")
+                + self.german(table).to_html(
+                    escape=True, float_format=lambda v: f"{v:.3f}".replace(".", ","), na_rep=""
+                )
             )
         return (
             "<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'>"

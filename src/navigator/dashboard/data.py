@@ -250,25 +250,43 @@ def confirm_plan(ctx: Context, rec: View, plan: TradePlan) -> None:
     refresh_report(ctx)
 
 
-def implementation_counts(ctx: Context) -> dict[str, int]:
-    """Zahl der Positionen je Umsetzung mit den Daten des letzten Laufs; leer ohne Lauf."""
+@dataclass(frozen=True)
+class ImplementationFacts:
+    """Was eine Umsetzung zurzeit bedeutet, ohne Makro-Anpassung."""
+
+    count: int
+    volatility: float
+    largest: str
+    weight: float
+
+
+def implementation_facts(ctx: Context) -> dict[str, ImplementationFacts]:
+    """Positionen, Schwankung und größte Position je Umsetzung; leer ohne Lauf (E-147)."""
     from navigator.allocation.recommend import RecommendInputs, current_returns, inputs_folder
 
     rec = ctx.view("recommend")
     inputs = RecommendInputs.load(inputs_folder(ctx.paths))
     if rec is None or inputs is None:
         return {}
+    names = {k: a.name for k, a in ctx.config.universe.assets.items()} | {WORLD: WORLD_NAME}
+    asof = pd.Timestamp(str(rec.values["asof"]))
     out = {}
     base = ctx.config.base
     for split in EQUITY_SPLITS:
         config = with_choice(ctx.config, base.profile, base.exclude, split)
         try:
-            known, _ = current_returns(
-                inputs.returns, config, pd.Timestamp(str(rec.values["asof"]))
-            )
-            out[split] = position_count(profile_base(known, config).weights, config)
+            known, _ = current_returns(inputs.returns, config, asof)
+            chosen = profile_base(known, config)
         except ValueError:
             return {}
+        held = bundle_world(chosen.weights, config)
+        top = str(held.idxmax())
+        out[split] = ImplementationFacts(
+            position_count(chosen.weights, config),
+            chosen.volatility(),
+            names[top].split(" (")[0],
+            float(held[top]),
+        )
     return out
 
 

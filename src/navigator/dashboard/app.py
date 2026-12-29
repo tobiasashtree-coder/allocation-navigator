@@ -60,7 +60,7 @@ from navigator.dashboard.data import (
     confirm_plan,
     context_from_env,
     funds_table,
-    implementation_counts,
+    implementation_facts,
     needs_recompute,
     parse_amounts,
     portfolio_frame,
@@ -115,6 +115,18 @@ from navigator.setup_app import bundle_dir, restore_config
 COLORS = {**QUADRANT_COLORS, "financial_stress": GREY}
 LABELS = {**QUADRANT_LABELS, "financial_stress": "Finanzstress"}
 SERIES_COLORS = [ORANGE, BLUE, AQUA, YELLOW, "#ee7fac", "#008a17", "#6a4ce2", "#ec4647", GREY]
+FIXED_COLORS = {BASE: ORANGE, MAIN: BLUE, "60/40 (EUR)": GREY, BASE_NO_BITCOIN: YELLOW}
+
+
+def strategy_color(name: str, names: list[str]) -> str:
+    """Feste Farbe für die wichtigsten Strategien, die übrigen Farben reihum für den Rest."""
+    if name in FIXED_COLORS:
+        return FIXED_COLORS[name]
+    rest = [n for n in names if n not in FIXED_COLORS]
+    free = [c for c in SERIES_COLORS if c not in FIXED_COLORS.values()]
+    return free[rest.index(name) % len(free)]
+
+
 METHODS = {"ab": "A mit Bestätigung durch B", "a": "nur Methode A", "b": "nur Methode B"}
 COUNTRIES = {
     "US": "USA",
@@ -170,7 +182,11 @@ def _percent_slider(
 
 
 def show(
-    table: pd.DataFrame, digits: Mapping[str, int] | int = 1, index: bool = False, **kwargs: Any
+    table: pd.DataFrame,
+    digits: Mapping[str, int] | int = 1,
+    index: bool = False,
+    wrap: bool = False,
+    **kwargs: Any,
 ) -> None:
     """Tabelle mit deutschem Zahlenformat und farbiger Ampel."""
     style = table.style
@@ -180,8 +196,8 @@ def show(
             style = style.format(partial(_cell, digits=n), subset=[column])
     if "Ampel" in table.columns:
         style = style.map(lambda v: LIGHT_STYLE.get(str(v).split(" ")[0], ""), subset=["Ampel"])
-    if "Begründung" in table.columns:  # feste Tabelle, weil nur dort lange Texte umbrechen
-        st.table(style)
+    if wrap or "Begründung" in table.columns:  # feste Tabelle: Nur dort brechen lange Texte um
+        st.table(style if index else style.hide(axis="index"))
         return
     st.dataframe(
         style, width="stretch", height=35 * len(table) + 38, hide_index=not index, **kwargs
@@ -296,7 +312,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     with left:
         ui.hero(
             f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {v['profile_text']}",
-            headline(rec, variant),
+            headline(rec, variant, ctx.config),
             str(v["situations"][variant]),
             evidence_text(ctx.view("backtest"), ctx.config, variant)
             + (
@@ -367,7 +383,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             "Ein in Deutschland handelbares Produkt je Klasse, wo möglich thesaurierend. Beispiele "
             "und keine Empfehlung: Kosten, Handelbarkeit und Steuern vor dem Kauf selbst prüfen."
         )
-        show(funds, {"Ziel %": 1}, key="funds_table")
+        show(funds, {"Ziel %": 1}, wrap=True)
         if currency != "EUR":
             st.warning(
                 f"Die Beispiele passen zu EUR als Basiswährung. Für {currency} brauchst du bei "
@@ -390,18 +406,25 @@ IMPLEMENTATION_TEXT = {
     "Umfeldern eingeplant), nicht aus einer besseren Aussicht.",
     "markt": "Aktien wie im Weltmarkt: 62 % USA, 22 % Europa, 10 % Schwellenländer, 6 % Japan.",
     "einfach": "Weniger Aufträge, sonst wie Weltmarkt.",
-    "kompakt": "Am einfachsten umzusetzen, passend für kleinere Beträge: Positionen unter 10 % "
-    "gehen in den übrigen ihrer Gruppe auf.",
+    "kompakt": "Am einfachsten umzusetzen, passend für kleinere Beträge: ein Weltfonds und je ein "
+    "Fonds für sichere Anleihen, Unternehmensanleihen, Gold, Infrastruktur und Trendfolge.",
 }
 
 
 def implementation_captions(ctx: Context) -> list[str]:
     """Erklärung je Umsetzung mit der tatsächlichen Zahl der Positionen."""
-    counts = implementation_counts(ctx)
-    return [
-        (f"Zurzeit {counts[k]} Positionen. " if k in counts else "") + IMPLEMENTATION_TEXT[k]
-        for k in EQUITY_SPLITS
-    ]
+    facts = implementation_facts(ctx)
+    out = []
+    for key in EQUITY_SPLITS:
+        text = IMPLEMENTATION_TEXT[key]
+        if key in facts:
+            f = facts[key]
+            text += (
+                f" Zurzeit {f.count} Positionen, geschätzte Schwankung {pct(f.volatility)}, größte "
+                f"Position {f.largest} ({pct(f.weight)})."
+            )
+        out.append(text)
+    return out
 
 
 def ask_choices(ctx: Context, rec: View) -> None:
@@ -528,7 +551,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
         if ctx.config.base.world_fund is not None:
             isin[WORLD] = ctx.config.base.world_fund.isin
         columns = {
-            "Klasse": moves["Klasse"],
+            "Klasse": [str(n).split(" (")[0] for n in moves["Klasse"]],
             "Aktion": moves["Aktion"],
             "Ist %": moves["Ist"] * 100,
             "Neu %": moves["Neu"] * 100,
@@ -790,13 +813,39 @@ def page_debt(ctx: Context) -> None:
         st.warning(warn.strip())
 
 
-def derivation_steps(d: Derivation, variant: str) -> list[tuple[str, str]]:
+def base_steps(ctx: Context, rec: View, asset: str) -> str:
+    """Woher das Basisgewicht kommt: Risikoparität, Umsetzung und Profil mit Zahlen (E-150)."""
+    core = (
+        "So viel, dass alle vier Umfelder etwa gleich viel Risiko beitragen. Ruhige Anlagen "
+        "bekommen deshalb mehr Geld, schwankende weniger."
+    )
+    base = ctx.config.base
+    stages = rec.tables.get("stages")
+    profile = base.chosen_profile
+    if stages is None or asset not in stages.index or rec.values.get("scenario"):
+        return core
+    row = stages.loc[asset]
+    if stages["Risikoparität"].sub(stages["Umsetzung"]).abs().max() < 5e-5:
+        return core
+    parts = [f"Risikoparität über vier Umfelder: {pct(float(row['Risikoparität']))}"]
+    if stages["Profil"].sub(stages["Risikoparität"]).abs().max() >= 5e-5:
+        reasons = []
+        if base.equity_split != "risiko":
+            reasons.append("Aktien nach Marktgröße")
+        if profile.equity or profile.cash:
+            reasons.append(f"Profil {profile.label}: {profile.text}")
+        parts.append(f"dann {' und '.join(reasons)}: {pct(float(row['Profil']))}")
+    if stages["Umsetzung"].sub(stages["Profil"]).abs().max() >= 5e-5:
+        parts.append(f"nach dem Zusammenlegen: {pct(float(row['Umsetzung']))}")
+    return "; ".join(parts) + "."
+
+
+def derivation_steps(d: Derivation, variant: str, base_text: str) -> list[tuple[str, str]]:
     """Rechenweg in Worten mit den Zahlen der gewählten Klasse."""
     out = [
         (
             f"Basis: {pct(d.base)}",
-            "So viel, dass alle vier Umfelder etwa gleich viel Risiko beitragen. Ruhige Anlagen "
-            "bekommen deshalb mehr Geld, schwankende weniger.",
+            base_text,
         ),
         (
             f"Signal: {de(d.signal, 2, True)}",
@@ -831,7 +880,29 @@ def base_notes(ctx: Context, rec: View) -> None:
         for a in base.index
         if sum(a in members for members in ctx.config.base.baskets.values()) > 1
     ]
-    top = sorted(twice, key=lambda a: -float(base[a]))
+    top = [a for a in sorted(twice, key=lambda a: -float(base[a])) if float(base[a]) > 5e-5]
+    chosen, split = ctx.config.base.chosen_profile, ctx.config.base.equity_split
+    changes = ""
+    if split == "risiko" and not chosen.equity:
+        changes += (
+            "- **Kleine Positionen:** Aktien USA, Europa und Japan teilen sich mit Anleihen und "
+            "Immobilien ein einziges Umfeld; jede einzelne ist deshalb klein.\n"
+        )
+    if chosen.equity or chosen.cash:
+        changes += (
+            f"- **Dein Profil {chosen.label}:** {chosen.text}. Die Beimischung verschiebt alle "
+            "Gewichte; die vier Umfelder tragen dann nicht mehr gleich viel zum Risiko bei.\n"
+        )
+    if split != "risiko":
+        changes += (
+            "- **Deine Umsetzung:** Aktien sind nach Marktgröße verteilt"
+            + ("." if split == "markt" else ", kleinere Anlagen in verwandten zusammengelegt.")
+            + "\n"
+        )
+    changes += (
+        "- **Ändern:** Unter „Mein Profil“ lassen sich Umsetzung, Ausschlüsse und Aktienanteil "
+        "festlegen."
+    )
     with st.expander("Warum sieht die Basis so aus? Auffällige Gewichte"):
         st.write(
             "Die Basis fragt nicht, wie groß ein Markt ist, sondern in welchem Umfeld eine Anlage "
@@ -843,11 +914,7 @@ def base_notes(ctx: Context, rec: View) -> None:
             "- **Doppelt eingeplant:** Diese Anlagen helfen in zwei Umfeldern und bekommen deshalb "
             "mehr: " + ", ".join(f"{names[a]} ({pct(float(base[a]))})" for a in top) + ".\n"
             "- **Allein in ihrer Rolle:** Kurze Staatsanleihen schwanken kaum. Damit sie "
-            "gleich viel zum Risiko beitragen, brauchen sie viel Geld.\n"
-            "- **Kleine Positionen:** Aktien USA, Europa und Japan teilen sich mit Anleihen und "
-            "Immobilien ein einziges Umfeld; jede einzelne ist deshalb klein.\n"
-            "- **Ändern:** Unter „Mein Profil“ lassen sich Aktien nach Marktgröße verteilen, "
-            "Anlagen ausschließen oder mehr Aktien beimischen."
+            "gleich viel zum Risiko beitragen, brauchen sie viel Geld.\n" + changes
         )
 
 
@@ -905,7 +972,7 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
     d = derivation(rec, ctx.config, variant, str(asset))
     left, right = st.columns([1, 1], gap="large")
     with left:
-        ui.steps(derivation_steps(d, variant))
+        ui.steps(derivation_steps(d, variant, base_steps(ctx, rec, str(asset))))
     with right:
         ui.chart(waterfall(parts.loc[asset] * 100, names[asset], variant))
     st.markdown("**Schritt 2 im Einzelnen: vom Umfeld zum Signal**")
@@ -914,6 +981,8 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
         "Annahme: −2 = das Umfeld schadet der Klasse stark, 0 = kein Einfluss, +2 = es hilft ihr "
         "stark. Die Annahmen stehen fest und werden nicht an die Vergangenheit angepasst."
     )
+    if text := str(v.get("assumption_text") or ""):
+        st.info("**Wie gut trafen die Annahmen zu?** " + text)
     base_notes(ctx, rec)
     st.markdown("### Alle Klassen im Überblick (Prozentpunkte)")
     full = parts.loc[order].rename(columns={**QUADRANT_LABELS, "Overlay": "Schuldenzyklus"}) * 100
@@ -1084,7 +1153,7 @@ def page_backtest(ctx: Context, variant: str) -> None:
                 opacity=0.55 if name == BASE else 1.0,  # liegt oft unter der Variante
                 line={
                     "width": 5 if name == BASE else 2,
-                    "color": SERIES_COLORS[names.index(name) % len(SERIES_COLORS)],
+                    "color": strategy_color(name, names),
                 },
             )
         )
@@ -1192,9 +1261,11 @@ def page_data(ctx: Context, rec: View | None) -> None:
         commercial_use(ctx)
         st.markdown("### Technische Prüfung")
         st.caption(
-            "Für Fachleute. Die meisten Warnungen betreffen kleine Unterschiede zwischen zwei "
-            "Quellen, frühere Ersatzreihen oder den Schuldenzyklus. Sie ändern an der heutigen "
-            "Empfehlung nichts."
+            "Für Fachleute. Die meisten Warnungen betreffen Unterschiede zwischen zwei Quellen, "
+            "frühere Ersatzreihen oder den Schuldenzyklus. Meist sind die Unterschiede klein. "
+            "Einzelne Monate weichen deutlich ab, vermutlich weil in der Zweitquelle "
+            "Ausschüttungen fehlen. Es gilt immer die zuerst genannte Quelle; "
+            "Einzelheiten stehen unter „Zweitquelle im Detail“."
         )
         st.markdown(head.split("\n", 1)[-1])
         for section in sections:
@@ -1225,7 +1296,12 @@ def page_data(ctx: Context, rec: View | None) -> None:
 
 def commercial_use(ctx: Context) -> None:
     """Gewerbliche Nutzung: private Quellen aus, Liste der fehlenden Kurse, Vorlage (E-144)."""
-    with st.expander("Gewerbliche Nutzung (Family Office, Stiftung, Beratung)"):
+    with st.expander(
+        "Gewerbliche Nutzung (Family Office, Stiftung, Beratung)",
+        expanded=read_commercial(ctx.paths),
+        key="commercial_box",
+        on_change="rerun",
+    ):
         st.write(
             "Yahoo Finance, Tiingo, Coin Metrics und AQR erlauben nur private oder nicht "
             "gewerbliche Nutzung. Mit diesem Schalter ruft das Tool sie nicht mehr ab. Alle Kurse "
@@ -1236,7 +1312,14 @@ def commercial_use(ctx: Context) -> None:
         wanted = st.toggle("Gewerbliche Nutzung", value=now, key="commercial_toggle")
         if wanted != now:
             save_commercial(ctx.paths, wanted)
+            st.session_state["commercial_note"] = (
+                "Eingeschaltet: Private Quellen werden nicht mehr abgerufen."
+                if wanted
+                else "Ausgeschaltet: Das Tool nutzt wieder alle Quellen."
+            )
             st.rerun()
+        if note := st.session_state.pop("commercial_note", None):
+            st.success(note)
         last = month_end(None)
         st.download_button(
             "Vorlage für alle Klassen (alle.csv)",
@@ -1431,7 +1514,10 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         captions=implementation_captions(ctx),
         key="split_choice",
     )
-    st.caption("Die Anteile von Aktien, Anleihen und Sachwerten bleiben bei jeder Wahl gleich.")
+    st.caption(
+        "Die Anteile von Aktien, Anleihen und Sachwerten bleiben bei jeder Wahl gleich. Was darin "
+        "steckt, ändert sich, und damit auch die Schwankung."
+    )
     currencies = ctx.config.currency.supported
     currency = st.selectbox(
         "Basiswährung",
@@ -1619,6 +1705,12 @@ def main() -> None:
                 st.error(str(exc))
             else:
                 st.rerun()
+    signals = "" if rec is None else str(rec.values.get("signals_hash") or "")
+    if signals and signals != ctx.config.config_hash and needs_result:
+        st.warning(
+            "Die Konfiguration wurde seit dem letzten Datenlauf geändert, zum Beispiel durch ein "
+            f"Update. Bitte links auf „{START}“ klicken, damit das Ergebnis dazu passt."
+        )
     if page == PROFILE:
         page_profile(ctx, rec)
     elif page == OVERVIEW:

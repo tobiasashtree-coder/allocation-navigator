@@ -38,6 +38,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   gegen Überlappung gedämpft, Bitcoin-Hinweis, Abbruch ohne Internet, Basiswährung als Einstellung.
 - Fertig: **Befunde der fünften Prüfung** (29.12.2026, E-140 bis E-146): Vorgaben zuerst, Grenze je
   Quartal mitgeführt, Umsetzung „Kompakt“, gewerbliche Nutzung, Wahl beim ersten Start.
+- Fertig: **Befunde der sechsten Prüfung** (29.12.2026, E-147 bis E-151): „Kompakt“ mit fester
+  Zuordnung, keine Kleinstaufträge, Trefferquote der Annahmen, Erklärtexte je Profil.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.

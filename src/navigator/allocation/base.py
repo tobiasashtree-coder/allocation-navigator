@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -111,6 +111,7 @@ class BaseAllocation:
     shrinkage: float
     basket_weights: pd.Series
     basket_members: dict[str, pd.Series]
+    stages: pd.DataFrame | None = None  # Risikoparität, Profil und Umsetzung je Klasse
 
     def volatility(self) -> float:
         """Annualisierte Volatilität der Basis."""
@@ -212,24 +213,36 @@ def position_count(weights: pd.Series, config: AppConfig) -> int:
     return int((bundle_world(weights.fillna(0.0), config) > 5e-5).sum())
 
 
+def merge_compact(base: BaseAllocation, config: AppConfig) -> BaseAllocation:
+    """Ein Fonds je Untergruppe nach fester Zuordnung (E-147).
+
+    Weil die Zuordnung nicht vom Gewicht abhängt, ändern sich die Zielgewichte so stetig wie in der
+    vollständigen Umsetzung; eine Schwelle würde an ihr hin- und herspringen.
+    """
+    weights = base.weights[base.weights > 0].copy()
+    for group in config.base.compact_groups:
+        members = [a for a in group if a in weights.index]
+        if len(members) > 1:
+            weights[members[0]] = float(weights[members].sum())
+            weights = weights.drop(members[1:])
+    return replace(base, weights=weights, cov=base.cov.loc[weights.index, weights.index])
+
+
 def merge_small(base: BaseAllocation, config: AppConfig) -> BaseAllocation:
     """Legt kleine Positionen innerhalb ihrer Gruppe zusammen, wenn so eingestellt (E-130).
 
     Die Anteile von Aktien, Anleihen, Sachwerten und Diversifikatoren bleiben gleich; die letzte
     Position einer Gruppe bleibt immer erhalten.
     """
-    limits = {
-        "einfach": config.base.smallest_position,
-        "kompakt": config.base.smallest_position_compact,
-    }
-    limit = limits.get(config.base.equity_split)
-    if limit is None:
+    if config.base.equity_split == "kompakt":
+        return merge_compact(base, config)
+    if config.base.equity_split != "einfach":
         return base
+    limit = config.base.smallest_position
     groups = {k: a.group for k, a in config.universe.assets.items()}
-    world = world_members(config)  # ein Fonds: Die Regionen darin sind keine kleinen Positionen
     weights = base.weights[base.weights > 0].copy()
     while True:
-        small = weights[(weights < limit) & ~weights.index.isin(world)].sort_values()
+        small = weights[weights < limit].sort_values()
         found = None
         for name in small.index:
             rest = [a for a in weights.index if groups[a] == groups[name] and a != name]
@@ -242,10 +255,7 @@ def merge_small(base: BaseAllocation, config: AppConfig) -> BaseAllocation:
         share = weights[rest] / weights[rest].sum()
         weights[rest] += float(weights[name]) * share
         weights = weights.drop(name)
-    keep = weights.index
-    return BaseAllocation(
-        weights, base.cov.loc[keep, keep], base.shrinkage, base.basket_weights, base.basket_members
-    )
+    return replace(base, weights=weights, cov=base.cov.loc[weights.index, weights.index])
 
 
 def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
@@ -266,7 +276,11 @@ def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
         weights["cash"] = profile.cash
         cov = cov.reindex(index=weights.index, columns=weights.index, fill_value=0.0)
     mixed = BaseAllocation(weights, cov, core.shrinkage, core.basket_weights, core.basket_members)
-    return merge_small(mixed, config)
+    out = merge_small(mixed, config)
+    out.stages = pd.DataFrame(
+        {"Risikoparität": core.weights, "Profil": weights, "Umsetzung": out.weights}
+    ).fillna(0.0)
+    return out
 
 
 def without_cash(base: BaseAllocation) -> BaseAllocation:

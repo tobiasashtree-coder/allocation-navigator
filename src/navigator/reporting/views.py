@@ -26,7 +26,12 @@ from navigator.allocation.chain import (
     tilt_limits,
 )
 from navigator.allocation.influence import levels, split_level
-from navigator.allocation.recommend import BASE_ONLY, Recommendation
+from navigator.allocation.recommend import (
+    BASE_ONLY,
+    Recommendation,
+    assumption_check,
+    assumption_text,
+)
 from navigator.config import AppConfig
 from navigator.formatting import de, pct, pp
 from navigator.settings import profile_text
@@ -105,6 +110,8 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
         },
     },
 }
+START_YEAR = 1973
+"""Beginn von Backtest und Zufallstest."""
 REFERENCE_P = {"zurueckhaltend": 0.58, "ausgewogen": 0.55, "stark": 0.39}
 REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.006}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
@@ -212,6 +219,8 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         {"Gewicht": rec.base.weights, "Risikobeitrag": rc.reindex(rec.base.weights.index)}
     ).rename_axis("asset")
     tables["currency"] = rec.currency.rename_axis("asset")
+    if rec.base.stages is not None:
+        tables["stages"] = rec.base.stages.rename_axis("asset")
     if rec.diagnosis.optimizer is not None:
         o = rec.diagnosis.optimizer
         tables["optimizer"] = pd.DataFrame(
@@ -225,6 +234,8 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         "config_hash": config.config_hash,
         "situation": rec.situation,
         "confirmed": rec.confirmed,
+        "signals_hash": rec.signals_hash,
+        "assumption_text": assumption_text(assumption_check(rec.diagnosis)),
         "conviction": rec.conviction,
         "strength": {k: v.conviction for k, v in variants.items()},
         "situations": {
@@ -458,12 +469,13 @@ def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab")
     )
     if p < 0.05:
         return (
-            f"Backtest: Das Timing der Anpassung war besser als Zufall ({source}p-Wert {de(p, 2)})."
-            + since
+            f"Backtest: Das Timing der Anpassung war seit {START_YEAR} besser als Zufall "
+            f"({source}p-Wert {de(p, 2)})." + since
         )
     return (
         "Backtest: Ein Mehrwert der Makro-Anpassung gegenüber der Basis ist statistisch nicht "
-        f"belegt ({source}p-Wert {de(p, 2)}; belegt wäre unter 0,05)." + since
+        f"belegt (Zufallstest seit {START_YEAR}: {source}p-Wert {de(p, 2)}; belegt wäre unter "
+        "0,05)." + since
     )
 
 
@@ -476,11 +488,11 @@ def profile_statistics_table(backtest: View | None, period: str = "gesamt") -> p
     return pd.DataFrame.from_dict(REFERENCE_PROFILES[period], orient="index")
 
 
-def headline(view: View, variant: str) -> str:
+def headline(view: View, variant: str, config: AppConfig) -> str:
     """Die Empfehlung in einem Satz: was mehr, was weniger als in der Basis."""
     if variant == BASE_ONLY:
         return "Die Basis halten"
-    table = allocation_table(view, variant)
+    table = bundle_table(allocation_table(view, variant), config)
     active = table["Abweichung Pp."].round(1)
     up = table.loc[active[active >= 1.0].sort_values(ascending=False).index, "Klasse"]
     down = table.loc[active[active <= -1.0].sort_values().index, "Klasse"]
