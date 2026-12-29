@@ -34,7 +34,7 @@ from navigator.data.own import OwnFileError, missing_own, own_or_excluded
 from navigator.data.pipeline import FetchResult, NoConnectionError
 from navigator.data.validate import markdown_table
 from navigator.formatting import de, pct
-from navigator.paths import ProjectPaths
+from navigator.paths import ProjectPaths, write_atomic
 from navigator.reporting.html import render_html
 from navigator.reporting.views import (
     View,
@@ -100,9 +100,7 @@ class MonthlyRun:
             "updated": time.time(),
         }
         with contextlib.suppress(OSError):
-            draft = self.progress.with_suffix(".tmp")
-            draft.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-            draft.replace(self.progress)
+            write_atomic(self.progress, json.dumps(state, ensure_ascii=False))
 
     @property
     def ok(self) -> bool:
@@ -319,7 +317,7 @@ def _remember_run(paths: ProjectPaths, run: MonthlyRun) -> None:
     state = {"steps": [asdict(s) for s in run.steps], "notes": run.notes}
     path = snapshot_path(paths.reports, "run")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    write_atomic(path, json.dumps(state, ensure_ascii=False))
 
 
 def _last_run(paths: ProjectPaths) -> MonthlyRun | None:

@@ -16,7 +16,7 @@ from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels
 from navigator.allocation.recommend import BASE_ONLY
 from navigator.config import AppConfig
-from navigator.paths import ProjectPaths
+from navigator.paths import ProjectPaths, write_atomic
 
 log = logging.getLogger(__name__)
 FILE_NAME = "einstellungen.json"
@@ -86,9 +86,7 @@ def _write(paths: ProjectPaths, **changes: Any) -> None:
         path = settings_file(paths)
         path.replace(path.with_suffix(".defekt.json"))
     text = json.dumps(_read(paths) | changes, ensure_ascii=False, indent=1)
-    draft = settings_file(paths).with_suffix(".tmp")
-    draft.write_text(text, encoding="utf-8")
-    draft.replace(settings_file(paths))
+    write_atomic(settings_file(paths), text)
 
 
 def read_level(config: AppConfig, paths: ProjectPaths) -> str | None:

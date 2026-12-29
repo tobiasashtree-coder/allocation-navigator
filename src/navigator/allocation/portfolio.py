@@ -17,6 +17,7 @@ from navigator.allocation.base import WORLD, WORLD_NAME, bundle_world, unbundle_
 from navigator.allocation.chain import CAP_TOLERANCE, caps_array, rebalance_core
 from navigator.config import AppConfig
 from navigator.formatting import de, pct
+from navigator.paths import write_atomic
 
 FILE_NAME = "portfolio.csv"
 CLASS_COLUMNS = ("asset", "klasse", "kürzel", "kuerzel", "assetklasse", "name")
@@ -192,9 +193,7 @@ def used_turnover(trades: list[dict[str, Any]], asof: pd.Timestamp) -> float:
 def record_trades(path: Path, asof: pd.Timestamp, sold: float) -> None:
     """Merkt sich eine ausgeführte Umschichtung für die Quartalsgrenze."""
     entries = [*read_trades(path), {"quartal": str(_quarter_end(asof).date()), "verkauft": sold}]
-    draft = path.with_suffix(".tmp")
-    draft.write_text(json.dumps(entries, indent=1), encoding="utf-8")
-    draft.replace(path)
+    write_atomic(path, json.dumps(entries, indent=1))
 
 
 def _quarter_end(asof: pd.Timestamp) -> pd.Timestamp:

@@ -8,8 +8,26 @@ Verzeichnis des Arbeitsverzeichnisses, das einen Ordner ``config`` enthält.
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Schreibt eine Datei erst vollständig und ersetzt dann die alte (E-158).
+
+    Windows verweigert das Ersetzen, solange ein anderes Programm die Datei liest. Das dauert
+    nur einen Augenblick; deshalb folgen bis zu 40 weitere Versuche in rund zwei Sekunden.
+    """
+    draft = path.with_suffix(".tmp")
+    draft.write_text(text, encoding="utf-8")
+    for _ in range(40):
+        try:
+            draft.replace(path)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    draft.replace(path)
 
 
 class ProjectNotFoundError(FileNotFoundError):

@@ -279,6 +279,7 @@ E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`pri
 | E-155 | Der Monatslauf unterscheidet „Hinweis“ (berührt die Hauptempfehlung nicht) und „Warnung“. | Ein Zustand für beides (bisher). | Drei von fünf Schritten trugen ständig „Warnung“. |
 | E-156 | Kennzahlen und Texte zur Umsetzung richten sich nach der Auswahl auf der Seite. | Fester Text (bisher). | Beim Profil Offensiv war er falsch. |
 | E-157 | Eigene Kurse lassen sich als CSV oder Excel übernehmen: eine Spalte je Klasse oder eine Zeile je Kurs, zugeordnet über Kürzel, Name oder ISIN. Die Datei wird vor der Übernahme vollständig geprüft. | Kostenpflichtigen Anbieter anbinden (Regel 7). | Banken und Datendienste exportieren solche Formate; das Umbauen von Hand entfällt. |
+| E-158 | Fortschritt, Schnappschüsse, Einstellungen und Umschichtungen werden über eine gemeinsame Funktion geschrieben (`write_atomic`). Ist die Datei unter Windows gerade zum Lesen geöffnet, wartet sie kurz und versucht es erneut. | Fehler wie bisher übergehen. | Der Windows-Test zeigte es: Las die Oberfläche genau beim Speichern, ging die Meldung „fertig“ verloren. |
 
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen

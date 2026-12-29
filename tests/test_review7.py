@@ -30,7 +30,7 @@ from navigator.data.own import OwnFileError, aliases, read_own, save_upload
 from navigator.desktop import free_port
 from navigator.jobs import cli_command
 from navigator.monthly import MonthlyRun
-from navigator.paths import ProjectPaths
+from navigator.paths import ProjectPaths, write_atomic
 from navigator.regimes.compare import conviction, direction
 from navigator.reporting.views import CHAIN_VERSION, View, macro_advice, tested_with
 from navigator.settings import save_level, with_choice
@@ -256,3 +256,21 @@ def test_profile_change_keeps_captions_valid(project: ProjectPaths) -> None:
     at.sidebar.radio[0].set_value("Mein Profil").run()
     assert not at.exception
     assert "Gold" not in " ".join(at.radio(key="split_choice").proto.captions)
+
+
+def test_replacing_a_file_waits_for_readers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows sperrt eine Datei, solange sie gelesen wird: warten statt Meldung verlieren."""
+    real, tries = Path.replace, []
+
+    def busy(self: Path, target: Path) -> Path:
+        tries.append(1)
+        if len(tries) < 4:
+            raise PermissionError("gesperrt")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "replace", busy)
+    write_atomic(tmp_path / "progress.json", "fertig")
+    assert len(tries) == 4
+    assert (tmp_path / "progress.json").read_text("utf-8") == "fertig"

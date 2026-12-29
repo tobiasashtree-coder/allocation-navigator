@@ -34,6 +34,7 @@ from navigator.allocation.recommend import (
 )
 from navigator.config import AppConfig
 from navigator.formatting import de, pct, pp
+from navigator.paths import write_atomic
 from navigator.settings import profile_text
 
 log = logging.getLogger(__name__)
@@ -157,9 +158,7 @@ class View:
                 for k, v in self.tables.items()
             },
         }
-        draft = path.with_suffix(".tmp")  # erst vollständig schreiben, dann ersetzen
-        draft.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        draft.replace(path)
+        write_atomic(path, json.dumps(payload, ensure_ascii=False))
         return path
 
     @classmethod
