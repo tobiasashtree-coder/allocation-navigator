@@ -1,4 +1,4 @@
-"""Allokations-Navigator: Dashboard mit sieben Seiten (Spezifikation 9.4).
+"""Allokations-Navigator: Dashboard mit acht Seiten (Spezifikation 9.4).
 
 Start: ``navigator dashboard [--demo]``. Liest die Schnappschüsse von ``navigator monthly``
 (oder der Einzelbefehle). Vorn stehen Lage, Handlungsbedarf und empfohlene Gewichtung; Methode,
@@ -22,6 +22,7 @@ import streamlit as st
 from navigator import jobs
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
+from navigator.allocation.profile import expected_range, suggest_profile
 from navigator.allocation.recommend import month_end, variant_label
 from navigator.backtest.metrics import metrics_display
 from navigator.backtest.run import BASE, MAIN
@@ -42,9 +43,13 @@ from navigator.dashboard.data import (
     action_plan,
     agreement,
     choose_level,
+    choose_profile,
     context_from_env,
+    funds_table,
+    needs_recompute,
     parse_amounts,
     portfolio_frame,
+    recompute,
     regime_history,
     save_portfolio,
     scenario,
@@ -59,10 +64,11 @@ from navigator.reporting.views import (
     evidence_text,
     headline,
     latest_debt,
+    profile_statistics_table,
     strength_text,
     variant_probabilities,
 )
-from navigator.settings import level_variant
+from navigator.settings import check_exclusions, level_labels, level_variant
 
 COLORS = {**QUADRANT_COLORS, "financial_stress": GREY}
 LABELS = {**QUADRANT_LABELS, "financial_stress": "Finanzstress"}
@@ -158,12 +164,14 @@ def sidebar(ctx: Context) -> dict[str, Any]:
     target = cfg.base.outputs["target_weights"]
     main = str(cfg.base.outputs.get("main_variant", "ab"))
     currencies = ["EUR", "USD", "CHF", "GBP"]
+    start = split_level(main.removesuffix("+overlay"))[0]
+    start = start if start in METHODS else "ab"  # „Ohne“ ist eine Stufe, keine Methode
     box = st.sidebar.expander("Experteneinstellungen")
     box.caption("Für die normale Nutzung nicht nötig. Voreingestellt ist die Hauptempfehlung.")
     method = box.selectbox(
         "Methode",
         list(METHODS),
-        index=list(METHODS).index(split_level(main.removesuffix("+overlay"))[0]),
+        index=list(METHODS).index(start),
         format_func=lambda k: METHODS[k],
     )
     show_overlay = box.toggle(
@@ -196,7 +204,7 @@ def sidebar(ctx: Context) -> dict[str, Any]:
         os.kill(os.getpid(), signal.SIGTERM)
     return {
         "variant": main
-        if method == split_level(main)[0] and not show_overlay
+        if method == start and not show_overlay
         else f"{method}{'+overlay' if show_overlay else ''}",
         "changed": changed,
         "run": run,
@@ -221,7 +229,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     left, right = st.columns([1.35, 1], gap="large")
     with left:
         ui.hero(
-            f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}",
+            f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {profile_label(ctx)}",
             headline(rec, variant),
             str(v["situations"][variant]),
             evidence_text(ctx.view("backtest"), ctx.config, variant),
@@ -245,6 +253,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     failed = [k for k, ok in v["checks"][variant].items() if not ok]
     ui.facts(
         {
+            "Aktienanteil": pct(group_share(ctx, rec, variant, "Aktien")),
             "Anders verteilt als die Basis": pct(v["active_share"][variant]),
             "Stärke der Anpassung": pct(v["strength"][variant], 0),
             "Geschätzte Schwankung pro Jahr": pct(v["volatility"][variant]),
@@ -268,6 +277,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         st.error(str(exc))
     if amount:
         st.caption(f"Gerechnet mit {ui.thousands(amount, 2)} {currency}.")
+    funds, cost = funds_table(ctx, rec, variant)
     groups = {k: a.group for k, a in ctx.config.universe.assets.items()}
     st.html(ui.weights_table(allocation_table(rec, variant, amount), groups, currency))
     st.caption(
@@ -275,6 +285,18 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         "Pfeil = Veränderung zum Vormonat. Das Tool setzt eine Methode um; es ist keine "
         "Anlageberatung."
     )
+    with st.expander("Womit umsetzen? Ein Beispiel je Klasse"):
+        st.write(
+            "Ein in Deutschland handelbares Produkt je Klasse, wo möglich thesaurierend. Beispiele "
+            "und keine Empfehlung: Kosten, Handelbarkeit und Steuern vor dem Kauf selbst prüfen."
+        )
+        show(funds, {"Ziel %": 1}, key="funds_table")
+        if cost is not None:
+            st.caption(
+                f"Laufende Kosten dieser Mischung grob {de(cost, 2)} % pro Jahr (Angaben vom "
+                "29.12.2026). Im Backtest sind Fondskosten nur enthalten, wo echte Fonds als "
+                "Datenreihe dienen."
+            )
     for note in v["target_notes"][variant]:
         st.info(note)
     if not v.get("scenario") and first_step:
@@ -282,6 +304,8 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
 
 
 LEVEL_TEXT = {
+    "ohne": "Keine Verschiebung nach der Makrolage: Es gilt die Basis deines Profils. Im Rückblick "
+    "war das mindestens so gut.",
     "zurueckhaltend": "Nur deutliche und übereinstimmende Signale verschieben Gewichte. "
     "Voreinstellung.",
     "ausgewogen": "Unsicherheit bremst nur einmal statt zweimal. Im Durchschnitt der "
@@ -296,21 +320,21 @@ def level_choice(ctx: Context, rec: View, variant: str) -> bool:
     main = str(ctx.config.base.outputs["main_variant"])
     if variant != main:
         return False
-    known = levels(ctx.config)
-    current = split_level(main)[1] or next(iter(known))
+    known = level_labels(ctx.config)
+    current = next(k for k in known if level_variant(ctx.config, k) == main)
     st.html("<div style='height:.6rem'></div>")
     choice = st.segmented_control(
         "Makro-Einfluss",
         list(known),
         default=current,
-        format_func=lambda k: known[k].label,
+        format_func=lambda k: known[k],
         key=f"level_{current}",
         help="Wie stark die Sicht auf Wachstum und Inflation die Gewichte verschiebt. Die Wahl "
         "gilt auch für den Monatsbericht.",
     )
     st.caption(LEVEL_TEXT.get(current, ""))
     shares = rec.values["active_share"]
-    now = {known[k].label: shares.get(level_variant(ctx.config, k)) for k in known}
+    now = {known[k]: shares.get(level_variant(ctx.config, k)) for k in known if k != "ohne"}
     st.caption(
         "Zurzeit anders verteilt als die Basis: "
         + ", ".join(f"{k} {pct(x)}" for k, x in now.items() if x is not None)
@@ -341,6 +365,8 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
         for note in plan.notes:
             st.caption(note)
         moves = plan.table[plan.table["Aktion"] != "–"] if plan.needed else plan.table
+        assets = ctx.config.universe.assets
+        isin = {k: a.example.isin for k, a in assets.items() if a.example is not None}
         columns = {
             "Klasse": moves["Klasse"],
             "Aktion": moves["Aktion"],
@@ -349,10 +375,19 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
             "Ziel %": moves["Ziel"] * 100,
         }
         if "Betrag" in moves.columns:
-            columns[f"Betrag {currency}"] = moves["Betrag"]
+            columns[f"Betrag {currency}"] = moves["Betrag"].abs()
+        columns["Beispiel (ISIN)"] = [isin.get(str(k), "–") for k in moves.index]
         trades = pd.DataFrame(columns)
         if plan.needed:
             show(trades, {f"Betrag {currency}": 0}, key="trades_table")
+            st.download_button(
+                "Auftragsliste als Datei speichern",
+                trades.to_csv(index=False, sep=";", decimal=",", float_format="%.2f").encode(
+                    "utf-8-sig"
+                ),
+                file_name=f"Auftragsliste_{rec.values['asof']}.csv",
+                mime="text/csv",
+            )
         else:
             with st.expander("Vergleich Ist und Ziel"):
                 show(trades, {f"Betrag {currency}": 0}, key="trades_table")
@@ -382,6 +417,8 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
             total = float(amounts.sum())
             unit = "% (als Prozentwerte)" if abs(total - 100) < 0.5 else currency
             st.markdown(f"**Summe: {ui.thousands(total, 2)} {unit}**")
+            if unit == currency and 0 < total < 1000:
+                st.warning("Die Summe ist sehr klein. Stimmen die Beträge?")
         if st.button("Portfolio speichern", type="primary", disabled=amounts is None):
             try:
                 save_portfolio(ctx, frame.assign(Betrag=amounts))
@@ -687,13 +724,30 @@ def page_backtest(ctx: Context, variant: str) -> None:
         st.warning(OUTDATED.format(BACKTEST))
         start_button(ctx, "backtest", BACKTEST, "run_backtest")
         return
-    st.markdown(evidence_text(bt, ctx.config, variant))
     returns = bt.tables["returns"]
     returns.index = pd.to_datetime(returns.index)
     names = list(returns.columns)
     level = split_level(variant.partition("+")[0])[1]
     own = f"Einfluss: {levels(ctx.config)[level].label}" if level else MAIN
     default = [n for n in (BASE, own, "60/40 (EUR)") if n in names]
+    summary = bt.tables["metrics_test"]
+    st.markdown("### Das Wichtigste seit 2008")
+    ui.comparison(
+        [
+            (
+                {MAIN: "Mit Makro-Anpassung (Zurückhaltend)", own: "Mit Makro-Anpassung"}.get(n, n)
+                if n != BASE
+                else "Basis ohne Anpassung",
+                pct(summary.loc[n, "Rendite p. a."]),
+                pct(summary.loc[n, "Max. Drawdown"]),
+                pct(summary.loc[n, "Volatilität"]),
+            )
+            for n in default
+            if n in summary.index
+        ],
+        ("Rendite pro Jahr", "Größter Rückgang", "Schwankung"),
+    )
+    st.write(evidence_text(bt, ctx.config, variant))
     chosen = st.multiselect("Strategien im Diagramm", names, default=default)
     fig = go.Figure()
     for name in chosen:
@@ -717,13 +771,14 @@ def page_backtest(ctx: Context, variant: str) -> None:
     regimes = bt.tables["regimes"]["regime"]
     regimes.index = pd.to_datetime(regimes.index)
     ui.chart(regime_bands(regimes[regimes.index >= returns.index.min()], "Umfeld nach Methode A"))
+    st.markdown("### Einzelheiten für Fachleute")
     for title, key in (
         ("Prüfzeitraum ab 2008", "metrics_test"),
         ("Entwicklung bis 2007 (teils synthetische Daten)", "metrics_dev"),
         ("Gesamt", "metrics_all"),
     ):
-        st.markdown(f"**{title}**")
-        show(metrics_display(bt.tables[key]), index=True)
+        with st.expander(f"Kennzahlen: {title}"):
+            show(metrics_display(bt.tables[key]), index=True)
     st.caption(
         "„Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis. "
         "* = nicht umsetzbar."
@@ -731,6 +786,7 @@ def page_backtest(ctx: Context, variant: str) -> None:
     v = bt.values
     placebo = bt.tables["placebo"]
     if not placebo.empty:
+        box = st.expander("Zufallstest")
         reference = float(v["reference"]["IR"])
         hist = go.Figure(go.Histogram(x=placebo["IR"], nbinsx=40, marker_color=BLUE))
         hist.add_vline(
@@ -743,12 +799,14 @@ def page_backtest(ctx: Context, variant: str) -> None:
             margin={"t": 40},
             bargap=0.05,
         )
-        ui.chart(hist)
-    st.markdown(f"**Deflated Sharpe** {de(v['deflated'], 3)} bei {v['n_trials']} Varianten.")
-    st.caption(
-        "Prüft nur, ob die Strategie eine Überrendite gegenüber Cash hatte, nicht ob sie besser "
-        "als die Basis war. Dafür steht der Zufallstest."
-    )
+        with box:
+            ui.chart(hist)
+    with st.expander("Deflated Sharpe Ratio"):
+        st.write(f"{de(v['deflated'], 3)} bei {v['n_trials']} Varianten.")
+        st.caption(
+            "Prüft nur, ob die Strategie eine Überrendite gegenüber Cash hatte, nicht ob sie "
+            "besser als die Basis war. Dafür steht der Zufallstest."
+        )
     level_tests, influence = bt.tables.get("levels"), bt.tables.get("influence")
     if level_tests is not None and not level_tests.empty:
         st.markdown("### Makro-Einfluss: Stufen im Vergleich")
@@ -759,16 +817,22 @@ def page_backtest(ctx: Context, variant: str) -> None:
         )
         show(level_display(level_tests), {"Sharpe": 2, "Sharpe ab 2008": 2, "p-Wert": 2}, True)
     if influence is not None and not influence.empty:
-        st.markdown("**Wo der Makro-Einfluss verloren geht (umgeschichteter Anteil)**")
-        show(influence, 1, index=True)
-    st.markdown("**Sensitivität (Parameter ±50 %)**")
-    show(metrics_display(bt.tables["sensitivity"]))
+        with st.expander("Wo der Makro-Einfluss verloren geht (umgeschichteter Anteil)"):
+            show(influence, 1, index=True)
+    with st.expander("Sensitivität (Parameter ±50 %)"):
+        show(metrics_display(bt.tables["sensitivity"]))
 
 
 def page_data(ctx: Context) -> None:
     from navigator.data.providers.private_infra import PrivateInfraStore
 
     page_title("Daten und Qualität", "Herkunft, Alter und Prüfung aller verwendeten Reihen.")
+    st.info(
+        "Nutzungsrechte: Mehrere Quellen (unter anderem Yahoo Finance, Tiingo und einzelne Reihen "
+        "bei FRED) sind nur für die private, nicht gewerbliche Nutzung frei. Ein Family Office "
+        "oder eine Stiftung sollte die Bedingungen vor dem Einsatz klären. Es werden nur Daten "
+        "auf diesem Rechner gespeichert."
+    )
     report = ctx.markdown("validation_latest.md")
     if report:
         head, *sections = report.split("\n## ")
@@ -795,6 +859,133 @@ def page_data(ctx: Context) -> None:
         if cols[2].button("Verwerfen", key=f"no-{value.id}"):
             store.set_status(value.id, "rejected")
             st.rerun()
+
+
+def profile_label(ctx: Context) -> str:
+    """Name des Anlegerprofils, mit Hinweis auf Ausschlüsse."""
+    base = ctx.config.base
+    out = base.chosen_profile.label
+    if base.exclude:
+        out += " ohne " + ", ".join(ctx.config.universe.assets[a].name for a in base.exclude)
+    return out
+
+
+def group_share(ctx: Context, rec: View, variant: str, group: str) -> float:
+    """Zielgewicht einer Gruppe, zum Beispiel aller Aktien."""
+    weights = rec.tables["targets"][variant].fillna(0.0)
+    assets = ctx.config.universe.assets
+    return float(sum(w for a, w in weights.items() if assets[str(a)].group == group))
+
+
+def page_profile(ctx: Context, rec: View | None) -> None:
+    """Anlegerprofil: Fragen, Vorschlag, Vergleich, Ausschlüsse."""
+    page_title(
+        "Mein Profil",
+        "Wie viel Schwankung passt zu dir? Drei Angaben ergeben einen Vorschlag. Entscheiden "
+        "musst du selbst.",
+    )
+    profiles = ctx.config.base.profiles
+    history = profile_statistics_table(ctx.view("backtest"))
+    recent = profile_statistics_table(ctx.view("backtest"), "ab 2008")
+    cash = float("nan") if rec is None else float(rec.values.get("cash_rate") or float("nan"))
+    columns = st.columns(3, gap="large")
+    loss = columns[0].select_slider(
+        "Welchen Rückgang hältst du aus, ohne zu verkaufen?",
+        [5, 10, 15, 20, 25, 30, 40, 50, 60],
+        value=15,
+        format_func=lambda x: f"{x} %",
+        key="q_loss",
+    )
+    wanted = columns[1].slider(
+        "Welche Rendite brauchst du pro Jahr?", 0.0, 10.0, 4.0, 0.5, format="%.1f %%", key="q_ret"
+    )
+    years = columns[2].select_slider(
+        "Wie viele Jahre kann das Geld liegen bleiben?",
+        [1, 3, 5, 8, 12, 20],
+        value=8,
+        key="q_years",
+    )
+    if history.empty:
+        st.info("Kennzahlen je Profil liegen nach dem ersten Backtest vor.")
+        proposal = None
+    else:
+        proposal = suggest_profile(ctx.config, history, loss / 100, wanted / 100, years, cash)
+        if proposal.profile is None:
+            st.warning(proposal.conflict)
+        else:
+            chosen = profiles[proposal.profile]
+            st.success(f"Vorschlag: **{chosen.label}** ({chosen.text}).")
+            if proposal.conflict:
+                st.warning(proposal.conflict)
+        for reason in proposal.reasons:
+            st.caption(reason)
+        st.markdown("### Die Profile im Vergleich")
+        ui.comparison(
+            [
+                (
+                    f"{p.label}: {p.text}",
+                    *(
+                        " bis ".join(
+                            de(x * 100, 1)
+                            for x in expected_range(
+                                float(history.loc[k, "Vorsprung vor Geldmarkt"]), cash
+                            )
+                        )
+                        + " %",
+                        pct(history.loc[k, "Größter Verlust"], 0),
+                        f"{int(history.loc[k, 'Längste Durststrecke (Monate)']) / 12:.0f} Jahre",
+                        pct(recent.loc[k, "Rendite p. a."]),
+                        f"{p.min_years} Jahre",
+                    ),
+                )
+                for k, p in profiles.items()
+                if k in history.index
+            ],
+            (
+                "Grobe Erwartung pro Jahr",
+                "Größter Rückgang seit 1973",
+                "Längste Durststrecke",
+                "Rendite pro Jahr seit 2008",
+                "Mindestdauer",
+            ),
+        )
+        st.caption(
+            "Rückblick ohne Makro-Anpassung, in Euro, nach Handelskosten, vor Steuern; vor 2000 "
+            "teils aus Ersatzreihen. „Grobe Erwartung“ ist der heutige Geldmarktzins plus der "
+            "halbe bis ganze frühere Vorsprung. Beim Vorschlag wird der größte Rückgang um ein "
+            "Viertel erhöht, weil die Zukunft schlechter sein kann. Das ist keine Prüfung, ob "
+            "eine Anlage für dich geeignet ist."
+        )
+    st.markdown("### Festlegen")
+    keys = list(profiles)
+    picked = st.radio(
+        "Profil",
+        keys,
+        index=keys.index(ctx.config.base.profile),
+        format_func=lambda k: f"{profiles[k].label}: {profiles[k].text}",
+        key="profile_choice",
+    )
+    names = {k: a.name for k, a in ctx.config.universe.assets.items()}
+    options = [a for a in ctx.config.universe.enabled_assets() if a != "cash"]
+    exclude = st.multiselect(
+        "Diese Anlagen will oder darf ich nicht halten (Anlagerichtlinie)",
+        options,
+        default=ctx.config.base.exclude,
+        format_func=lambda a: names[a],
+        placeholder="nichts ausgeschlossen",
+        key="exclude_choice",
+    )
+    problem = check_exclusions(ctx.config, str(picked), exclude)
+    if problem:
+        st.error(problem)
+    same = picked == ctx.config.base.profile and set(exclude) == set(ctx.config.base.exclude)
+    if st.button("Profil übernehmen", type="primary", disabled=same or problem is not None):
+        with st.spinner("Empfehlung wird neu gerechnet …"):
+            choose_profile(ctx, str(picked), exclude)
+        st.session_state["setup_note"] = (
+            "Profil übernommen. Die Übersicht zeigt die neue Aufteilung."
+        )
+        st.rerun()
 
 
 def page_explain() -> None:
@@ -834,9 +1025,10 @@ def page_explain() -> None:
     )
 
 
-OVERVIEW, EXPLAIN = "Übersicht", "So funktioniert es"
+OVERVIEW, PROFILE, EXPLAIN = "Übersicht", "Mein Profil", "So funktioniert es"
 PAGES = [
     OVERVIEW,
+    PROFILE,
     "Umfeld",
     "Wie die Gewichte entstehen",
     "Schuldenzyklus",
@@ -872,7 +1064,7 @@ def main() -> None:
         )
     job_banner(ctx)
     busy = (job := jobs.current()) is not None and job.running
-    needs_result = page not in ("Daten", EXPLAIN)
+    needs_result = page not in ("Daten", EXPLAIN, PROFILE)
     if rec is not None and not rec.current:
         if needs_result:
             st.warning(OUTDATED.format(START))
@@ -901,7 +1093,15 @@ def main() -> None:
             f"„{variant_label(str(rec.values['main']))}“."
         )
         variant = str(rec.values["main"])
-    if page == OVERVIEW:
+    if rec is not None and not rec.values.get("scenario") and needs_recompute(ctx, rec):
+        st.warning("Das Ergebnis gehört noch zu einem anderen Anlegerprofil.")
+        if st.button("Mit meinem Profil neu rechnen", type="primary"):
+            with st.spinner("Empfehlung wird gerechnet …"):
+                recompute(ctx)
+            st.rerun()
+    if page == PROFILE:
+        page_profile(ctx, rec)
+    elif page == OVERVIEW:
         page_overview(ctx, rec, variant)
     elif page == "Umfeld":
         page_regime(ctx, rec, variant)

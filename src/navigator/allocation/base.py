@@ -155,4 +155,50 @@ def equal_weight_base(returns: pd.DataFrame, config: AppConfig) -> BaseAllocatio
     return BaseAllocation(weights, cov, delta, pd.Series(dtype="float64"), {})
 
 
+def usable(returns: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
+    """Renditen ohne die Klassen, die der Anleger ausgeschlossen hat."""
+    return returns.drop(columns=[a for a in config.base.exclude if a in returns.columns])
+
+
+def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
+    """Mischt die Basis nach dem Anlegerprofil mit weltweiten Aktien oder Geldmarkt (E-116).
+
+    Der Geldmarkt geht ohne Risiko in die Kovarianz ein. Fehlen Aktienklassen (Historie,
+    Ausschluss), übernehmen die übrigen ihren Anteil; fehlen alle, übernimmt die Basis.
+    """
+    profile = config.base.chosen_profile
+    weights, cov = core.weights.copy(), core.cov
+    mix = pd.Series(config.base.equity_mix, dtype="float64")
+    mix = mix[mix.index.isin(cov.index)]
+    equity = profile.equity if mix.sum() > 0 else 0.0
+    weights = weights * (1.0 - equity - profile.cash)
+    if equity > 0:
+        weights = weights.add(equity * mix / mix.sum(), fill_value=0.0).reindex(cov.index)
+    if profile.cash > 0:
+        weights["cash"] = profile.cash
+        cov = cov.reindex(index=weights.index, columns=weights.index, fill_value=0.0)
+    return BaseAllocation(weights, cov, core.shrinkage, core.basket_weights, core.basket_members)
+
+
+def without_cash(base: BaseAllocation) -> BaseAllocation:
+    """Risikoanlagen allein, auf 100 % gebracht (für Gegenproben mit einem Optimierer)."""
+    if "cash" not in base.cov.index:
+        return base
+    weights = base.weights.drop("cash")
+    return BaseAllocation(
+        weights / weights.sum(),
+        base.cov.drop(index="cash", columns="cash"),
+        base.shrinkage,
+        base.basket_weights,
+        base.basket_members,
+    )
+
+
+def profile_base(
+    returns: pd.DataFrame, config: AppConfig, method: str = "risk_parity"
+) -> BaseAllocation:
+    """Basis samt Ausschlüssen und Anlegerprofil: Ausgangspunkt jeder Empfehlung."""
+    return with_profile(BASE_METHODS[method](usable(returns, config), config), config)
+
+
 BASE_METHODS = {"risk_parity": base_allocation, "equal_weight": equal_weight_base}

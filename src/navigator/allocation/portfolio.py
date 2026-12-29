@@ -160,6 +160,24 @@ def _quarter_end(asof: pd.Timestamp) -> pd.Timestamp:
     return asof + pd.offsets.QuarterEnd(0)
 
 
+def drop_small_trades(
+    delta: np.ndarray, current: np.ndarray, caps: np.ndarray, minimum: float
+) -> np.ndarray:
+    """Lässt Aufträge unter ``minimum`` weg und gleicht Käufe und Verkäufe wieder aus (E-117).
+
+    Die größere Seite wird anteilig gekürzt; dadurch entfernt sich keine Klasse von ihrem Ziel.
+    Verkäufe über einer Obergrenze bleiben immer. Bliebe eine Seite leer, gilt der volle Plan.
+    """
+    forced = (current > caps + 1e-9) & (delta < 0)
+    keep = (np.abs(delta) >= minimum) | forced
+    out = np.where(keep, delta, 0.0)
+    buys, sells = float(out[out > 0].sum()), float(-out[out < 0].sum())
+    if buys <= 1e-12 or sells <= 1e-12:
+        return delta
+    volume = min(buys, sells)
+    return np.asarray(np.where(out > 0, out * volume / buys, out * volume / sells))
+
+
 def trade_plan(
     portfolio: Portfolio, target: pd.Series, config: AppConfig, asof: pd.Timestamp
 ) -> TradePlan:
@@ -173,7 +191,10 @@ def trade_plan(
     is_cash = np.array([a == "cash" for a in assets])
     caps = caps_array(config, assets)
     new = rebalance_core(cur, tgt, caps, band, limit, is_cash)
-    delta = new - cur
+    small = drop_small_trades(new - cur, cur, caps, float(out.get("min_trade_pp", 0.0)) / 100.0)
+    dropped = int(((np.abs(new - cur) > 5e-5) & (np.abs(small) <= 5e-5)).sum())
+    unbounded, new = new, cur + small
+    delta = small
     # Umschlaggrenze aktiv? Vergleich mit dem unbeschränkten Schritt.
     full = rebalance_core(cur, tgt, caps, band, 0.0, is_cash)
     names = {k: a.name for k, a in config.universe.assets.items()}
@@ -195,11 +216,19 @@ def trade_plan(
     needed = bool((np.abs(delta) > 5e-5).any())
     sells = float(np.where((delta < 0) & ~is_cash, -delta, 0.0).sum())
     notes = []
-    if needed and not np.allclose(full, new, atol=1e-9):
+    if needed and not np.allclose(full, unbounded, atol=1e-9):
         notes.append(
             f"Die Umschlaggrenze ({pct(limit, 0)} je Quartal) greift: erster Schritt Richtung "
             "Ziel, der Rest folgt in den nächsten Quartalen."
         )
+    if needed and dropped:
+        notes.append(
+            f"{dropped} kleine Anpassungen unter {de(float(out['min_trade_pp']))} Prozentpunkten "
+            "sind weggelassen; die übrigen Aufträge gleichen sich aus."
+        )
+    # Reihenfolge der Ausführung: erst verkaufen, dann kaufen, jeweils das Größte zuerst
+    order = np.lexsort((-np.abs(delta), delta > 5e-5, np.abs(delta) <= 5e-5))
+    table = table.iloc[order]
     largest = float(np.abs(tgt - cur).max())
     due = _quarter_end(asof)
     if not needed:

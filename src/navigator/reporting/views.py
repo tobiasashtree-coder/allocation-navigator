@@ -25,12 +25,14 @@ from navigator.allocation.chain import (
     tilt_limits,
 )
 from navigator.allocation.influence import levels, split_level
-from navigator.allocation.recommend import Recommendation
+from navigator.allocation.recommend import BASE_ONLY, Recommendation
 from navigator.config import AppConfig
 from navigator.formatting import de
 
 SNAPSHOT_DIR = "snapshot"
 REFERENCE_DATE = "28.12.2026"
+DEFAULT_PROFILE = "ausgeglichen"
+REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {"gesamt": {}, "ab 2008": {}}
 REFERENCE_P = {"zurueckhaltend": 0.63, "ausgewogen": 0.63, "stark": 0.45}
 """p-Werte mit echten Daten, siehe ``docs/checkpoints/Makro-Einfluss-2026-12-28.md``."""
 CHAIN_VERSION = 2
@@ -48,8 +50,8 @@ class View:
     @property
     def current(self) -> bool:
         """Stammt der Schnappschuss aus der heutigen Fassung der Empfehlungskette?"""
-        if self.kind == "recommend" and "strength" not in self.values:
-            return False  # vor den Stufen des Makro-Einflusses (E-109)
+        if self.kind == "recommend" and "profile" not in self.values:
+            return False  # vor den Anlegerprofilen (E-116)
         return int(self.values.get("chain_version", 1)) == CHAIN_VERSION
 
     def save(self, path: Path) -> Path:
@@ -129,7 +131,9 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
         "conviction": rec.conviction,
         "strength": {k: v.conviction for k, v in variants.items()},
         "situations": {
-            k: situation_text(
+            k: "Die Makro-Anpassung ist ausgeschaltet, es gilt die Basis deines Profils."
+            if k == BASE_ONLY
+            else situation_text(
                 v.probs if split_level(k)[1] else rec.probs.get("a"),
                 rec.probs.get("b"),
                 v.conviction if split_level(k)[1] else rec.conviction,
@@ -137,6 +141,9 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
             )
             for k, v in variants.items()
         },
+        "profile": config.base.profile,
+        "exclude": sorted(config.base.exclude),
+        "cash_rate": rec.cash_rate,
         "base_volatility": rec.base.volatility(),
         "currency_risk": rec.currency_risk,
         "exposure": rec.exposure,
@@ -166,6 +173,7 @@ def backtest_view(result: Any, config: AppConfig) -> View:
         "placebo": result.placebo,
         "levels": result.level_tests,
         "influence": result.influence,
+        "profiles": result.profiles.reset_index(),
         "regimes": result.regimes.rename("regime").to_frame().rename_axis("date"),
     }
     values = {
@@ -178,6 +186,7 @@ def backtest_view(result: Any, config: AppConfig) -> View:
         "reference": result.reference,
         "deflated": result.deflated,
         "n_trials": result.n_trials,
+        "profile": config.base.profile,
         "start": str(result.start.date()),
         "config_hash": config.config_hash,
     }
@@ -218,6 +227,11 @@ def latest_debt(history: pd.DataFrame) -> pd.DataFrame:
 def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab") -> str:
     """Ein Satz dazu, ob der Mehrwert der Regime-Steuerung belegt ist (je Stufe, E-109)."""
     method = split_level(variant.partition("+")[0])[0]
+    if variant == BASE_ONLY:
+        return (
+            "Backtest: Die Basis allein war seit 2008 mindestens so gut wie mit Makro-Anpassung "
+            f"(Referenzlauf vom {REFERENCE_DATE})."
+        )
     if "+" in variant or method != "ab":
         return (
             "Backtest: Für diese Variante gibt es keinen eigenen Zufallstest; ein Mehrwert ist "
@@ -238,6 +252,9 @@ def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab")
             own = backtest.values["placebo_p"]
     p = float(REFERENCE_P.get(level, float("nan")) if own is None else own)
     source = f"Referenzlauf vom {REFERENCE_DATE}, " if own is None else ""
+    tested = DEFAULT_PROFILE if own is None or backtest is None else backtest.values.get("profile")
+    if tested != config.base.profile and tested in config.base.profiles:
+        source += f"geprüft mit dem Profil {config.base.profiles[str(tested)].label}, "
     if p < 0.05:
         return (
             f"Backtest: Das Timing der Anpassung war besser als Zufall ({source}p-Wert {de(p, 2)})."
@@ -248,8 +265,19 @@ def evidence_text(backtest: View | None, config: AppConfig, variant: str = "ab")
     )
 
 
+def profile_statistics_table(backtest: View | None, period: str = "gesamt") -> pd.DataFrame:
+    """Kennzahlen je Anlegerprofil: eigener Backtest, sonst Referenzlauf."""
+    if backtest is not None and backtest.current and not backtest.tables["profiles"].empty:
+        table = backtest.tables["profiles"]
+        part = table[(table["Strategie"] == "Basis (statisch)") & (table["Zeitraum"] == period)]
+        return part.set_index("Profil").drop(columns=["Strategie", "Zeitraum"])
+    return pd.DataFrame.from_dict(REFERENCE_PROFILES[period], orient="index")
+
+
 def headline(view: View, variant: str) -> str:
     """Die Empfehlung in einem Satz: was mehr, was weniger als in der Basis."""
+    if variant == BASE_ONLY:
+        return "Die Basis halten"
     table = allocation_table(view, variant)
     active = table["Abweichung Pp."].round(1)
     up = table.loc[active[active >= 1.0].sort_values(ascending=False).index, "Klasse"]
@@ -297,6 +325,8 @@ def variant_probabilities(view: View, variant: str) -> pd.Series:
 def strength_text(view: View, variant: str) -> str:
     """Ein Satz zur Stärke der Anpassung; die Bedeutung hängt von der Stufe ab."""
     strength = float(view.values["strength"][variant])
+    if variant == BASE_ONLY:
+        return "Die Makro-Anpassung ist ausgeschaltet."
     if split_level(variant.partition("+")[0])[1]:
         return (
             f"Stärke der Anpassung: {de(strength * 100, 0)} %. Verglichen werden die Anlagen, die "

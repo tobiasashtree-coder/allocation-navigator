@@ -15,7 +15,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from navigator.allocation.base import BASE_METHODS, BaseAllocation, risk_contributions
+from navigator.allocation.base import (
+    BaseAllocation,
+    profile_base,
+    risk_contributions,
+    without_cash,
+)
 from navigator.allocation.chain import (
     CONVICTION_NOTE,
     QUADRANT_LABELS,
@@ -51,10 +56,14 @@ from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
 from navigator.runlog import utc_now, write_run
 
+BASE_ONLY = "basis"
+"""Variante ohne Makro-Anpassung: Ziel = Basis des Anlegerprofils."""
+
 VARIANT_LABELS = {
     "ab": "A mit Bestätigung durch B",
     "a": "nur Methode A",
     "b": "nur Methode B",
+    BASE_ONLY: "Basis ohne Makro-Anpassung",
 }
 
 
@@ -135,6 +144,7 @@ class Recommendation:
     currency_risk: float
     exposure: dict[str, float]
     trades: TradePlan | None = None
+    cash_rate: float = float("nan")  # Geldmarkt in Basiswährung, pro Jahr, letzte 3 Monate
     notes: list[str] = field(default_factory=list)
 
 
@@ -250,7 +260,7 @@ def run_recommendation(
     """
     returns = returns[returns.index <= asof]
     effect = effect[effect.index <= asof]
-    base = BASE_METHODS[base_method](returns, config)
+    base = profile_base(returns, config, base_method)
     assets = list(base.cov.index)
     notes: list[str] = []
     probs = {m: probabilities_at(f, asof) for m, f in probabilities.items()}
@@ -275,6 +285,13 @@ def run_recommendation(
             variants[name] = Variant(
                 name, p, strength, target, light, old, explain(target, light, p, config, ov)
             )
+    if "ab" in variants:
+        p = variants["ab"].probs
+        target = build_target(base, config, p, 0.0)
+        light = lights(target, config)
+        variants[BASE_ONLY] = Variant(
+            BASE_ONLY, p, 0.0, target, light, light, explain(target, light, p, config, None)
+        )
     if scores is not None and "ab" in variants:
         b_frame = probabilities.get("b", pd.DataFrame())
         for level in list(levels(config).values())[1:]:
@@ -296,7 +313,8 @@ def run_recommendation(
     main = main_variant(config, variants)
     chosen = variants[main]
     # Diagnose: Annahme gegen Historie, Black-Litterman-Optimierer mit Resampling
-    excess = excess_returns(returns)[assets]
+    excess = excess_returns(returns)[[a for a in assets if a != "cash"]]
+    assets = list(excess.columns)
     hist, counts = historical_regime_returns(excess, regimes[regimes.index <= asof])
     assumption = assumption_returns(config, assets)
     sims = int(
@@ -305,11 +323,12 @@ def run_recommendation(
         else config.base.outputs.get("diagnosis", {}).get("resampling_simulations", 200)
     )
     check = None
-    if sims > 0:
+    if sims > 0 and main != BASE_ONLY:
+        risky = without_cash(base)
         table, _ = james_stein(hist, counts, assumption, excess.var())
         p = chosen.probs / chosen.probs.sum()
-        bl = black_litterman(base, config, table[list(QUADRANTS)] @ p, chosen.conviction, None)
-        check = optimizer_check(bl, base, config, sims)
+        bl = black_litterman(risky, config, table[list(QUADRANTS)] @ p, chosen.conviction, None)
+        check = optimizer_check(bl, risky, config, sims)
     cur_table, cur_risk, exposure = currency_view(returns, effect, chosen.target.weights, config)
     trades = (
         None if portfolio is None else trade_plan(portfolio, chosen.target.weights, config, asof)
@@ -332,6 +351,9 @@ def run_recommendation(
         currency_risk=cur_risk,
         exposure=exposure,
         trades=trades,
+        cash_rate=float(returns["cash"].iloc[-3:].mean() * 12)
+        if "cash" in returns.columns
+        else float("nan"),
         notes=notes,
     )
 
@@ -566,7 +588,7 @@ def load_and_recommend(
     probs_b = cmp.b.probs.rename(columns={q: f"p_{q}" for q in QUADRANTS})
     overlay = None
     if with_overlay:
-        base = BASE_METHODS[base_method](universe.returns[universe.returns.index <= end], config)
+        base = profile_base(universe.returns[universe.returns.index <= end], config, base_method)
         debt = ready.debt or run_debt(config, paths, end, with_overlay=False)
         overlay = apply_overlay(base.weights, config, debt.measured(), debt.scores())
     return run_recommendation(

@@ -220,7 +220,7 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     g = lambda name: _get(data, name)  # noqa: E731
     out: dict[str, pd.Series] = {}
 
-    debt = _chain(g("debt_fm"), g("debt_weo"), g("debt_fpp"), g("jst_debtgdp"))
+    debt = _chain(g("debt_fm"), g("debt_weo"), g("debt_fred"), g("debt_fpp"), g("jst_debtgdp"))
     out["debt_gdp"] = debt
     out["debt_change_5y"] = _change(debt, 5) if not debt.empty else debt
 
@@ -234,10 +234,13 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     nominal_growth = None
     if growth_weo is not None and inflation is not None:
         nominal_growth = (((1 + growth_weo / 100) * (1 + inflation / 100) - 1) * 100).dropna()
+    national_gdp = g("gdp_nominal")  # Ersatz ohne IMF (E-119)
+    national_growth = _pct_change(national_gdp, 1) if national_gdp is not None else None
     jst_gdp = g("jst_gdp")
     jst_growth = _pct_change(jst_gdp, 1) if jst_gdp is not None else None
     rg = _chain(
         _sub(g("long_rate"), nominal_growth),
+        _sub(g("long_rate"), national_growth),
         _sub(g("real_rate_fpp"), g("real_growth_fpp")),
         _sub(g("jst_ltrate"), jst_growth),
     )

@@ -104,6 +104,9 @@ score:
     real_growth_fpp: {source: imf, symbol: "rgc/{iso3}", historical: true}
     real_growth_weo: {source: imf, symbol: "NGDP_RPCH/{iso3}"}
     inflation_weo: {source: imf, symbol: "PCPIPCH/{iso3}"}
+    # Ersatz, wenn der IMF nicht erreichbar ist (E-119): dieselben WEO-Daten über FRED,
+    # nominales BIP von Eurostat, ONS, BEA und Cabinet Office über FRED.
+    debt_fred: {source: fred, symbol: "GGGDTA{iso2}A188N", note: "WEO über FRED, Bruttoschulden % BIP"}
     # ---------------------------------------------------------- Zinsen, Notenbank (FRED)
     long_rate:
       source: fred
@@ -138,11 +141,11 @@ score:
       note: Bank of Japan, Bilanzsumme (Einheit im Lauf geprüft, siehe Bericht)
     gdp_nominal:
       source: fred
-      symbols_by_country: {US: GDP, JP: JPNNGDP}
-      countries: [US, JP]
+      symbols_by_country: {US: GDP, JP: JPNNGDP, DE: CPMNACSCAB1GQDE, FR: CPMNACSCAB1GQFR, IT: CPMNACSCAB1GQIT, GB: UKNGDP}
+      countries: [US, JP, DE, FR, IT, GB]
       frequency: Q
       publication_lag: {months: 1}
-      note: Nominales BIP in Mrd. Landeswährung, Jahresrate (Einheit im Lauf geprüft)
+      note: Nominales BIP; USA und Japan in Mrd. als Jahresrate, übrige Länder nur für das Wachstum
     # ---------------------------------------------------------- BIS
     credit_gap: {source: bis, symbol: "WS_CREDIT_GAP/Q.{iso2}.P.A.C", frequency: Q, aggregate: last, publication_lag: {months: 6}}
     dsr: {source: bis, symbol: "WS_DSR/Q.{iso2}.P", frequency: Q, publication_lag: {months: 6}}

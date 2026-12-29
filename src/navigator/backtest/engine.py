@@ -15,7 +15,13 @@ import cvxpy as cp
 import numpy as np
 import pandas as pd
 
-from navigator.allocation.base import BaseAllocation, base_allocation, covariance
+from navigator.allocation.base import (
+    BaseAllocation,
+    base_allocation,
+    covariance,
+    usable,
+    with_profile,
+)
 from navigator.allocation.chain import (
     caps_array,
     expectation_matrix,
@@ -160,6 +166,7 @@ class Decider:
         self.scale = float(out["tilts"].get("scale", 1.0))
         self.te_max = float(out["target_weights"].get("tracking_error_max", 0.03))
         self._base: dict[pd.Timestamp, BaseAllocation] = {}
+        self._core: dict[pd.Timestamp, BaseAllocation] = {}  # vor dem Anlegerprofil
         self._frames: dict[pd.Timestamp, _Frame] = {}
         self._level_probs: dict[bool, pd.DataFrame] = {}
         # E-80: die manuelle Einschätzung stammt von 2026 und wäre früher Look-ahead
@@ -171,7 +178,11 @@ class Decider:
 
     def base(self, t: pd.Timestamp) -> BaseAllocation:
         if t not in self._base:
-            self._base[t] = base_allocation(self.known_returns(t), self.config)
+            if t not in self._core:
+                self._core[t] = base_allocation(
+                    usable(self.known_returns(t), self.config), self.config
+                )
+            self._base[t] = with_profile(self._core[t], self.config)
         return self._base[t]
 
     def frame(self, t: pd.Timestamp) -> _Frame:

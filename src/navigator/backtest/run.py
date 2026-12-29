@@ -13,6 +13,7 @@ import pandas as pd
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import Level, levels
 from navigator.allocation.overlay import asset_cap
+from navigator.allocation.profile import profile_statistics
 from navigator.backtest.engine import (
     Decider,
     Inputs,
@@ -26,7 +27,7 @@ from navigator.backtest.engine import (
 from navigator.backtest.metrics import deflated_sharpe, metrics, metrics_display
 from navigator.config import AppConfig
 from navigator.data.validate import markdown_table
-from navigator.formatting import de
+from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
 from navigator.reporting.html import render_html
 from navigator.runlog import utc_now, write_run
@@ -61,6 +62,7 @@ class BacktestResult:
     influence: pd.DataFrame = field(default_factory=pd.DataFrame)  # Verlust je Rechenschritt
     level_tests: pd.DataFrame = field(default_factory=pd.DataFrame)  # Stufen mit Placebo
     dispersion: dict[str, float] = field(default_factory=dict)
+    profiles: pd.DataFrame = field(default_factory=pd.DataFrame)  # Anlegerprofile (E-116)
 
     def p_value(self, column: str) -> float:
         """Anteil der Placebo-Folgen mit mindestens so gutem Wert wie die echte Strategie."""
@@ -187,6 +189,21 @@ def run_backtest(
             for signal in _placebo_signals(decider, dates, n_placebo, int(bt.placebo["seed"]))
         ]
     )
+    rows_by_profile = {}
+    for key, profile in config.base.profiles.items():
+        custom = config.model_copy(deep=True)
+        custom.base.profile = key
+        d = Decider(custom, inputs)
+        d._core = decider._core  # die Risikoparität ist für alle Profile dieselbe
+        for tilt, fn in (("", d.static_base), (MAIN, d.regime("ab", False))):
+            r = run(profile.label, fn, cfg=custom).returns
+            for period, part in (("gesamt", r), ("ab 2008", r[r.index >= test_start])):
+                rows_by_profile[(key, tilt or BASE, period)] = profile_statistics(part, cash)
+    if rows_by_profile:
+        result.profiles = pd.DataFrame.from_dict(rows_by_profile, orient="index")
+        result.profiles.index = pd.MultiIndex.from_tuples(
+            list(rows_by_profile), names=["Profil", "Strategie", "Zeitraum"]
+        )
     extra: list[pd.Series] = []
     if not inputs.scores.empty:
         result.influence = influence_table(decider, dates)
@@ -347,6 +364,38 @@ def _placebo_signals(
 
 
 # --------------------------------------------------------------------- Bericht
+def profiles_display(profiles: pd.DataFrame, period: str, strategy: str = BASE) -> pd.DataFrame:
+    """Kennzahlen je Anlegerprofil als lesbare Tabelle."""
+    if profiles.empty:
+        return pd.DataFrame()
+    part = profiles.xs((strategy, period), level=("Strategie", "Zeitraum"))
+    out = pd.DataFrame(index=part.index)
+    for column in part.columns:
+        if column.startswith("Längste"):
+            out[column] = [de(v, 0) for v in part[column]]
+        else:
+            out[column] = [pct(v) for v in part[column]]
+    return out
+
+
+def _profile_lines(config: AppConfig, result: BacktestResult) -> list[str]:
+    if result.profiles.empty:
+        return []
+    names = {k: f"{p.label} ({p.text})" for k, p in config.base.profiles.items()}
+    lines = [
+        "## Anlegerprofile",
+        "",
+        "Feste Mischungen aus Basis, Aktien weltweit und Geldmarkt (E-116), nach Kosten, je "
+        "Zeitraum ohne und mit Makro-Anpassung (Stufe Zurückhaltend).",
+        "",
+    ]
+    for period in ("gesamt", "ab 2008"):
+        for strategy, label in ((BASE, "ohne Anpassung"), (MAIN, "mit Anpassung")):
+            table = profiles_display(result.profiles, period, strategy).rename(index=names)
+            lines += [f"**{period}, {label}**", "", markdown_table(table, "{}")]
+    return lines
+
+
 def _influence_lines(result: BacktestResult) -> list[str]:
     if result.influence.empty:
         return []
@@ -521,6 +570,7 @@ def write_report(
         "p-Wert unter 0,05 hieße: Das Timing ist besser als Zufall.",
         "",
         markdown_table(placebo, "{:.3f}"),
+        *_profile_lines(config, result),
         *_influence_lines(result),
         f"## Sensitivität (Parameter ±50 %, „{MAIN}“)",
         "",

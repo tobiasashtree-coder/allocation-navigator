@@ -1,7 +1,8 @@
 """Einstellungen des Nutzers, getrennt von der Konfiguration (``einstellungen.json``).
 
-Zurzeit nur die Stufe des Makro-Einflusses (E-109). Die Datei liegt im Datenordner; Updates der
-Konfiguration ändern sie nicht.
+Stufe des Makro-Einflusses (E-109), Anlegerprofil und ausgeschlossene Klassen (E-116). Die Datei
+liegt im Datenordner; Updates der Konfiguration ändern sie nicht. Unlesbare oder unbekannte
+Angaben gelten als nicht gesetzt und werden gemeldet.
 """
 
 from __future__ import annotations
@@ -9,13 +10,17 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Any
 
 from navigator.allocation.influence import levels
+from navigator.allocation.recommend import BASE_ONLY
 from navigator.config import AppConfig
 from navigator.paths import ProjectPaths
 
 log = logging.getLogger(__name__)
 FILE_NAME = "einstellungen.json"
+NO_TILT = "ohne"
+"""Stufe „Ohne“: keine Makro-Anpassung."""
 
 
 def settings_file(paths: ProjectPaths) -> Path:
@@ -23,26 +28,47 @@ def settings_file(paths: ProjectPaths) -> Path:
     return paths.root / (f"demo_{FILE_NAME}" if paths.demo else FILE_NAME)
 
 
+def level_labels(config: AppConfig) -> dict[str, str]:
+    """Wählbare Stufen des Makro-Einflusses mit Bezeichnung."""
+    return {NO_TILT: "Ohne"} | {k: v.label for k, v in levels(config).items()}
+
+
 def level_variant(config: AppConfig, level: str) -> str:
-    """Variante der Hauptmethode auf einer Stufe; die erste Stufe ist ``ab`` selbst."""
+    """Variante der Empfehlung auf einer Stufe; die erste Stufe der Konfiguration ist ``ab``."""
+    if level == NO_TILT:
+        return BASE_ONLY
     known = list(levels(config))
     if level not in known:
         raise ValueError(f"unbekannte Stufe: {level}")
     return "ab" if level == known[0] else f"ab@{level}"
 
 
-def read_level(config: AppConfig, paths: ProjectPaths) -> str | None:
-    """Gewählte Stufe oder ``None`` (Konfiguration gilt)."""
+def _read(paths: ProjectPaths) -> dict[str, Any]:
     path = settings_file(paths)
     if not path.exists():
-        return None
+        return {}
     try:
-        value = json.loads(path.read_text(encoding="utf-8")).get("makro_einfluss")
-    except (OSError, ValueError, AttributeError):
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
         log.warning("%s ist nicht lesbar; es gilt die Konfiguration", path.name)
-        return None
-    if value is not None and (not isinstance(value, str) or value not in levels(config)):
-        log.warning("Unbekannte Stufe „%s“ in %s; es gilt die Konfiguration", value, path.name)
+        return {}
+    return data
+
+
+def _write(paths: ProjectPaths, **changes: Any) -> None:
+    text = json.dumps(_read(paths) | changes, ensure_ascii=False, indent=1)
+    draft = settings_file(paths).with_suffix(".tmp")
+    draft.write_text(text, encoding="utf-8")
+    draft.replace(settings_file(paths))
+
+
+def read_level(config: AppConfig, paths: ProjectPaths) -> str | None:
+    """Gewählte Stufe oder ``None`` (Konfiguration gilt)."""
+    value = _read(paths).get("makro_einfluss")
+    if value is not None and (not isinstance(value, str) or value not in level_labels(config)):
+        log.warning("Unbekannte Stufe „%s“; es gilt die Konfiguration", value)
         return None
     return value
 
@@ -50,15 +76,58 @@ def read_level(config: AppConfig, paths: ProjectPaths) -> str | None:
 def save_level(config: AppConfig, paths: ProjectPaths, level: str) -> None:
     """Speichert die Stufe des Makro-Einflusses."""
     level_variant(config, level)  # prüft den Namen
-    text = json.dumps({"makro_einfluss": level}, ensure_ascii=False, indent=1)
-    settings_file(paths).write_text(text, encoding="utf-8")
+    _write(paths, makro_einfluss=level)
+
+
+def read_profile(config: AppConfig, paths: ProjectPaths) -> tuple[str | None, list[str]]:
+    """Gewähltes Anlegerprofil (oder ``None``) und ausgeschlossene Klassen."""
+    data = _read(paths)
+    profile, exclude = data.get("profil"), data.get("ausschluss", [])
+    if profile is not None and (
+        not isinstance(profile, str) or profile not in config.base.profiles
+    ):
+        log.warning("Unbekanntes Profil „%s“; es gilt die Konfiguration", profile)
+        profile = None
+    known = config.universe.enabled_assets()
+    if not isinstance(exclude, list):
+        exclude = []
+    return profile, [a for a in exclude if isinstance(a, str) and a in known and a != "cash"]
+
+
+def check_exclusions(config: AppConfig, profile: str, exclude: list[str]) -> str | None:
+    """Fehlermeldung, wenn mit den Ausschlüssen keine sinnvolle Aufteilung bleibt."""
+    left = [a for a in config.universe.enabled_assets() if a not in exclude and a != "cash"]
+    for quadrant, members in config.base.baskets.items():
+        if not set(members) & set(left):
+            return (
+                "Zu viele Ausschlüsse: Für mindestens ein Umfeld bleibt keine Anlage übrig "
+                f"({quadrant})."
+            )
+    if config.base.profiles[profile].equity > 0 and not set(config.base.equity_mix) & set(left):
+        return "Dieses Profil braucht mindestens eine Aktienklasse."
+    return None
+
+
+def save_profile(config: AppConfig, paths: ProjectPaths, profile: str, exclude: list[str]) -> None:
+    """Speichert Anlegerprofil und Ausschlüsse."""
+    if profile not in config.base.profiles:
+        raise ValueError(f"unbekanntes Profil: {profile}")
+    if problem := check_exclusions(config, profile, exclude):
+        raise ValueError(problem)
+    _write(paths, profil=profile, ausschluss=sorted(exclude))
 
 
 def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
-    """Konfiguration mit der Hauptvariante, die der Nutzer gewählt hat."""
+    """Konfiguration mit den Einstellungen des Nutzers."""
     level = read_level(config, paths)
-    if level is None:
+    profile, exclude = read_profile(config, paths)
+    if level is None and profile is None and not exclude:
         return config
     out = config.model_copy(deep=True)
-    out.base.outputs["main_variant"] = level_variant(config, level)
+    if level is not None:
+        out.base.outputs["main_variant"] = level_variant(config, level)
+    if profile is not None:
+        out.base.profile = profile
+    if exclude:
+        out.base.exclude = exclude
     return out

@@ -64,6 +64,25 @@ def _apply_keys(ctx: Context) -> None:
     os.environ.update(read_keys(ctx.paths.root))  # gilt sofort, auch für gestartete Läufe
 
 
+def key_help() -> None:
+    """Drei Schritte zum kostenlosen FRED-Schlüssel."""
+    ui.steps(
+        [
+            (
+                "Konto anlegen",
+                "Auf fredaccount.stlouisfed.org mit E-Mail-Adresse und Kennwort registrieren. Das "
+                "kostet nichts.",
+            ),
+            (
+                "Schlüssel anfordern",
+                "Angemeldet „API Keys“ öffnen, „Request API Key“ wählen, als Zweck zum Beispiel "
+                "„private portfolio tool“ eintragen und bestätigen.",
+            ),
+            ("Hier einfügen", "Die 32 Zeichen kopieren, oben einfügen und speichern."),
+        ]
+    )
+
+
 def key_form(ctx: Context, name: str) -> bool:
     """Eingabe der API-Schlüssel; ``True`` nach dem Speichern."""
     stored = read_keys(ctx.paths.root)
@@ -127,6 +146,8 @@ def setup_screen(ctx: Context) -> None:
         st.markdown("**Neu einrichten**")
         if key_form(ctx, "setup_keys"):
             st.rerun()
+        with st.expander("Woher bekomme ich den FRED-Schlüssel?"):
+            key_help()
     st.markdown("### Worum geht es?")
     ui.explain_video()
 

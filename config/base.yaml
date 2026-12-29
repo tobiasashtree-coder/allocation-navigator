@@ -50,8 +50,21 @@ outputs:
     tracking_error_max: 0.03    # p. a., Regime-Tilt gegenüber Basis plus Overlay
     turnover_max_quarter: 0.20  # Umschichtung vom Ist-Portfolio je Quartal
     no_trade_band_pp: 2.0       # darunter wird nicht gehandelt
+    min_trade_pp: 0.5           # kleinere Aufträge entfallen in der Umschichtungsliste (E-117)
   diagnosis:
     resampling_simulations: 200 # Schätzrisiko eines Optimierers, nur Anzeige; 0 = aus
+
+# Anlegerprofile (E-116): feste Mischungen, vor dem Backtest vom 29.12.2026 festgelegt und nicht an
+# die Historie angepasst. core = Risikoparitäts-Basis, equity = weltweite Aktien (equity_mix),
+# cash = Geldmarkt. min_years: so lange sollte das Geld mindestens liegen bleiben.
+profiles:
+  defensiv: {label: Defensiv, core: 0.60, cash: 0.40, min_years: 3, text: "60 % Basis, 40 % Geldmarkt"}
+  ausgeglichen: {label: Ausgeglichen, core: 1.0, min_years: 5, text: "nur die Basis"}
+  wachstum: {label: Wachstum, core: 0.65, equity: 0.35, min_years: 8, text: "65 % Basis, 35 % Aktien weltweit"}
+  offensiv: {label: Offensiv, core: 0.35, equity: 0.65, min_years: 12, text: "35 % Basis, 65 % Aktien weltweit"}
+profile: ausgeglichen           # Voreinstellung; die Anwendung speichert die Wahl des Nutzers
+equity_mix: {equity_us: 0.62, equity_europe: 0.22, equity_japan: 0.06, equity_em: 0.10}  # wie 60/40
+exclude: []                     # ausgeschlossene Klassen, z. B. [bitcoin]
 
 constraints:
   long_only: true

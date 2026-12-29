@@ -1,0 +1,115 @@
+"""Anlegerprofil: Welche Mischung passt zu Verlustgrenze, Renditewunsch und Anlagedauer? (E-116)
+
+Die Profile sind feste Mischungen aus ``base.yaml``. Dieses Modul ordnet ihnen Kennzahlen aus dem
+Rückblick zu und schlägt das chancenreichste Profil vor, das die Angaben des Anlegers einhält. Es
+ersetzt keine Geeignetheitsprüfung.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from navigator.config import AppConfig
+from navigator.formatting import pct
+
+LOSS_MARGIN = 1.25
+"""Zuschlag auf den größten Verlust im Rückblick: Die Zukunft kann schlechter sein."""
+
+PREMIUM_LOW = 0.5
+"""Vorsichtige Annahme: Nur die Hälfte des früheren Vorsprungs vor dem Geldmarkt kommt wieder."""
+
+
+def profile_statistics(returns: pd.Series, cash: pd.Series) -> dict[str, float]:
+    """Kennzahlen eines Profils (Monatsrenditen nach Kosten), Anteile als Dezimalzahl."""
+    r = returns.dropna()
+    years = len(r) / 12.0
+    wealth = (1 + r).cumprod()
+    annual = float(wealth.iloc[-1] ** (1 / years) - 1)
+    safe = float((1 + cash.reindex(r.index).fillna(0.0)).prod() ** (1 / years) - 1)
+    peak = wealth.cummax().clip(lower=1.0)
+    under = (wealth < peak - 1e-12).to_numpy()
+    longest = run = 0
+    for below in under:
+        run = run + 1 if below else 0
+        longest = max(longest, run)
+    return {
+        "Rendite p. a.": annual,
+        "Vorsprung vor Geldmarkt": annual - safe,
+        "Volatilität": float(r.std() * np.sqrt(12)),
+        "Größter Verlust": float((wealth / peak - 1).min()),
+        "Schlechteste 12 M.": float((1 + r).rolling(12).apply(np.prod, raw=True).min() - 1),
+        "Längste Durststrecke (Monate)": float(longest),
+    }
+
+
+def expected_range(premium: float, cash_rate: float) -> tuple[float, float]:
+    """Grobe Spanne der künftigen Rendite: heutiger Geldmarkt plus halber bis ganzer Vorsprung."""
+    base = 0.0 if np.isnan(cash_rate) else cash_rate
+    low, high = sorted((base + PREMIUM_LOW * premium, base + premium))
+    return low, high
+
+
+@dataclass
+class Suggestion:
+    """Vorschlag und Begründung."""
+
+    profile: str | None
+    reasons: list[str] = field(default_factory=list)
+    conflict: str = ""
+
+
+def suggest_profile(
+    config: AppConfig,
+    statistics: pd.DataFrame,
+    loss_limit: float,
+    wanted_return: float,
+    years: int,
+    cash_rate: float,
+) -> Suggestion:
+    """Chancenreichstes Profil innerhalb von Verlustgrenze und Anlagedauer.
+
+    ``statistics`` hat eine Zeile je Profil (Schlüssel aus ``base.yaml``). Verlust und Dauer sind
+    Grenzen, die Rendite ist ein Wunsch: Passt sie nicht dazu, wird das gesagt und nicht das
+    Risiko erhöht.
+    """
+    fits, reasons = [], []
+    for key, profile in config.base.profiles.items():
+        if key not in statistics.index:
+            continue
+        loss = -float(statistics.loc[key, "Größter Verlust"]) * LOSS_MARGIN
+        if loss > loss_limit + 1e-12:
+            reasons.append(
+                f"{profile.label}: möglicher Rückgang rund {pct(loss, 0)}, mehr als deine Grenze."
+            )
+        elif profile.min_years > years:
+            reasons.append(f"{profile.label}: braucht mindestens {profile.min_years} Jahre Zeit.")
+        else:
+            fits.append(key)
+    if not fits:
+        return Suggestion(
+            None,
+            reasons,
+            "Zu diesen Angaben passt kein Profil. Geld, das bald gebraucht wird oder kaum "
+            "schwanken darf, gehört auf Tages- oder Festgeld.",
+        )
+    order = sorted(fits, key=lambda k: float(statistics.loc[k, "Volatilität"]))
+    ranges = {
+        k: expected_range(float(statistics.loc[k, "Vorsprung vor Geldmarkt"]), cash_rate)
+        for k in order
+    }
+    best = order[-1]
+    enough = [k for k in order if ranges[k][0] >= wanted_return]
+    if enough:  # nicht mehr Risiko als nötig
+        return Suggestion(enough[0], reasons)
+    low, high = ranges[best]
+    conflict = ""
+    if high < wanted_return:
+        conflict = (
+            f"Dein Renditewunsch von {pct(wanted_return)} liegt über dem, was dieses Profil "
+            f"grob erwarten lässt ({pct(low)} bis {pct(high)}). Mehr Rendite gäbe es "
+            "nur mit größeren Verlusten oder mehr Zeit."
+        )
+    return Suggestion(best, reasons, conflict)

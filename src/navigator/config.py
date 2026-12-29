@@ -143,6 +143,15 @@ class Segment(StrictModel):
         return self
 
 
+class FundExample(StrictModel):
+    """Beispiel für die Umsetzung einer Klasse; keine Empfehlung (E-118)."""
+
+    name: str
+    isin: str = Field(pattern=r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
+    ter: float | None = None  # laufende Kosten in Prozent pro Jahr
+    note: str = ""
+
+
 class AssetClass(StrictModel):
     """Eine Assetklasse des Anlageuniversums."""
 
@@ -156,6 +165,7 @@ class AssetClass(StrictModel):
     in_regime_features: bool = True
     fx_exposure: dict[str, float] = Field(default_factory=dict)
     segments: list[Segment]
+    example: FundExample | None = None
 
     @model_validator(mode="after")
     def _check(self) -> AssetClass:
@@ -370,6 +380,23 @@ class RegimeMapConfig(StrictModel):
         return self
 
 
+class Profile(StrictModel):
+    """Anlegerprofil: Mischung aus Basis, weltweiten Aktien und Geldmarkt (E-116)."""
+
+    label: str
+    core: float = Field(ge=0, le=1)
+    equity: float = Field(default=0.0, ge=0, le=1)
+    cash: float = Field(default=0.0, ge=0, le=1)
+    min_years: int = 5
+    text: str = ""
+
+    @model_validator(mode="after")
+    def _check(self) -> Profile:
+        if abs(self.core + self.equity + self.cash - 1.0) > 1e-9:
+            raise ValueError(f"Profil {self.label}: Anteile müssen sich zu 1 summieren")
+        return self
+
+
 class BaseAllocationConfig(StrictModel):
     """Inhalt von ``base.yaml``: Risikoparität über vier Umfeldkörbe (Abschnitt 7.1)."""
 
@@ -379,6 +406,15 @@ class BaseAllocationConfig(StrictModel):
     black_litterman: dict[str, Any]
     outputs: dict[str, Any]
     constraints: dict[str, Any]
+    profiles: dict[str, Profile] = Field(default_factory=dict)
+    profile: str = "ausgeglichen"
+    equity_mix: dict[str, float] = Field(default_factory=dict)
+    exclude: list[str] = Field(default_factory=list)
+
+    @property
+    def chosen_profile(self) -> Profile:
+        """Gewähltes Profil; ohne Angabe die reine Basis."""
+        return self.profiles.get(self.profile, Profile(label="Ausgeglichen", core=1.0))
 
 
 class DebtInput(StrictModel):

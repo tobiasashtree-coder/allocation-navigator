@@ -120,6 +120,21 @@ def facts(items: Mapping[str, str]) -> None:
     st.html(f'<dl class="nv-facts">{cells}</dl>')
 
 
+def comparison(rows: Iterable[tuple[str, ...]], columns: tuple[str, ...]) -> None:
+    """Kleine Vergleichstabelle mit großen Zahlen: erste Spalte Name, Rest Werte."""
+    head = "".join(f'<th scope="col">{escape(c)}</th>' for c in columns)
+    body = "".join(
+        f'<tr><th scope="row">{escape(row[0])}</th>'
+        + "".join(f"<td>{escape(str(x))}</td>" for x in row[1:])
+        + "</tr>"
+        for row in rows
+    )
+    st.html(
+        f'<div class="nv-scroll"><table class="nv-cmp"><thead><tr><td></td>{head}</tr></thead>'
+        f"<tbody>{body}</tbody></table></div>"
+    )
+
+
 def steps(items: Iterable[tuple[str, str]]) -> None:
     """Nummerierter Ablauf."""
     rows = "".join(

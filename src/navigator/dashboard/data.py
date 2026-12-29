@@ -23,7 +23,7 @@ from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths, project_paths
 from navigator.reporting.views import View, recommendation_view, snapshot_path
-from navigator.settings import apply_settings, level_variant, save_level
+from navigator.settings import apply_settings, level_variant, save_level, save_profile
 
 BASES = {"risk_parity": "Risikoparität", "equal_weight": "Gleichgewichtung"}
 
@@ -88,6 +88,61 @@ def refresh_report(ctx: Context) -> None:
 
     if snapshot_path(ctx.paths.reports, "recommend").exists():
         write_monthly_report(ctx.config, ctx.paths, None)
+
+
+def needs_recompute(ctx: Context, rec: View) -> bool:
+    """Gehört das Ergebnis zu einem anderen Anlegerprofil als dem eingestellten?"""
+    base = ctx.config.base
+    stored = (rec.values.get("profile"), rec.values.get("exclude"))
+    return stored != (base.profile, sorted(base.exclude))
+
+
+def recompute(ctx: Context) -> None:
+    """Rechnet die Empfehlung aus den vorhandenen Daten neu (gleicher Stichtag, ohne Abruf)."""
+    from navigator.allocation.recommend import load_and_recommend, write_report
+
+    path = snapshot_path(ctx.paths.reports, "recommend")
+    asof = pd.Timestamp(str(View.load(path).values["asof"])) if path.exists() else None
+    portfolio = None
+    if ctx.paths.portfolio.exists():
+        portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+    rec = load_and_recommend(ctx.config, ctx.paths, asof, True, portfolio)
+    write_report(ctx.config, ctx.paths, rec)
+    recommendation_view(rec, ctx.config).save(path)
+    refresh_report(ctx)
+
+
+def choose_profile(ctx: Context, profile: str, exclude: list[str]) -> None:
+    """Speichert Profil und Ausschlüsse und rechnet die Empfehlung neu."""
+    save_profile(ctx.config, ctx.paths, profile, exclude)
+    ctx.config = apply_settings(load_config(ctx.paths.config), ctx.paths)
+    if snapshot_path(ctx.paths.reports, "recommend").exists():
+        recompute(ctx)
+
+
+def funds_table(ctx: Context, view: View, variant: str) -> tuple[pd.DataFrame, float | None]:
+    """Beispielfonds je Klasse mit Zielgewicht; dazu die gewichteten laufenden Kosten in %."""
+    weights = view.tables["targets"][variant]
+    rows, cost, covered = [], 0.0, 0.0
+    for asset in weights.sort_values(ascending=False).index:
+        weight = float(weights[asset])
+        if weight < 5e-5:
+            continue
+        spec = ctx.config.universe.assets[str(asset)]
+        item = spec.example
+        if item is not None and item.ter is not None:
+            cost, covered = cost + weight * item.ter, covered + weight
+        rows.append(
+            {
+                "Klasse": spec.name,
+                "Ziel %": weight * 100,
+                "Beispiel": item.name if item else "–",
+                "ISIN": item.isin if item else "–",
+                "Kosten % p. a.": de(item.ter, 2) if item and item.ter is not None else "–",
+                "Hinweis": item.note if item else "",
+            }
+        )
+    return pd.DataFrame(rows), cost / covered if covered > 0.5 else None
 
 
 def parse_amounts(texts: pd.Series) -> pd.Series:

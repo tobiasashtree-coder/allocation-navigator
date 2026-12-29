@@ -52,7 +52,9 @@ def tilt_limits(config: AppConfig, assets: list[str]) -> np.ndarray:
     out = config.base.outputs["tilts"]
     small = set(out.get("small_classes", []))
     limit, limit_small = float(out.get("limit_pp", 10.0)), float(out.get("limit_small_pp", 5.0))
-    return np.array([limit_small if a in small else limit for a in assets]) / 100.0
+    # Der Geldmarktanteil gehört zum Anlegerprofil und bleibt fest (E-116)
+    values = [0.0 if a == "cash" else limit_small if a in small else limit for a in assets]
+    return np.array(values) / 100.0
 
 
 def caps_array(config: AppConfig, assets: list[str]) -> np.ndarray:
