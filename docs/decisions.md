@@ -189,7 +189,7 @@ sinnvolle Verstärkung prüfen. **Stufen und Bausteine vor dem Backtest festgele
 | E-114 | Beträge werden als Text eingegeben und mit dem Zahlenleser der Portfolio-Datei gelesen; die Summe steht vor dem Speichern groß darunter. | Zahlenfelder von Streamlit. | Das Zahlenfeld las „50.000“ als 50 (Review vom 29.12.2026, siehe `checkpoints/Review-2026-12-29.md`). |
 | E-115 | Die Lage nennt den tatsächlichen Grund für kleine Abweichungen: keine klare Richtung (Wachstum und Inflation beide weniger als 10 Punkte neben 50 %) oder fehlende Einigkeit. Nur Text, keine Rechnung. | Immer die Überzeugung nennen. | Ende November wären die Abweichungen auch bei voller Überzeugung klein geblieben. |
 
-### 29.12.2026: Anlegerprofil und Praxis (nach der ersten Benotung, Runde 1)
+### 29.12.2026: Anlegerprofil und Praxis
 
 | Nr. | Entscheidung | Alternativen | Grund |
 | --- | --- | --- | --- |
