@@ -205,7 +205,7 @@ def _progress(ctx: Context) -> None:
         done = {s["name"]: s["status"] for s in state.get("steps", [])}
         current = str(state.get("current", "")) or next(iter(STEPS))
         st.progress(
-            len(done) / len(STEPS),
+            min(1.0, (len(done) + float(state.get("share", 0.0))) / len(STEPS)),
             text=f"{STEPS.get(current, current)} (Schritt {len(done) + 1} von {len(STEPS)})"
             + (f": {state['detail']}" if state.get("detail") else ""),
         )

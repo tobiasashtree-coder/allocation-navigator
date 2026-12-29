@@ -233,7 +233,7 @@ def _own_series(spec: RawSpec, cache: SeriesCache) -> pd.Series | None:
     return None if found is None else found[0]
 
 
-OFFLINE_AFTER = 4
+OFFLINE_AFTER = 3
 """So viele gescheiterte Verbindungen ohne einen Erfolg heißen: kein Internet."""
 
 

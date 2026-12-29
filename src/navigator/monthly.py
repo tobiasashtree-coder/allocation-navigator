@@ -30,7 +30,7 @@ from navigator.allocation.recommend import (
     variant_label,
 )
 from navigator.config import AppConfig
-from navigator.data.pipeline import FetchResult
+from navigator.data.pipeline import FetchResult, NoConnectionError
 from navigator.data.validate import markdown_table
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
@@ -77,13 +77,16 @@ class MonthlyRun:
     notes: dict[str, str] = field(default_factory=dict)
     progress: Path | None = None  # Fortschritt für das Dashboard
 
-    def report(self, current: str = "", finished: bool = False, detail: str = "") -> None:
+    def report(
+        self, current: str = "", finished: bool = False, detail: str = "", share: float = 0.0
+    ) -> None:
         """Schreibt den Fortschritt; ein Schreibfehler darf den Lauf nicht stören."""
         if self.progress is None:
             return
         state = {
             "current": current,
             "detail": detail,
+            "share": share,  # erledigter Anteil des laufenden Schritts
             "steps": [asdict(s) for s in self.steps],
             "finished": finished,
             "ok": self.ok,
@@ -111,7 +114,12 @@ class MonthlyRun:
         try:
             message = func() or ""
         except Exception as exc:
-            detail = traceback.format_exception_only(type(exc), exc)[-1].strip()
+            # Erwartete Fehler tragen eine verständliche Meldung, andere nennen ihren Typ.
+            detail = (
+                str(exc)
+                if isinstance(exc, NoConnectionError)
+                else traceback.format_exception_only(type(exc), exc)[-1].strip()
+            )
             self.steps.append(Step(name, "Fehler", time.monotonic() - start, detail))
             return False
         status = "Warnung" if message.startswith("Warnung") else "ok"
@@ -150,7 +158,9 @@ def run_monthly(
     def step_update() -> str:
         def tell(done: int, total: int) -> None:
             if done % 5 == 0:
-                run.report("Datenabruf", detail=f"{done} von {total} Reihen")
+                run.report(
+                    "Datenabruf", detail=f"{done} von {total} Reihen", share=done / max(1, total)
+                )
 
         results = update_data(config, paths, on_progress=tell)
         missing = [r.key for r in results if r.status == "fehlgeschlagen" and not r.optional]

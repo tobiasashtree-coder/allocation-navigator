@@ -21,6 +21,7 @@ from navigator.config import AppConfig
 from navigator.dashboard.data import choose_profile, context_from_env, needs_recompute
 from navigator.data.pipeline import NoConnectionError, make_providers, update_data
 from navigator.data.providers.base import ProviderError
+from navigator.monthly import MonthlyRun
 from navigator.paths import ProjectPaths
 from navigator.regimes.hmm import overlap_weight
 from navigator.reporting.views import (
@@ -237,3 +238,14 @@ def test_fred_key_is_accepted_without_network(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(requests, "get", fail)
     test_fred_key("a" * 32)
+
+
+def test_offline_message_is_plain(config: AppConfig, tmp_path: Path) -> None:
+    """Der gescheiterte Schritt nennt die Meldung ohne technischen Namen."""
+
+    def offline() -> str:
+        raise NoConnectionError("Keine Verbindung zu den Datenquellen.")
+
+    run = MonthlyRun()
+    assert not run.run("Datenabruf", offline)
+    assert run.steps[0].message == "Keine Verbindung zu den Datenquellen."
