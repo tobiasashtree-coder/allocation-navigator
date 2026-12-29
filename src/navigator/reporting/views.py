@@ -114,8 +114,8 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
 }
 START_YEAR = 1973
 """Beginn von Backtest und Zufallstest."""
-REFERENCE_P = {"zurueckhaltend": 0.67, "ausgewogen": 0.54, "stark": 0.41}
-REFERENCE_GAP = {"zurueckhaltend": -0.0033, "ausgewogen": -0.0042, "stark": -0.0056}
+REFERENCE_P = {"zurueckhaltend": 0.67, "ausgewogen": 0.54, "stark": 0.38}
+REFERENCE_GAP = {"zurueckhaltend": -0.0033, "ausgewogen": -0.0040, "stark": -0.0049}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
 REFERENCE_SPLITS = {"risiko": 0.059, "markt": 0.063, "einfach": 0.060, "kompakt": 0.054}

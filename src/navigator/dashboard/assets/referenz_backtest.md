@@ -1,6 +1,6 @@
 # Backtest
 
-Erstellt: 29.12.2026 21:57 UTC · Basiswährung EUR · Konfigurations-Hash `5444d6b6f4db` (Parameter vor dem Lauf festgeschrieben)
+Erstellt: 29.12.2026 23:25 UTC · Basiswährung EUR · Konfigurations-Hash `9027804d0d22` (Parameter vor dem Lauf festgeschrieben)
 
 Start 31.01.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
 
@@ -21,11 +21,12 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | nur Methode B | 6,0 % | 5,5 % | 0,96 | 1,65 | −10,7 % | 0,56 | −10,3 % | −3,1 % | 1,9 % | 0,09 | 0,40 % | 21,3 % | 0,05 % |
 | 60/40 (EUR) | 7,0 % | 8,7 % | 0,73 | 1,11 | −23,1 % | 0,30 | −21,7 % | −5,5 % | 6,3 % | 0,21 | −0,91 % | 5,0 % | 0,01 % |
 | Risikoparität ohne Körbe | 5,9 % | 5,5 % | 0,92 | 1,51 | −9,6 % | 0,61 | −9,6 % | −3,2 % | 1,3 % | −0,01 | 0,15 % | 7,4 % | 0,02 % |
+| Basis, nur Korrelationen geschrumpft | 3,8 % | 4,0 % | 0,75 | 1,17 | −7,7 % | 0,49 | −7,7 % | −2,5 % | 2,3 % | −0,91 | −0,78 % | 6,3 % | 0,01 % |
 | Gleichgewichtung | 8,1 % | 8,9 % | 0,83 | 1,46 | −15,2 % | 0,53 | −15,2 % | −4,9 % | 5,9 % | 0,39 | −0,38 % | 4,6 % | 0,01 % |
 | Minimum-Varianz | 4,3 % | 3,9 % | 0,90 | 1,54 | −7,8 % | 0,55 | −7,7 % | −2,2 % | 2,8 % | −0,56 | 0,02 % | 17,2 % | 0,04 % |
 | Voraussicht (nicht umsetzbar) * | 6,7 % | 5,4 % | 1,08 | 1,94 | −8,6 % | 0,78 | −6,4 % | −2,9 % | 2,2 % | 0,38 | 1,08 % | 24,4 % | 0,05 % |
-| Einfluss: Ausgewogen | 5,4 % | 5,6 % | 0,83 | 1,34 | −9,3 % | 0,58 | −7,6 % | −3,4 % | 1,2 % | −0,35 | −0,35 % | 16,3 % | 0,03 % |
-| Einfluss: Stark | 5,3 % | 5,6 % | 0,80 | 1,28 | −9,5 % | 0,56 | −7,7 % | −3,5 % | 1,6 % | −0,34 | −0,50 % | 26,0 % | 0,05 % |
+| Einfluss: Ausgewogen | 5,5 % | 5,6 % | 0,84 | 1,36 | −9,1 % | 0,60 | −7,6 % | −3,3 % | 1,2 % | −0,33 | −0,32 % | 16,6 % | 0,04 % |
+| Einfluss: Stark | 5,4 % | 5,6 % | 0,81 | 1,30 | −9,4 % | 0,57 | −7,5 % | −3,5 % | 1,6 % | −0,30 | −0,44 % | 26,1 % | 0,05 % |
 
 ## Entwicklungszeitraum bis 2007-12 (mit Backfill, teils synthetisch)
 
@@ -42,11 +43,12 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | nur Methode B | 8,7 % | 6,3 % | 0,47 | 0,72 | −10,4 % | 0,84 | −8,8 % | −3,2 % | 1,7 % | 0,30 | 0,31 % | 26,3 % | 0,06 % |
 | 60/40 (EUR) | 7,6 % | 10,1 % | 0,22 | 0,31 | −31,4 % | 0,24 | −24,2 % | −6,1 % | 7,1 % | −0,03 | −1,14 % | 8,3 % | 0,01 % |
 | Risikoparität ohne Körbe | 8,3 % | 5,2 % | 0,49 | 0,75 | −6,9 % | 1,20 | −5,9 % | −2,6 % | 1,6 % | 0,06 | 0,44 % | 9,1 % | 0,02 % |
+| Basis, nur Korrelationen geschrumpft | 7,4 % | 4,5 % | 0,37 | 0,55 | −8,1 % | 0,91 | −5,1 % | −2,2 % | 1,7 % | −0,48 | −0,29 % | 9,8 % | 0,02 % |
 | Gleichgewichtung | 9,8 % | 8,1 % | 0,51 | 0,78 | −14,1 % | 0,70 | −12,3 % | −4,5 % | 3,4 % | 0,51 | 0,57 % | 8,6 % | 0,02 % |
 | Minimum-Varianz | 6,5 % | 3,5 % | 0,24 | 0,34 | −4,6 % | 1,41 | −3,6 % | −1,6 % | 3,7 % | −0,44 | −1,05 % | 13,9 % | 0,03 % |
 | Voraussicht (nicht umsetzbar) * | 9,4 % | 6,5 % | 0,56 | 0,92 | −7,9 % | 1,19 | −6,6 % | −3,3 % | 2,1 % | 0,57 | 0,88 % | 35,3 % | 0,08 % |
-| Einfluss: Ausgewogen | 8,3 % | 6,0 % | 0,43 | 0,67 | −8,9 % | 0,92 | −7,3 % | −2,9 % | 0,9 % | 0,11 | 0,08 % | 19,1 % | 0,04 % |
-| Einfluss: Stark | 8,4 % | 6,1 % | 0,43 | 0,68 | −8,9 % | 0,94 | −6,8 % | −3,1 % | 1,4 % | 0,15 | 0,12 % | 29,5 % | 0,06 % |
+| Einfluss: Ausgewogen | 8,3 % | 6,0 % | 0,43 | 0,67 | −8,9 % | 0,92 | −7,2 % | −2,9 % | 0,9 % | 0,10 | 0,08 % | 19,1 % | 0,04 % |
+| Einfluss: Stark | 8,4 % | 6,2 % | 0,43 | 0,68 | −8,9 % | 0,94 | −6,8 % | −3,1 % | 1,4 % | 0,15 | 0,12 % | 28,6 % | 0,06 % |
 
 ## Gesamte Historie
 
@@ -63,21 +65,22 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | nur Methode B | 7,7 % | 6,1 % | 0,62 | 0,99 | −10,7 % | 0,72 | −10,3 % | −3,2 % | 1,8 % | 0,22 | 0,26 % | 24,6 % | 0,05 % |
 | 60/40 (EUR) | 7,4 % | 9,6 % | 0,38 | 0,55 | −31,4 % | 0,24 | −24,2 % | −5,9 % | 6,8 % | 0,05 | −1,14 % | 7,1 % | 0,01 % |
 | Risikoparität ohne Körbe | 7,4 % | 5,3 % | 0,64 | 1,02 | −9,6 % | 0,78 | −9,6 % | −2,8 % | 1,5 % | 0,04 | 0,39 % | 8,5 % | 0,02 % |
+| Basis, nur Korrelationen geschrumpft | 6,1 % | 4,4 % | 0,49 | 0,75 | −8,1 % | 0,75 | −7,7 % | −2,3 % | 1,9 % | −0,65 | −0,51 % | 8,5 % | 0,02 % |
 | Gleichgewichtung | 9,2 % | 8,4 % | 0,63 | 1,01 | −17,5 % | 0,52 | −15,9 % | −4,7 % | 4,4 % | 0,43 | 0,29 % | 7,1 % | 0,02 % |
 | Minimum-Varianz | 5,7 % | 3,7 % | 0,48 | 0,75 | −7,8 % | 0,74 | −7,7 % | −1,9 % | 3,4 % | −0,47 | −0,55 % | 15,1 % | 0,03 % |
 | Voraussicht (nicht umsetzbar) * | 8,5 % | 6,1 % | 0,72 | 1,21 | −8,6 % | 0,98 | −6,6 % | −3,1 % | 2,1 % | 0,50 | 0,85 % | 31,4 % | 0,07 % |
-| Einfluss: Ausgewogen | 7,3 % | 5,8 % | 0,56 | 0,89 | −9,3 % | 0,78 | −9,1 % | −3,1 % | 1,0 % | −0,08 | −0,08 % | 18,1 % | 0,04 % |
-| Einfluss: Stark | 7,3 % | 6,0 % | 0,56 | 0,88 | −9,5 % | 0,77 | −8,7 % | −3,2 % | 1,5 % | −0,03 | −0,12 % | 28,3 % | 0,06 % |
+| Einfluss: Ausgewogen | 7,3 % | 5,8 % | 0,57 | 0,90 | −9,1 % | 0,80 | −8,8 % | −3,1 % | 1,0 % | −0,08 | −0,07 % | 18,2 % | 0,04 % |
+| Einfluss: Stark | 7,3 % | 6,0 % | 0,56 | 0,88 | −9,4 % | 0,78 | −8,6 % | −3,2 % | 1,5 % | −0,02 | −0,10 % | 27,7 % | 0,06 % |
 
 ## Stressphasen (Rendite über die Phase in %)
 
-| Phase | Basis (statisch) | A mit Bestätigung durch B | Basis, Aktienregionen nach Marktgröße | Basis, einfache Umsetzung | Basis, kompakte Umsetzung | Basis ohne Bitcoin | A mit Bestätigung durch B + Schuldenzyklus | nur Methode A | nur Methode B | 60/40 (EUR) | Risikoparität ohne Körbe | Gleichgewichtung | Minimum-Varianz | Voraussicht (nicht umsetzbar) | Einfluss: Ausgewogen | Einfluss: Stark |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| stagflation_1970s (1973-01 bis 1981-12) | +107,7 | +105,9 | +105,8 | +103,8 | +101,0 | +107,7 | +105,9 | +114,5 | +120,0 | +55,6 | +101,4 | +145,1 | +78,6 | +148,5 | +109,4 | +114,4 |
-| dotcom (2000-03 bis 2002-10) | +6,9 | +7,9 | +7,5 | +7,9 | +8,8 | +6,9 | +6,0 | +8,4 | +14,1 | −20,1 | +10,8 | +0,6 | +13,1 | +8,2 | +7,9 | +9,8 |
-| financial_crisis (2007-10 bis 2009-03) | −3,4 | −2,2 | −2,7 | −1,5 | −0,3 | −3,4 | −4,1 | −3,0 | +6,9 | −26,9 | −3,5 | −15,1 | +4,1 | +8,7 | −2,6 | −1,6 |
-| covid (2020-02 bis 2020-04) | −4,0 | −4,1 | −3,7 | −3,0 | −1,8 | −3,4 | −3,7 | −4,0 | −3,0 | −6,4 | −4,1 | −5,9 | −3,0 | −0,1 | −4,0 | −4,4 |
-| inflation_2022 (2022-01 bis 2022-12) | −8,8 | −7,5 | −8,5 | −8,3 | −9,0 | −7,9 | −7,4 | −7,1 | −10,3 | −15,6 | −9,6 | −10,5 | −7,7 | −6,4 | −7,6 | −7,7 |
+| Phase | Basis (statisch) | A mit Bestätigung durch B | Basis, Aktienregionen nach Marktgröße | Basis, einfache Umsetzung | Basis, kompakte Umsetzung | Basis ohne Bitcoin | A mit Bestätigung durch B + Schuldenzyklus | nur Methode A | nur Methode B | 60/40 (EUR) | Risikoparität ohne Körbe | Basis, nur Korrelationen geschrumpft | Gleichgewichtung | Minimum-Varianz | Voraussicht (nicht umsetzbar) | Einfluss: Ausgewogen | Einfluss: Stark |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| stagflation_1970s (1973-01 bis 1981-12) | +107,7 | +105,9 | +105,8 | +103,8 | +101,0 | +107,7 | +105,9 | +114,5 | +120,0 | +55,6 | +101,4 | +92,7 | +145,1 | +78,6 | +148,5 | +109,4 | +114,5 |
+| dotcom (2000-03 bis 2002-10) | +6,9 | +7,9 | +7,5 | +7,9 | +8,8 | +6,9 | +6,0 | +8,4 | +14,1 | −20,1 | +10,8 | +9,5 | +0,6 | +13,1 | +8,2 | +7,9 | +9,8 |
+| financial_crisis (2007-10 bis 2009-03) | −3,4 | −2,2 | −2,7 | −1,5 | −0,3 | −3,4 | −4,1 | −3,0 | +6,9 | −26,9 | −3,5 | −0,2 | −15,1 | +4,1 | +8,7 | −2,3 | −1,5 |
+| covid (2020-02 bis 2020-04) | −4,0 | −4,1 | −3,7 | −3,0 | −1,8 | −3,4 | −3,7 | −4,0 | −3,0 | −6,4 | −4,1 | −2,7 | −5,9 | −3,0 | −0,1 | −4,1 | −4,7 |
+| inflation_2022 (2022-01 bis 2022-12) | −8,8 | −7,5 | −8,5 | −8,3 | −9,0 | −7,9 | −7,4 | −7,1 | −10,3 | −15,6 | −9,6 | −7,7 | −10,5 | −7,7 | −6,4 | −7,6 | −7,5 |
 
 ## Placebo: gleiche Abweichungen, zufälliger Zeitpunkt
 
@@ -148,13 +151,13 @@ Stufen und Bausteine standen vor dem Lauf fest (E-109). Jede Stufe hat ihren eig
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Zurückhaltend | 4,1 % | 4,9 % | 0,8 % | 7,2 % | 0,57 | −9,8 % | −0,13 | 0,67 | 5,5 % | 0,85 | −0,33 |
 | nur Score vereinheitlicht | 4,8 % | 5,4 % | 0,9 % | 7,3 % | 0,57 | −9,9 % | −0,04 | 0,43 | 5,5 % | 0,85 | −0,27 |
-| nur Vergleich der Richtung | 5,7 % | 6,2 % | 1,0 % | 7,3 % | 0,56 | −10,0 % | −0,08 | 0,52 | 5,4 % | 0,82 | −0,36 |
-| Ausgewogen | 6,5 % | 6,6 % | 1,0 % | 7,3 % | 0,56 | −9,3 % | −0,08 | 0,54 | 5,4 % | 0,83 | −0,35 |
-| Stark | 11,0 % | 10,4 % | 1,5 % | 7,3 % | 0,56 | −9,5 % | −0,03 | 0,41 | 5,3 % | 0,80 | −0,34 |
+| nur Vergleich der Richtung | 5,5 % | 6,1 % | 1,0 % | 7,3 % | 0,56 | −10,1 % | −0,08 | 0,55 | 5,4 % | 0,82 | −0,36 |
+| Ausgewogen | 6,4 % | 6,6 % | 1,0 % | 7,3 % | 0,57 | −9,1 % | −0,08 | 0,54 | 5,5 % | 0,84 | −0,33 |
+| Stark | 10,7 % | 10,2 % | 1,5 % | 7,3 % | 0,56 | −9,4 % | −0,02 | 0,38 | 5,4 % | 0,81 | −0,30 |
 
 ## Sensitivität (Parameter ±50 %, „A mit Bestätigung durch B“)
 
-Die Information Ratio vergleicht mit der Basis; ändert der Parameter auch die Basis, dann mit dieser. Nicht geprüft ist das Fenster der z-Werte.
+Die Information Ratio vergleicht mit der Basis; ändert der Parameter auch die Basis, dann mit dieser. Nicht geprüft ist das Fenster der z-Werte. Unterschiede von wenigen Hundertsteln oder Zehnteln sind Zufall: Bei gut 50 Jahren schwankt eine Information Ratio schon ohne jeden Effekt um etwa ±0,14. Kein Wert belegt einen Vorteil.
 
 | Parameter | Faktor | Rendite p. a. | Sharpe | Information Ratio | Max. Drawdown |
 | --- | --- | --- | --- | --- | --- |
@@ -173,7 +176,7 @@ Die Information Ratio vergleicht mit der Basis; ändert der Parameter auch die B
 | Steilheit der Wahrscheinlichkeiten (k) | ×0,5 | 7,3 % | 0,57 | −0,15 | −10,1 % |
 | Steilheit der Wahrscheinlichkeiten (k) | ×1,5 | 7,3 % | 0,58 | −0,02 | −9,9 % |
 
-## Deflated Sharpe Ratio: 0,999 bei 197 getesteten Varianten
+## Deflated Sharpe Ratio: 0,999 bei 228 getesteten Varianten
 
 Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander ähnlich, der Wert fällt deshalb eher zu hoch aus. Er prüft nur, ob die Strategie überhaupt eine Überrendite gegenüber Cash hatte, nicht ob sie besser als die Basis war; dafür steht der Placebo-Test.
 
@@ -192,8 +195,9 @@ Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander 
 | nur Methode B | +0,72 | +0,60 | +0,56 | +0,69 |
 | 60/40 (EUR) | +1,08 | +0,64 | +0,45 | +0,24 |
 | Risikoparität ohne Körbe | +0,74 | +0,62 | +0,51 | +0,56 |
+| Basis, nur Korrelationen geschrumpft | +0,67 | +0,47 | +0,38 | +0,47 |
 | Gleichgewichtung | +0,98 | +0,69 | +0,67 | +0,69 |
 | Minimum-Varianz | +0,57 | +0,53 | +0,35 | +0,41 |
 | Voraussicht (nicht umsetzbar) | +0,70 | +0,65 | +0,65 | +0,82 |
-| Einfluss: Ausgewogen | +0,66 | +0,59 | +0,56 | +0,59 |
+| Einfluss: Ausgewogen | +0,66 | +0,58 | +0,56 | +0,59 |
 | Einfluss: Stark | +0,64 | +0,59 | +0,58 | +0,60 |
