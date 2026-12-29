@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from navigator.allocation.influence import combined_strength
+from navigator.allocation.influence import agreed_strength, combined_strength
 from navigator.allocation.recommend import (
     RecommendInputs,
     current_returns,
@@ -157,8 +157,7 @@ def test_stronger_level_never_brakes_more() -> None:
     expectations, limits = rng.integers(-2, 3, (12, 4)).astype(float), np.full(12, 0.1)
     for _ in range(50):
         a, b = rng.dirichlet(np.ones(4)), rng.dirichlet(np.ones(4) * 0.2)
-        overlap = 1 - 0.5 * np.abs(a - b).sum()
-        assert combined_strength(expectations, limits, a, b) >= overlap - 1e-12
+        assert combined_strength(expectations, limits, a, b) >= agreed_strength(a, b) - 1e-12
 
 
 def test_correlated_features_count_less() -> None:

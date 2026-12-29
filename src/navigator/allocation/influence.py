@@ -68,6 +68,10 @@ def level_probabilities(scores: pd.DataFrame, k: float, standardize: bool) -> pd
     return quadrant_probabilities(used["growth"], used["inflation"], k).add_prefix("p_")
 
 
+CONTRADICTION = 0.3
+"""Kosinus unter −0,3 heißt „entgegengesetzte Richtungen“, wie im Lagetext (E-152, E-173)."""
+
+
 def direction_agreement(
     expectations: np.ndarray, limits: np.ndarray, probs_a: np.ndarray, probs_b: np.ndarray
 ) -> float:
@@ -102,11 +106,15 @@ def combined_strength(
     """Stärke der Stufen „Ausgewogen“ und „Stark“ (E-132).
 
     Der größere Wert aus gemeinsamer Richtung bei den Anlagen und Ähnlichkeit der
-    Wahrscheinlichkeiten; „Zurückhaltend“ nutzt den kleineren (E-152). Bei gleichen
+    Wahrscheinlichkeiten; „Zurückhaltend“ nutzt den kleineren (E-152). Zeigen die Methoden bei den
+    Anlagen gegeneinander, geht die Stärke stetig auf den Wert von „Zurückhaltend“ zurück und
+    erreicht ihn ab einem Kosinus von −0,3 (E-173, Spezifikation 5.4). Bei gleichen
     Wahrscheinlichkeiten bremst eine höhere Stufe deshalb nie stärker.
     """
     overlap = 1.0 - 0.5 * float(np.abs(probs_a - probs_b).sum())
-    return max(direction_agreement(expectations, limits, probs_a, probs_b), overlap)
+    direction = direction_agreement(expectations, limits, probs_a, probs_b)
+    share = float(np.clip(1.0 + (2.0 * direction - 1.0) / CONTRADICTION, 0.0, 1.0))
+    return share * max(direction, overlap) + (1.0 - share) * agreed_strength(probs_a, probs_b)
 
 
 def as_vector(probs: pd.Series | None) -> np.ndarray | None:

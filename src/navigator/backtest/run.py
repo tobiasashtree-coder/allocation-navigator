@@ -37,6 +37,7 @@ MAIN_OVERLAY = MAIN + " + Schuldenzyklus"
 BASE = "Basis (statisch)"
 BASE_NO_BITCOIN = "Basis ohne Bitcoin"
 PLAIN_PARITY = "Risikoparität ohne Körbe"
+SHRUNK_CORRELATIONS = "Basis, nur Korrelationen geschrumpft"
 BASE_SPLITS = {
     "markt": "Basis, Aktienregionen nach Marktgröße",
     "einfach": "Basis, einfache Umsetzung",
@@ -169,6 +170,10 @@ def run_backtest(
         add("60/40 (EUR)", decider.sixty_forty)
     if b.get("risk_parity_plain", True):
         add(PLAIN_PARITY, decider.plain_parity)
+    if b.get("shrink_correlations", True):
+        custom = config.model_copy(deep=True)
+        custom.base.covariance["shrinkage"] = "ledoit_wolf_correlation"
+        add(SHRUNK_CORRELATIONS, Decider(custom, inputs).static_base)
     if b.get("equal_weight", True):
         add("Gleichgewichtung", decider.equal_weight)
     if b.get("minimum_variance", True):
@@ -633,7 +638,9 @@ def write_report(
         f"## Sensitivität (Parameter ±50 %, „{MAIN}“)",
         "",
         "Die Information Ratio vergleicht mit der Basis; ändert der Parameter auch die Basis, dann "
-        "mit dieser. Nicht geprüft ist das Fenster der z-Werte.",
+        "mit dieser. Nicht geprüft ist das Fenster der z-Werte. Unterschiede von wenigen "
+        "Hundertsteln oder Zehnteln sind Zufall: Bei gut 50 Jahren schwankt eine Information Ratio "
+        "schon ohne jeden Effekt um etwa ±0,14. Kein Wert belegt einen Vorteil.",
         "",
         markdown_table(metrics_display(result.sensitivity)),
         f"## Deflated Sharpe Ratio: {de(result.deflated, 3)} bei {result.n_trials} getesteten "

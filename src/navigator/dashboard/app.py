@@ -31,7 +31,7 @@ from navigator.allocation.base import WORLD, WORLD_NAME, world_members
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.portfolio import read_stamp
-from navigator.allocation.profile import expected_range, suggest_profile
+from navigator.allocation.profile import Suggestion, expected_range, suggest_profile
 from navigator.allocation.recommend import (
     BASE_ONLY,
     CURRENCY_NOTE,
@@ -119,6 +119,7 @@ from navigator.settings import (
     level_chosen,
     level_labels,
     level_variant,
+    profile_chosen,
     read_commercial,
     save_commercial,
     settings_problem,
@@ -320,7 +321,11 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             f"{month_end(None):%d.%m.%Y} bitte links auf „{START}“ klicken."
         )
     first_step = not ctx.paths.portfolio.exists()  # ohne Portfolio steht die Gewichtung vorn
-    chosen_all = implementation_chosen(ctx.paths) and level_chosen(ctx.config, ctx.paths)
+    chosen_all = (
+        profile_chosen(ctx.paths)
+        and implementation_chosen(ctx.paths)
+        and level_chosen(ctx.config, ctx.paths)
+    )
     broken = [k for k, ok in v["checks"][variant].items() if not ok]
     if broken:
         st.error(
@@ -449,7 +454,7 @@ def blocked_orders(ctx: Context, chosen: bool, broken: bool) -> str:
     if any(x.blocking for x in open_suspicious(ctx.config, ctx.paths)):
         return "Keine Auftragsliste, solange ein auffälliger Kurs nicht geklärt ist."
     if not chosen:
-        return "Triff zuerst oben die zwei Entscheidungen. Danach steht hier deine Auftragsliste."
+        return "Triff zuerst oben die drei Entscheidungen. Danach steht hier deine Auftragsliste."
     return ""
 
 
@@ -505,30 +510,85 @@ def split_history(ctx: Context) -> str:
     return text.replace(" %", "\u00a0%")
 
 
+def profile_questions(ctx: Context, rec: View | None) -> Suggestion | None:
+    """Drei Fragen zu Verlust, Rendite und Dauer; liefert den Vorschlag."""
+    history = profile_statistics_table(ctx.view("backtest"))
+    cash = float("nan") if rec is None else float(rec.values.get("cash_rate") or float("nan"))
+    columns = st.columns(3, gap="large")
+    loss = columns[0].select_slider(
+        "Welchen Rückgang hältst du aus, ohne zu verkaufen?",
+        [5, 10, 15, 20, 25, 30, 40, 50, 60],
+        value=15,
+        format_func=lambda x: f"{x} %",
+        key="q_loss",
+    )
+    wanted = columns[1].select_slider(
+        "Welche Rendite brauchst du pro Jahr, vor Steuern?",
+        [x / 2 for x in range(21)],
+        value=4.0,
+        format_func=lambda x: f"{de(x, 1)} %",
+        key="q_ret",
+    )
+    years = columns[2].select_slider(
+        "Wie viele Jahre kann das Geld liegen bleiben?",
+        [1, 3, 5, 8, 12, 20],
+        value=8,
+        key="q_years",
+    )
+    if history.empty:
+        st.info("Kennzahlen je Profil liegen nach dem ersten Backtest vor.")
+        return None
+    proposal = suggest_profile(ctx.config, history, loss / 100, wanted / 100, years, cash)
+    if proposal.profile is None:
+        st.warning(proposal.conflict)
+    else:
+        chosen = ctx.config.base.profiles[proposal.profile]
+        st.success(f"Vorschlag: **{chosen.label}** ({chosen.text}).")
+        if proposal.conflict:
+            st.warning(proposal.conflict)
+    return proposal
+
+
 def ask_choices(ctx: Context, rec: View) -> None:
-    """Lässt den Nutzer einmal bewusst wählen, ohne Vorauswahl (E-138, E-146)."""
+    """Lässt den Nutzer einmal bewusst wählen, ohne Vorauswahl (E-138, E-146, E-172)."""
     base = ctx.config.base
-    known = level_labels(ctx.config)
+    known, profiles = level_labels(ctx.config), base.profiles
     with st.container(border=True):
-        st.markdown("### Zwei Entscheidungen vorab")
-        st.caption(
-            "Beides kannst du später jederzeit ändern. Bis dahin rechnet das Tool vollständig und "
-            "mit zurückhaltendem Makro-Einfluss."
+        st.markdown("### Drei Entscheidungen vorab")
+        st.caption("Alles kannst du später jederzeit ändern. Aufträge zeigt das Tool erst danach.")
+        st.markdown("**1. Wie viel Risiko passt zu dir?**")
+        proposal = profile_questions(ctx, rec)
+        if proposal is not None and proposal.profile is not None and proposal.reasons:
+            st.caption(proposal.reasons[0])
+        history = profile_statistics_table(ctx.view("backtest"))
+        picked = st.radio(
+            "Dein Profil",
+            list(profiles),
+            index=list(profiles).index(base.profile) if profile_chosen(ctx.paths) else None,
+            format_func=lambda k: f"{profiles[k].label}: {profiles[k].text}",
+            captions=[
+                f"Größter Rückgang seit 1973 rund {pct(-history.loc[k, 'Größter Verlust'], 0)}, "
+                f"mindestens {profiles[k].min_years} Jahre Zeit"
+                if k in history.index
+                else f"Mindestens {profiles[k].min_years} Jahre Zeit"
+                for k in profiles
+            ],
+            key="first_profile",
         )
         left, right = st.columns(2, gap="large")
         split = left.radio(
-            "Wie willst du umsetzen?",
+            "**2. Wie willst du umsetzen?**",
             list(EQUITY_SPLITS),
-            index=None
-            if not implementation_chosen(ctx.paths)
-            else list(EQUITY_SPLITS).index(base.equity_split),
+            index=list(EQUITY_SPLITS).index(base.equity_split)
+            if implementation_chosen(ctx.paths)
+            else None,
             format_func=lambda k: EQUITY_SPLITS[k],
-            captions=implementation_captions(ctx),
+            captions=implementation_captions(ctx, picked, base.exclude),
             key="first_split",
         )
         left.caption(split_history(ctx))
         level = right.radio(
-            "Soll die Wirtschaftslage die Gewichte verschieben?",
+            "**3. Soll die Wirtschaftslage die Gewichte verschieben?**",
             list(known),
             index=None,
             format_func=lambda k: known[k],
@@ -538,10 +598,11 @@ def ask_choices(ctx: Context, rec: View) -> None:
         right.caption(evidence_text(ctx.view("backtest"), ctx.config, "ab"))
         if advice := macro_advice(ctx.view("backtest")):
             right.info(advice)
-        if st.button("So einrichten", type="primary", disabled=split is None or level is None):
+        ready = None not in (picked, split, level)
+        if st.button("So einrichten", type="primary", disabled=not ready):
             try:
                 with st.spinner("Empfehlung wird neu gerechnet …"):
-                    choose_profile(ctx, base.profile, base.exclude, str(split))
+                    choose_profile(ctx, str(picked), base.exclude, str(split))
                     choose_level(ctx, str(level))
             except ValueError as exc:
                 st.error(str(exc))
@@ -648,12 +709,14 @@ def order_table(trades: pd.DataFrame, keys: list[str], currency: str) -> list[st
         height=35 * len(shown) + 38,
         column_config={
             c: st.column_config.TextColumn(
-                alignment="right", width=88 if c == f"Betrag {currency}" else 50
+                alignment="right", width=84 if c == f"Betrag {currency}" else 50
             )
             for c in trades.select_dtypes("number").columns
         }
         | {
-            "Erledigt": st.column_config.CheckboxColumn("Fertig", width=72),
+            "Erledigt": st.column_config.CheckboxColumn(
+                "✓", width=50, help="Ausgeführt? Hier ankreuzen."
+            ),
             "Klasse": st.column_config.TextColumn(width=142),
             "Aktion": st.column_config.TextColumn(width=76),
         },
@@ -755,6 +818,12 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
         columns["Beispiel (ISIN)"] = moves["ISIN"].to_numpy()
         trades = pd.DataFrame(columns)
         if plan.needed:
+            if currency != "EUR":
+                st.caption(
+                    f"Die ISIN gelten für Euro. Für {currency} brauchst du bei abgesicherten "
+                    "Anleihen "
+                    f"eine Anteilsklasse, die gegen {currency} absichert."
+                )
             done = order_table(trades, list(map(str, moves.index)), currency)
             st.caption(
                 "Vor dem Verkauf an Steuern denken: Gewinne können Abgeltungsteuer auslösen. Das "
@@ -1047,7 +1116,9 @@ def base_steps(ctx: Context, rec: View, asset: str) -> str:
     return "; ".join(parts) + "."
 
 
-def derivation_steps(d: Derivation, variant: str, base_text: str) -> list[tuple[str, str]]:
+def derivation_steps(
+    d: Derivation, variant: str, base_text: str, quotas: bool = False
+) -> list[tuple[str, str]]:
     """Rechenweg in Worten mit den Zahlen der gewählten Klasse."""
     out = [
         (
@@ -1069,7 +1140,8 @@ def derivation_steps(d: Derivation, variant: str, base_text: str) -> list[tuple[
         (
             f"Anpassung nach dem Ausgleich: {pp(d.tilt, 2)}",
             "Käufe und Verkäufe müssen sich aufheben. Die größere Seite wird gekürzt; keine "
-            "Klasse fällt unter null, und das Zusatzrisiko bleibt begrenzt.",
+            "Klasse fällt unter null, und das Zusatzrisiko bleibt begrenzt."
+            + (" Auch deine Quoten können sie kürzen." if quotas else ""),
         ),
     ]
     if variant.endswith("+overlay"):
@@ -1187,7 +1259,11 @@ def page_derivation(ctx: Context, rec: View | None, variant: str) -> None:
     d = derivation(rec, ctx.config, variant, str(asset))
     left, right = st.columns([1, 1], gap="large")
     with left:
-        ui.steps(derivation_steps(d, variant, base_steps(ctx, rec, str(asset))))
+        ui.steps(
+            derivation_steps(
+                d, variant, base_steps(ctx, rec, str(asset)), bool(ctx.config.base.quotas)
+            )
+        )
     with right:
         ui.chart(waterfall(parts.loc[asset] * 100, names[asset], variant))
     st.markdown("**Schritt 2 im Einzelnen: vom Umfeld zum Signal**")
@@ -1675,39 +1751,8 @@ def page_profile(ctx: Context, rec: View | None) -> None:
     history = profile_statistics_table(ctx.view("backtest"))
     recent = profile_statistics_table(ctx.view("backtest"), "ab 2008")
     cash = float("nan") if rec is None else float(rec.values.get("cash_rate") or float("nan"))
-    columns = st.columns(3, gap="large")
-    loss = columns[0].select_slider(
-        "Welchen Rückgang hältst du aus, ohne zu verkaufen?",
-        [5, 10, 15, 20, 25, 30, 40, 50, 60],
-        value=15,
-        format_func=lambda x: f"{x} %",
-        key="q_loss",
-    )
-    wanted = columns[1].select_slider(
-        "Welche Rendite brauchst du pro Jahr, vor Steuern?",
-        [x / 2 for x in range(21)],
-        value=4.0,
-        format_func=lambda x: f"{de(x, 1)} %",
-        key="q_ret",
-    )
-    years = columns[2].select_slider(
-        "Wie viele Jahre kann das Geld liegen bleiben?",
-        [1, 3, 5, 8, 12, 20],
-        value=8,
-        key="q_years",
-    )
-    if history.empty:
-        st.info("Kennzahlen je Profil liegen nach dem ersten Backtest vor.")
-        proposal = None
-    else:
-        proposal = suggest_profile(ctx.config, history, loss / 100, wanted / 100, years, cash)
-        if proposal.profile is None:
-            st.warning(proposal.conflict)
-        else:
-            chosen = profiles[proposal.profile]
-            st.success(f"Vorschlag: **{chosen.label}** ({chosen.text}).")
-            if proposal.conflict:
-                st.warning(proposal.conflict)
+    proposal = profile_questions(ctx, rec)
+    if proposal is not None:
         for reason in proposal.reasons:
             st.caption(reason)
         st.markdown("### Die Profile im Vergleich")

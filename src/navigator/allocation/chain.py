@@ -556,7 +556,8 @@ def situation_text(
             parts.append("Ohne klare Richtung bleiben die Anpassungen klein.")
         parts.append(
             f"Beide Methoden {word}; die Anpassung wirkt mit {pct(conviction, 0)} ihrer Stärke "
-            "(höherer Wert aus gemeinsamer Richtung und Ähnlichkeit der Wahrscheinlichkeiten)."
+            "(höherer Wert aus gemeinsamer Richtung und Ähnlichkeit der Wahrscheinlichkeiten; bei "
+            "Widerspruch der kleinere wie bei „Zurückhaltend“)."
         )
         return " ".join(parts)
     if unclear:

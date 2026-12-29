@@ -129,7 +129,7 @@ REFERENCE_BACKTEST = {
     "60/40 (EUR)": (0.070, -0.231, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
-CHAIN_VERSION = 7
+CHAIN_VERSION = 8
 """Version von Kette und Signalen; ältere Schnappschüsse sind nicht vergleichbar (E-90, E-123)."""
 
 
@@ -645,7 +645,8 @@ def strength_text(view: View, variant: str) -> str:
         return (
             f"Stärke der Anpassung: {de(strength * 100, 0)} %. Verglichen werden die Anlagen, die "
             "beide Methoden bevorzugen (100 % heißt dieselben, 50 % kein Zusammenhang), und ihre "
-            f"Wahrscheinlichkeiten; es zählt der höhere Wert. {CONVICTION_NOTE}"
+            f"Wahrscheinlichkeiten; es zählt der höhere Wert, bei "
+            f"entgegengesetzten Richtungen der kleinere. {CONVICTION_NOTE}"
         )
     return (
         "Überzeugung (Einigkeit von A und B): "

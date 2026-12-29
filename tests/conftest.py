@@ -77,7 +77,7 @@ def demo_project(tmp_path_factory: pytest.TempPathFactory, config: AppConfig) ->
     return paths
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="session")
 def cli_outputs(demo_project: ProjectPaths) -> ProjectPaths:
     """Demo-Projekt mit Regimen, Schuldenzyklus und Empfehlung aus der Kommandozeile."""
     from typer.testing import CliRunner

@@ -36,7 +36,7 @@ Basis** (Placebo-p-Wert 0,41 bis 0,67, siehe
 4. Unter **Mein Profil** Verlustgrenze, Renditewunsch und Anlagedauer angeben und das Profil
    festlegen. Dort lassen sich auch einzelne Anlagen ausschließen und Aktien nach Marktgröße
    verteilen, kleine Positionen zusammenlegen und die Basiswährung wählen. Beim ersten Start fragt
-   die Übersicht nach Umsetzung und Makro-Einfluss.
+   die Übersicht nach Profil, Umsetzung und Makro-Einfluss.
    Mindest- und Höchstquoten aus einer Anlagerichtlinie gehören ebenfalls dorthin.
    Für die Auftragsliste jeden Monat die aktuellen Werte aus dem Depot eintragen.
    Ausgeführte Aufträge kreuzt du in der Übersicht einzeln an oder übernimmst alle auf einmal.
@@ -213,7 +213,7 @@ uv run navigator data infra add msci_private_infra_12m 2026-Q1 8.4 --source <URL
 ## Entwicklung
 
 ```bash
-uv run pytest                                   # rund 380 Tests, ohne Netz
+uv run pytest                                   # über 400 Tests, ohne Netz
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pre-commit install                       # Prüfungen vor jedem Commit

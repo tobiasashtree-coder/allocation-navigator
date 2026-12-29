@@ -56,6 +56,7 @@ from navigator.runlog import utc_now, write_run
 from navigator.settings import (
     implementation_chosen,
     level_chosen,
+    profile_chosen,
     profile_text,
     read_commercial,
     read_confirmed_prices,
@@ -498,9 +499,14 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             ]
         elif paths.portfolio.exists():
             weights = view.tables["targets"][variant]
-            if not (implementation_chosen(paths) and level_chosen(config, paths)):
+            if not (
+                profile_chosen(paths)
+                and implementation_chosen(paths)
+                and level_chosen(config, paths)
+            ):
                 lines += [
-                    "Umsetzung und Makro-Einfluss sind noch nicht gewählt; gerechnet ist mit der "
+                    "Profil, Umsetzung oder Makro-Einfluss sind noch nicht gewählt; gerechnet "
+                    "ist mit der "
                     "Voreinstellung. Bitte vor dem Handeln in der Übersicht festlegen.",
                     "",
                 ]

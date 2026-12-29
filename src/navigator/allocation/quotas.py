@@ -263,19 +263,31 @@ def _one_quota_step(
     return np.asarray(current - sells * volume / sells.sum() + buys * volume / buys.sum())
 
 
-def quota_safe_share(
-    start: np.ndarray, end: np.ndarray, groups: list[str], config: AppConfig
-) -> float:
-    """Größter Anteil des Schritts von ``start`` nach ``end``, der keine Quote verletzt."""
-    names, share = np.array(groups, dtype=object), 1.0
+def within_quotas(
+    weights: np.ndarray, start: np.ndarray, groups: list[str], config: AppConfig
+) -> bool:
+    """Hält ``weights`` alle Quoten ein, oder ist es zumindest nicht schlechter als ``start``?"""
+    names = np.array(groups, dtype=object)
     for name, (low, high) in group_bounds(config).items():
         members = names == name
-        now, move = float(start[members].sum()), float((end - start)[members].sum())
-        if move > 1e-12:
-            share = min(share, max(0.0, max(high, now) - now) / move)
-        elif move < -1e-12:
-            share = min(share, max(0.0, now - min(low, now)) / -move)
-    return share
+        before, after = float(start[members].sum()), float(weights[members].sum())
+        if after > max(high, before) + 1e-9 or after < min(low, before) - 1e-9:
+            return False
+    return True
+
+
+def straight_step(
+    start: np.ndarray, target: np.ndarray, cash: np.ndarray, sells_left: float
+) -> np.ndarray:
+    """Schritt auf gerader Linie zum Ziel, begrenzt durch die Verkäufe ``sells_left`` (E-171).
+
+    Weil Start und Ziel die Quoten einhalten, gilt das auch für jeden Punkt dazwischen. Alle
+    Klassen bewegen sich mit, deshalb kommt das Portfolio immer beim Ziel an.
+    """
+    delta = target - start
+    sells = float(np.where(cash, 0.0, np.maximum(-delta, 0.0)).sum())
+    share = 1.0 if sells <= 1e-12 else min(1.0, max(0.0, sells_left) / sells)
+    return np.asarray(start + share * delta)
 
 
 def foreign_share(weights: pd.Series, config: AppConfig) -> float:

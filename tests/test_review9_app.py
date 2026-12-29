@@ -31,7 +31,9 @@ def test_no_orders_before_the_choice(project: ProjectPaths) -> None:
     at = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not at.exception
     assert any("Triff zuerst" in x.value for x in at.info)
-    settings_file(project).write_text('{"aktienregionen": "markt", "makro_einfluss": "ohne"}')
+    settings_file(project).write_text(
+        '{"profil": "ausgeglichen", "aktienregionen": "markt", "makro_einfluss": "ohne"}'
+    )
     at = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not any("Triff zuerst" in x.value for x in at.info)
     settings_file(project).write_text("kaputt")

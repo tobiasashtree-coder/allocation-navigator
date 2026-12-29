@@ -443,7 +443,9 @@ allocation-navigator/
 3. **Schuldenzyklus:** Score je Land, gemessene vs. manuelle Phase, Gegenposition.
 4. **Empfehlungen:** alle drei Formen, mit und ohne Overlay, Zerlegung als Wasserfall, Währungsbeiträge und Wechsel der Basiswährung.
 5. **Backtest:** Vergleichsstrategien, Kennzahlen, Sensitivitäten, Placebo-Test.
-6. **Daten und Qualität:** Aktualität je Reihe, Proxy- und Backfill-Kennzeichen, Abweichungen zwischen Quellen, Bestätigung neu importierter Werte privater Infrastruktur.
+6. **Daten:** Aktualität je Reihe, Proxy- und Backfill-Kennzeichen, Abweichungen zwischen Quellen, Bestätigung neu importierter Werte privater Infrastruktur, eigene Kurse, gewerbliche Nutzung.
+7. **Mein Profil:** drei Fragen, Vorschlag, Vergleich der Profile, Ausschlüsse, Quoten, Umsetzung, Basiswährung.
+8. **So funktioniert es:** Erklärvideo, vier Schritte, Begriffe.
 
 Seitenleiste mit Einstellungen: Methode, Overlay-Stärke, Wahl der Basisallokation, Restriktionen. Änderungen dort werden nicht in die Konfiguration zurückgeschrieben, sondern als Szenario gekennzeichnet.
 

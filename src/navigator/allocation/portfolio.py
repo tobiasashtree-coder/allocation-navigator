@@ -23,8 +23,9 @@ from navigator.allocation.quotas import (
     foreign_share,
     group_bounds,
     group_totals,
-    quota_safe_share,
     quota_step,
+    straight_step,
+    within_quotas,
 )
 from navigator.config import AppConfig
 from navigator.formatting import de, pct
@@ -363,7 +364,8 @@ def trade_plan(
     first = quota_step(cur, tgt, member_of, is_cash, config, over_cap)
     moved = float(np.where(is_cash, 0.0, np.maximum(cur - first, 0.0)).sum())
     new = rebalance_core(first, tgt, caps, band, limit, is_cash, used + moved)
-    new = first + (new - first) * quota_safe_share(first, new, member_of, config)
+    if not within_quotas(new, first, member_of, config):
+        new = straight_step(first, tgt, is_cash, limit - used - moved)
     minimum = float(out.get("min_trade_pp", 0.0)) / 100.0
     small = drop_small_trades(new - cur, cur, caps, minimum, band)
     if quota_texts and _breaks_quota(cur + small, member_of, config):
@@ -447,10 +449,17 @@ def trade_plan(
     due = _quarter_end(asof)
     invested = float(np.where(is_cash & (delta < 0), -delta, 0.0).sum())
     urgent = needed and (bool(forced.any()) or bool(quota_texts) or invested >= band or asof == due)
-    if not needed and capped:
+    spent_all = limit > 0 and used + moved >= limit - 5e-4
+    if not needed and capped and spent_all:
         message = (
             f"Für dieses Quartal erledigt: Mehr als {pct(limit, 0)} werden je Quartal nicht "
             f"verkauft. Der nächste Schritt ist zum {due + pd.offsets.QuarterEnd(1):%d.%m.%Y} dran."
+        )
+    elif not needed and largest >= band:
+        message = (
+            f"Zurzeit keine sinnvollen Aufträge: Alle Schritte wären kleiner als "
+            f"{de(float(out['min_trade_pp']))} Prozentpunkte (größte Abweichung vom Ziel "
+            f"{de(largest * 100)} Pp.)."
         )
     elif not needed:
         message = (

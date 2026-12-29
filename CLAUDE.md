@@ -49,6 +49,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Referenzlauf, auch das Video und `erklaervideo_zahlen.json` ändern.
 - Fertig: **Befunde der zehnten Prüfung** (29.12.2026, E-168 bis E-170): Quoten kürzen nur ihre
   Gruppe, Stand und Währung der Portfoliowerte, Bezeichnung der Kennzahl.
+- Fertig: **Befunde der elften Prüfung** (30.12.2026, E-171 bis E-174): Umschichtung mit Quoten kommt
+  ans Ziel, Profilfrage beim ersten Start, Widerspruch bremst jede Stufe.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.

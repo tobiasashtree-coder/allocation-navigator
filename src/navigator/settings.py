@@ -225,6 +225,11 @@ def level_chosen(config: AppConfig, paths: ProjectPaths) -> bool:
     return read_level(config, paths) is not None
 
 
+def profile_chosen(paths: ProjectPaths) -> bool:
+    """Hat der Nutzer sein Anlegerprofil schon bewusst gewählt? (E-172)"""
+    return isinstance(_read(paths).get("profil"), str)
+
+
 def implementation_chosen(paths: ProjectPaths) -> bool:
     """Hat der Nutzer schon gewählt, wie er umsetzen will?"""
     return read_equity_split(paths) is not None

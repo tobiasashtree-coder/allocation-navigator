@@ -63,7 +63,15 @@ def covariance(returns: pd.DataFrame, config: AppConfig) -> tuple[pd.DataFrame, 
         raise ValueError(f"zu wenige vollständige Monate für die Kovarianz ({len(recent)})")
     age = np.arange(len(recent))[::-1]
     weights = 0.5 ** (age / halflife)
-    matrix, delta = ledoit_wolf(recent.to_numpy(dtype=float), weights)
+    values = recent.to_numpy(dtype=float)
+    if cov.get("shrinkage") == "ledoit_wolf_correlation":  # nur Vergleich im Backtest (E-174)
+        w = weights / weights.sum()
+        size = np.sqrt(np.maximum(w @ (values - w @ values) ** 2, 1e-12))
+        matrix, delta = ledoit_wolf(values / size, weights)
+        matrix = matrix / np.sqrt(np.outer(np.diag(matrix), np.diag(matrix))) * np.outer(size, size)
+        frame = pd.DataFrame(matrix * 12.0, index=recent.columns, columns=recent.columns)
+        return frame, 0.0  # Varianzen bleiben, wie beobachtet
+    matrix, delta = ledoit_wolf(values, weights)
     frame = pd.DataFrame(matrix * 12.0, index=recent.columns, columns=recent.columns)
     return frame, delta
 
