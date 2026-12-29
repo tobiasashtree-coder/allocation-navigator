@@ -162,7 +162,8 @@ def quadrant_map(points: Mapping[str, pd.Series], names: Mapping[str, str]) -> s
             f'<rect x="{x}" y="{y}" width="{half}" height="{half}" rx="6" '
             f'fill="{QUADRANT_COLORS[q]}" fill-opacity=".2"/>'
         )
-        ty = y + 25 if cy == 0 else y + half - 13 - 18 * (len(lines[q]) - 1)
+        # Zur Mitte hin: Eine sichere Methode liegt in einer Ecke und verdeckt so keinen Namen
+        ty = y + half * 0.62 - 18 * (len(lines[q]) - 1) if cy == 0 else y + half * 0.42
         tx, anchor = x + half / 2, "middle"
         for i, text in enumerate(lines[q]):
             out.append(

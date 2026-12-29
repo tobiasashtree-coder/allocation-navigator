@@ -1,6 +1,6 @@
 # Backtest
 
-Erstellt: 28.12.2026 22:39 UTC · Basiswährung EUR · Konfigurations-Hash `9f3b593550a9` (Parameter vor dem Lauf festgeschrieben)
+Erstellt: 29.12.2026 00:35 UTC · Basiswährung EUR · Konfigurations-Hash `54a13ba2691a` (Parameter vor dem Lauf festgeschrieben)
 
 Start 31.01.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
 
@@ -70,8 +70,8 @@ Einschränkungen: Der Prüfzeitraum ist nicht unberührt (Regeln wurden im Novem
 
 | Maß | echte Strategie | Placebo Median | p-Wert |
 | --- | --- | --- | --- |
-| Information Ratio, gesamte Historie (Hauptmaß) | -0,160 | -0,110 | 0,625 |
-| Information Ratio, Prüfzeitraum | -0,323 | -0,135 | 0,756 |
+| Information Ratio, gesamte Historie (Hauptmaß) | -0,160 | -0,110 | 0,627 |
+| Information Ratio, Prüfzeitraum | -0,323 | -0,136 | 0,755 |
 | Sharpe Ratio, gesamte Historie | 0,573 | 0,579 | 0,658 |
 
 ## Makro-Einfluss: Wo er verloren geht
@@ -83,19 +83,19 @@ Einschränkungen: Der Prüfzeitraum ist nicht unberührt (Regeln wurden im Novem
 | mit den tatsächlichen Wahrscheinlichkeiten | 7,3 | 5,6 |
 | mit der Übereinstimmung von A und B | 2,4 | 1,9 |
 
-Üblicher Ausschlag (Standardabweichung): einzelner Indikator 1,06, Score einer Region (USA) 0,75, Score weltweit 0,73. Die Umrechnung in Wahrscheinlichkeiten ist auf 1 ausgelegt.
+Üblicher Ausschlag (Standardabweichung): einzelner Indikator 1,06, Score einer Region (USA) 0,75, Score insgesamt 0,73. Die Umrechnung in Wahrscheinlichkeiten ist auf 1 ausgelegt.
 
 ## Makro-Einfluss: Stufen im Vergleich
 
-Stufen und Bausteine standen vor dem Lauf fest (E-109). Jede Stufe hat ihren eigenen Placebo-Test. „Abweichung Ø“ ist der durchschnittlich umgeschichtete Anteil.
+Stufen und Bausteine standen vor dem Lauf fest (E-109). Jede Stufe hat ihren eigenen Placebo-Test. „Abweichung Ø“ vergleicht die Ziele mit der Basis, „gehalten Ø“ die Bestände: Unter 2 Prozentpunkten wird nicht gehandelt.
 
-| Stufe | Abweichung Ø | Tracking Error | Rendite p. a. | Sharpe | Max. Drawdown | Information Ratio | p-Wert | Rendite p. a. ab 2008 | Sharpe ab 2008 | Information Ratio ab 2008 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Zurückhaltend | 2,4 % | 0,6 % | 7,3 % | 0,57 | −10,2 % | −0,16 | 0,63 | 5,7 % | 0,87 | −0,32 |
-| nur Score vereinheitlicht | 2,8 % | 0,6 % | 7,3 % | 0,57 | −10,1 % | −0,15 | 0,63 | 5,8 % | 0,87 | −0,27 |
-| nur Vergleich der Richtung | 4,4 % | 0,8 % | 7,3 % | 0,57 | −9,7 % | −0,14 | 0,65 | 5,7 % | 0,87 | −0,30 |
-| Ausgewogen | 5,1 % | 0,9 % | 7,3 % | 0,57 | −9,8 % | −0,13 | 0,63 | 5,6 % | 0,86 | −0,35 |
-| Stark | 9,0 % | 1,3 % | 7,3 % | 0,56 | −9,0 % | −0,06 | 0,45 | 5,6 % | 0,85 | −0,27 |
+| Stufe | Abweichung Ø | gehalten Ø | Tracking Error | Rendite p. a. | Sharpe | Max. Drawdown | Information Ratio | p-Wert | Rendite p. a. ab 2008 | Sharpe ab 2008 | Information Ratio ab 2008 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Zurückhaltend | 2,4 % | 3,6 % | 0,6 % | 7,3 % | 0,57 | −10,2 % | −0,16 | 0,63 | 5,7 % | 0,87 | −0,32 |
+| nur Score vereinheitlicht | 2,8 % | 4,0 % | 0,6 % | 7,3 % | 0,57 | −10,1 % | −0,15 | 0,63 | 5,8 % | 0,87 | −0,27 |
+| nur Vergleich der Richtung | 4,4 % | 4,9 % | 0,8 % | 7,3 % | 0,57 | −9,7 % | −0,14 | 0,65 | 5,7 % | 0,87 | −0,30 |
+| Ausgewogen | 5,1 % | 5,6 % | 0,9 % | 7,3 % | 0,57 | −9,8 % | −0,13 | 0,63 | 5,6 % | 0,86 | −0,35 |
+| Stark | 9,0 % | 8,6 % | 1,3 % | 7,3 % | 0,56 | −9,0 % | −0,06 | 0,45 | 5,6 % | 0,85 | −0,27 |
 
 ## Sensitivität (Parameter ±50 %, „A mit Bestätigung durch B“)
 

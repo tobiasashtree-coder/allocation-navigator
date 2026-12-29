@@ -738,7 +738,7 @@ def page_backtest(ctx: Context, variant: str) -> None:
         )
         hist.update_layout(
             height=300,
-            title=f"Zufallstest: Information Ratio bei zufälligem Timing "
+            title=f"Zufallstest der Stufe Zurückhaltend: Information Ratio bei zufälligem Timing "
             f"(p-Wert {de(v['placebo_p'], 3)})",
             margin={"t": 40},
             bargap=0.05,
