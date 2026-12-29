@@ -201,3 +201,10 @@ def test_reports_use_german_numbers_and_names(project: ProjectPaths) -> None:
     save_level(ctx.config, project, "ohne")
     view = View.load(snapshot_path(project.reports, "recommend"))
     assert view.values["signals_hash"] == ctx.config.config_hash
+
+
+def test_validation_report_has_no_internal_names(project: ProjectPaths) -> None:
+    from navigator.data.pipeline import run_validation
+
+    text = run_validation(load_config(project.config), project).to_markdown()
+    assert "| equity_us |" not in text and "| Aktien USA |" in text and "proxy_start" not in text

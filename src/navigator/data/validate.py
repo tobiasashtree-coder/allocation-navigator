@@ -402,7 +402,8 @@ class ValidationReport:
     def german(self, table: pd.DataFrame) -> pd.DataFrame:
         """Tabelle mit deutschen Überschriften und Klarnamen statt Kürzeln."""
         out = table.rename(columns=COLUMN_NAMES)
-        out = out.rename(index=self.names) if out.index.dtype == object else out
+        if not isinstance(out.index, pd.RangeIndex):
+            out = out.rename(index=self.names)
         out.index.name = COLUMN_NAMES.get(str(out.index.name), out.index.name)
         for column in ("Klasse", "Indikator"):
             if column in out.columns:
