@@ -531,6 +531,13 @@ def page_regime(ctx: Context, rec: View | None, variant: str) -> None:
     st.markdown("### Verlauf")
     ui.chart(regime_bands(a["regime"], METHOD_NAMES["a"]))
     ui.chart(regime_bands(b[("B", "regime")], METHOD_NAMES["b"]))
+    sure = b[[("B", f"{q}") for q in QUADRANTS]].dropna(how="all").max(axis=1)
+    if len(sure):
+        st.caption(
+            f"Methode B legt sich fast immer fest: In {pct(float((sure > 0.9).mean()), 0)} der "
+            "Monate lag ihre Wahrscheinlichkeit für ein Umfeld über 90 %. Das zeigt, wie das "
+            "Modell rechnet, und nicht, wie oft es recht hat."
+        )
     rate, table = agreement(b)
     st.metric("Übereinstimmung von A und B über die Historie", pct(rate, 0))
     if ("vergleich", "begruendung") in b.columns:

@@ -21,6 +21,7 @@ from navigator.data.providers.base import (
     clip_dates,
     normalize_frame,
 )
+from navigator.runlog import utc_now
 
 DEMO_END = pd.Timestamp("2026-10-30")
 _STARTS = {
@@ -32,6 +33,13 @@ _STARTS = {
     "fx": "1971-01-04",
     "macro": "1960-01-31",
 }
+
+
+def demo_end() -> pd.Timestamp:
+    """Ende des letzten vollen Monats, damit Demo-Daten nie veralten (frühestens Oktober 2026)."""
+    today = pd.Timestamp(utc_now().date())
+    last = today if today.is_month_end else today - pd.offsets.MonthEnd(1)
+    return max(DEMO_END, pd.offsets.BusinessMonthEnd().rollback(last))
 
 
 def _seed(*parts: str) -> int:
@@ -68,9 +76,9 @@ class DemoProvider(Provider):
         rng = np.random.default_rng(_seed(symbol.upper(), kind))
         start = pd.Timestamp(_STARTS[kind])
         if kind in ("price", "level", "yield", "fx") or (kind == "rate"):
-            dates = pd.bdate_range(start, DEMO_END)
+            dates = pd.bdate_range(start, demo_end())
         else:
-            dates = pd.date_range(start, DEMO_END, freq="ME")
+            dates = pd.date_range(start, demo_end() + pd.offsets.MonthEnd(0), freq="ME")
         n = len(dates)
         frame = pd.DataFrame({"obs_date": dates})
         if kind == "price":

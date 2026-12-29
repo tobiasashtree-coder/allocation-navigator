@@ -103,8 +103,8 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
         },
     },
 }
-REFERENCE_P = {"zurueckhaltend": 0.39, "ausgewogen": 0.56, "stark": 0.33}
-REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.004}
+REFERENCE_P = {"zurueckhaltend": 0.53, "ausgewogen": 0.66, "stark": 0.34}
+REFERENCE_GAP = {"zurueckhaltend": -0.003, "ausgewogen": -0.005, "stark": -0.005}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
 REFERENCE_BACKTEST = {

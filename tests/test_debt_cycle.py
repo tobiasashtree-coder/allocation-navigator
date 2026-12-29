@@ -162,7 +162,8 @@ def _base(config: AppConfig) -> pd.Series:
 
 
 def test_overlay_full_strength_in_late_phase(config: AppConfig) -> None:
-    base = _base(config)
+    base = _base(config).drop("cash")
+    base = base / base.sum()
     scores = {"US": 80.0, "DE": 50.0, "FR": 55.0, "IT": 70.0, "GB": 60.0, "JP": 90.0, "CN": 65.0}
     result = apply_overlay(base, config, {"US": "Spätphase (Finanzierungsstress)"}, scores)
     w = result.weights
