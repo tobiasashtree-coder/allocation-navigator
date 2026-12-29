@@ -38,6 +38,7 @@ Basis** (Placebo-p-Wert 0,41 bis 0,67, siehe
    verteilen, kleine Positionen zusammenlegen und die Basiswährung wählen. Beim ersten Start fragt
    die Übersicht nach Umsetzung und Makro-Einfluss.
    Mindest- und Höchstquoten aus einer Anlagerichtlinie gehören ebenfalls dorthin.
+   Für die Auftragsliste jeden Monat die aktuellen Werte aus dem Depot eintragen.
    Ausgeführte Aufträge kreuzt du in der Übersicht einzeln an oder übernimmst alle auf einmal.
 5. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 

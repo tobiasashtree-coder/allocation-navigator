@@ -505,7 +505,20 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                     "",
                 ]
             try:
-                plan = trade_plan(read_portfolio(paths.portfolio, config), weights, config, stamp)
+                held = read_portfolio(paths.portfolio, config)
+                if held.stamp is not None:
+                    old = held.stamp.day < stamp
+                    lines += [
+                        f"Stand der Portfoliowerte: {held.stamp.day:%d.%m.%Y}."
+                        + (
+                            " **Älter als der Stichtag:** Bitte vor dem Handeln aktuelle Werte "
+                            "eintragen; die Aufträge unten können falsch sein."
+                            if old
+                            else ""
+                        ),
+                        "",
+                    ]
+                plan = trade_plan(held, weights, config, stamp)
                 lines += trades_markdown(plan, currency)
             except ValueError as exc:
                 lines += [f"**Portfolio nicht lesbar:** {exc}", ""]

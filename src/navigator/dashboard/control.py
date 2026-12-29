@@ -111,7 +111,12 @@ def key_form(ctx: Context, name: str) -> bool:
     try:
         if fred.strip():
             with st.spinner("Schlüssel wird geprüft …"):
-                test_fred_key(check_key("FRED_API_KEY", fred))
+                known = test_fred_key(check_key("FRED_API_KEY", fred))
+            if not known:
+                st.session_state["setup_note"] = (
+                    "Schlüssel gespeichert. Er konnte gerade nicht geprüft werden; ob er stimmt, "
+                    "zeigt der erste Datenlauf."
+                )
         save_keys(ctx.paths.root, {"FRED_API_KEY": fred, "TIINGO_API_KEY": tiingo})
     except SetupError as exc:
         st.error(str(exc))

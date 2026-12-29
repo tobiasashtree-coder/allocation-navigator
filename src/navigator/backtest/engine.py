@@ -28,6 +28,7 @@ from navigator.allocation.chain import (
     caps_array,
     expectation_matrix,
     rebalance_core,
+    settle_tilt,
     tilt_core,
     tilt_limits,
 )
@@ -39,7 +40,7 @@ from navigator.allocation.influence import (
     level_probabilities,
 )
 from navigator.allocation.overlay import apply_overlay, enforce_caps
-from navigator.allocation.quotas import tilt_share
+from navigator.allocation.quotas import apply_quotas
 from navigator.allocation.recommend import conviction_at, probabilities_at
 from navigator.config import QUADRANTS, AppConfig
 
@@ -230,7 +231,11 @@ class Decider:
         scores = scores_frame.iloc[-1].to_dict() if not scores_frame.empty else {}
         result = apply_overlay(self.base(t).weights, self._measured, measured, scores)
         weights = result.weights.reindex(self.frame(t).assets).fillna(0.0).to_numpy()
-        return np.asarray(weights / weights.sum())
+        weights = weights / weights.sum()
+        if self.config.base.quotas:
+            held = apply_quotas(pd.Series(weights, index=self.frame(t).assets), self.config)
+            weights = held.to_numpy()
+        return np.asarray(weights)
 
     def tilted(
         self,
@@ -256,8 +261,8 @@ class Decider:
                 f.cov,
                 self.te_max,
             )
-            total = tilt.sum(axis=1)
-            weights = start + total * tilt_share(total, start, f.assets, self.config)
+            tilt = settle_tilt(tilt, start, f.cov, self.te_max, f.assets, self.config)
+            weights = start + tilt.sum(axis=1)
         return pd.Series(weights, index=f.assets)
 
     # -- Strategien -------------------------------------------------------------------------

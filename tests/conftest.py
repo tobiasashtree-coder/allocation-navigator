@@ -98,4 +98,4 @@ def cli_outputs(demo_project: ProjectPaths) -> ProjectPaths:
 @pytest.fixture(autouse=True)
 def _no_key_check(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests laufen ohne Netz: Der Probeabruf beim Speichern eines Schlüssels entfällt."""
-    monkeypatch.setattr("navigator.dashboard.control.test_fred_key", lambda key: None)
+    monkeypatch.setattr("navigator.dashboard.control.test_fred_key", lambda key: True)

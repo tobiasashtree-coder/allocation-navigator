@@ -186,6 +186,12 @@ def series_notes(name: str, prices: pd.Series, today: pd.Timestamp) -> list[str]
     recent = wanted[-MONTHS_NEEDED:]
     if gaps := [str(m) for m in recent if m not in monthly.index]:
         notes.append(f"{name}: Es fehlen Monate ({', '.join(gaps[:4])}{' …' * (len(gaps) > 4)})")
+    finished = (today - pd.offsets.MonthEnd(1)).to_period("M")
+    if monthly.index[-1] < finished:
+        notes.append(
+            f"{name}: Der letzte Kurs ist vom {prices.index[-1]:%d.%m.%Y}; für eine aktuelle "
+            f"Empfehlung fehlt der Stand Ende {finished.strftime('%m/%Y')}"
+        )
     if len(monthly) < MONTHS_NEEDED:
         notes.append(
             f"{name}: nur {len(monthly)} Monatswerte; für die Zeit davor gelten die bisherigen "

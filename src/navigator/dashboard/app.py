@@ -30,6 +30,7 @@ from navigator import jobs
 from navigator.allocation.base import WORLD, WORLD_NAME, world_members
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
+from navigator.allocation.portfolio import read_stamp
 from navigator.allocation.profile import expected_range, suggest_profile
 from navigator.allocation.recommend import (
     BASE_ONLY,
@@ -54,6 +55,7 @@ from navigator.dashboard.control import (
 from navigator.dashboard.data import (
     BASES,
     Context,
+    StaleValues,
     action_plan,
     agreement,
     choose_level,
@@ -69,9 +71,11 @@ from navigator.dashboard.data import (
     quota_frame,
     recompute,
     refresh_report,
+    refresh_values,
     regime_history,
     save_portfolio,
     scenario,
+    stale_values,
 )
 from navigator.dashboard.ui import AQUA, BLUE, GREY, INK, ORANGE, QUADRANT_COLORS, YELLOW
 from navigator.data.own import (
@@ -371,7 +375,11 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             **(
                 {}
                 if variant.partition("+")[0] in (BASE_ONLY, "a", "b")
-                else {"Einigkeit der Methoden": pct(v["strength"][variant], 0)}
+                else {
+                    "Stärke der Anpassung" if "@" in variant else "Einigkeit der Methoden": pct(
+                        v["strength"][variant], 0
+                    )
+                }
             ),
             "Geschätzte Schwankung pro Jahr": pct(v["volatility"][variant]),
             "Prüfungen": "eingehalten" if not failed else "VERLETZT: " + ", ".join(failed),
@@ -588,6 +596,31 @@ def level_choice(ctx: Context, rec: View, variant: str) -> bool:
     return True
 
 
+def ask_fresh_values(ctx: Context, rec: View, stale: StaleValues) -> None:
+    """Bittet um aktuelle Beträge, bevor es eine Auftragsliste gibt (E-169)."""
+    st.warning(
+        f"{stale.text} Bitte unter „Mein Portfolio“ die heutigen Werte aus deinem Depot eintragen; "
+        "danach steht hier die Auftragsliste."
+    )
+    base = ctx.config.currency.base
+    choices = {}
+    if stale.rate is not None:
+        choices[f"Beträge in {base} umrechnen (Kurs {de(stale.rate, 4)})"] = False
+    elif stale.months > 0:
+        choices["Mit den Monatsrenditen der Klassen schätzen"] = False
+    if stale.currency_ok:
+        choices["Die Werte stimmen noch"] = True
+    for column, (label, keep) in zip(st.columns(2), choices.items(), strict=False):
+        if column.button(label, key=f"fresh_{keep}"):
+            try:
+                refresh_values(ctx, rec, stale, keep)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                fresh_editor()
+                st.rerun()
+
+
 def order_table(trades: pd.DataFrame, keys: list[str], currency: str) -> list[str]:
     """Auftragsliste mit Kästchen je Auftrag; liefert die angekreuzten Klassen (E-162)."""
     shown = trades.copy()
@@ -602,10 +635,16 @@ def order_table(trades: pd.DataFrame, keys: list[str], currency: str) -> list[st
         width="stretch",
         height=35 * len(shown) + 38,
         column_config={
-            c: st.column_config.TextColumn(alignment="right")
+            c: st.column_config.TextColumn(
+                alignment="right", width=92 if c == f"Betrag {currency}" else 58
+            )
             for c in trades.select_dtypes("number").columns
         }
-        | {"Erledigt": st.column_config.CheckboxColumn(width="small")},
+        | {
+            "Erledigt": st.column_config.CheckboxColumn(width=70),
+            "Klasse": st.column_config.TextColumn(width=150),
+            "Aktion": st.column_config.TextColumn(width=78),
+        },
         key=f"orders_{st.session_state.get('portfolio_round', 0)}",
     )
     return [k for k, ticked in zip(keys, edited["Erledigt"], strict=True) if ticked]
@@ -644,6 +683,13 @@ def suspicious_prices(ctx: Context) -> None:
         )
 
 
+def stand_text(ctx: Context) -> str:
+    """Von wann die gespeicherten Beträge sind."""
+    if not ctx.paths.portfolio.exists():
+        return ""
+    return f"Stand der gespeicherten Werte: {read_stamp(ctx.paths.portfolio).day:%d.%m.%Y}. "
+
+
 def fresh_editor() -> None:
     """Verwirft getippte Werte; sonst überdeckten sie das neu gespeicherte Portfolio."""
     st.session_state["portfolio_round"] = st.session_state.get("portfolio_round", 0) + 1
@@ -663,6 +709,8 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
         )
     elif stop:
         st.info(stop)
+    elif (stale := stale_values(ctx, rec)) is not None:
+        ask_fresh_values(ctx, rec, stale)
     else:
         plan = action_plan(ctx, rec, variant)
         assert plan is not None
@@ -735,7 +783,9 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
         "Mein Portfolio", expanded=error is not None, key="portfolio_box", on_change="rerun"
     ):
         st.caption(
-            f"Heutiger Wert je Klasse in {currency}, oder Prozentwerte, die zusammen 100 ergeben. "
+            stand_text(ctx)
+            + f"Heutiger Wert je Klasse in {currency}, oder Prozentwerte, die zusammen 100 "
+            "ergeben. "
             f"Wer einen Weltfonds hält, trägt ihn bei „{WORLD_NAME}“ ein"
             + (". " if world_members(ctx.config) else "; er wird auf die Regionen verteilt. ")
             + f"Gespeichert wird nur auf diesem Rechner (`{ctx.paths.portfolio.name}`)."
@@ -1790,8 +1840,10 @@ def page_explain() -> None:
             ),
             (
                 "Anpassung: vorsichtig in Richtung der Lage",
-                "Was vom wahrscheinlichen Umfeld profitiert, bekommt etwas mehr. Sind die Methoden "
-                "uneins, fällt die Anpassung klein aus.",
+                "Was vom wahrscheinlichen Umfeld profitiert, bekommt etwas mehr. Bei "
+                "„Zurückhaltend“ "
+                "bleibt die Anpassung klein, wenn die Methoden uneins sind; „Ausgewogen“ und "
+                "„Stark“ bremsen dann weniger.",
             ),
             (
                 "Umsetzen: einmal im Monat nachsehen",

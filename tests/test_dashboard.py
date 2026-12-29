@@ -15,6 +15,7 @@ from streamlit.testing.v1 import AppTest
 from navigator.config import AppConfig
 from navigator.dashboard.data import (
     choose_level,
+    choose_profile,
     context_from_env,
     portfolio_frame,
     save_portfolio,
@@ -110,6 +111,8 @@ def test_dashboard_portfolio_and_outdated_snapshot(
         save_portfolio(ctx, frame)
     frame.loc["cash", "Betrag"] = 50_000.0
     save_portfolio(ctx, frame)
+    choose_profile(ctx, "ausgeglichen", [], "risiko")  # ohne bewusste Wahl keine Aufträge (E-166)
+    choose_level(ctx, "zurueckhaltend")
     at = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not at.exception, at.exception
     assert any(w.value.startswith("Handlungsbedarf") for w in at.warning)

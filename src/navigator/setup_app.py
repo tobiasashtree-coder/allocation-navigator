@@ -118,7 +118,7 @@ def check_key(name: str, value: str) -> str:
     return text
 
 
-def test_fred_key(key: str) -> None:
+def test_fred_key(key: str) -> bool:
     """Probeabruf bei FRED; ``SetupError`` nur, wenn FRED den Schlüssel ausdrücklich ablehnt.
 
     Ohne Verbindung gilt der Schlüssel als ungeprüft und wird trotzdem gespeichert. Der Wert
@@ -131,12 +131,13 @@ def test_fred_key(key: str) -> None:
             timeout=8,
         )
     except requests.RequestException:
-        return
+        return False
     if reply.status_code == 400 and "api_key" in reply.text:
         raise SetupError(
             "FRED kennt diesen Schlüssel nicht. Bitte auf der FRED-Seite noch einmal kopieren; ein "
             "neuer Schlüssel ist sofort gültig."
         )
+    return reply.status_code == 200
 
 
 test_fred_key.__test__ = False  # type: ignore[attr-defined]  # kein pytest-Test
@@ -210,7 +211,10 @@ def import_project(folder_text: str, home: Path) -> list[str]:
         save_keys(home, {**found, **read_keys(home)})
         done.append(f"{len(found)} API-Schlüssel")
     if (project / "portfolio.csv").exists() and not (home / "portfolio.csv").exists():
-        shutil.copyfile(project / "portfolio.csv", home / "portfolio.csv")
+        shutil.copy2(project / "portfolio.csv", home / "portfolio.csv")  # samt Änderungsdatum
+        stand = project / "portfolio.stand.json"
+        if stand.exists():
+            shutil.copy2(stand, home / stand.name)
         done.append("Portfolio")
     if (project / "data").is_dir():
         shutil.copytree(project / "data", home / "data", dirs_exist_ok=True)

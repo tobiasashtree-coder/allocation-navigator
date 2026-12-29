@@ -18,6 +18,7 @@ build/
 /reports_demo/
 /portfolio.csv
 /portfolio_demo.csv
+/portfolio*.stand.json
 /einstellungen.json
 /demo_einstellungen.json
 

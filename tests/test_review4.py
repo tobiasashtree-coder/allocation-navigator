@@ -232,7 +232,7 @@ def test_fred_key_is_tried(
     monkeypatch.setattr(requests, "get", lambda *a, **k: Reply())
     secret = "a" * 32
     if accepted:
-        test_fred_key(secret)
+        assert test_fred_key(secret)
     else:
         with pytest.raises(SetupError) as caught:
             test_fred_key(secret)
@@ -244,7 +244,7 @@ def test_fred_key_is_accepted_without_network(monkeypatch: pytest.MonkeyPatch) -
         raise requests.ConnectionError("kein Netz")
 
     monkeypatch.setattr(requests, "get", fail)
-    test_fred_key("a" * 32)
+    assert not test_fred_key("a" * 32), "gespeichert, aber als ungeprüft gemeldet"
 
 
 def test_offline_message_is_plain(config: AppConfig, tmp_path: Path) -> None:

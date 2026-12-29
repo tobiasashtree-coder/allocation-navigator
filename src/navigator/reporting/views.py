@@ -22,6 +22,7 @@ from navigator.allocation.chain import (
     CONVICTION_NOTE,
     NEUTRAL,
     QUADRANT_LABELS,
+    expectation_matrix,
     situation_text,
     tilt_limits,
 )
@@ -254,6 +255,7 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
                 directional=split_level(k)[1] is not None,
             )
             + overlay_text(v, k)
+            + quota_text(v)
             for k, v in variants.items()
         },
         "profile_text": profile_text(config),
@@ -299,6 +301,16 @@ def group_risk(view: View, config: AppConfig, variant: str) -> pd.DataFrame:
     out = pd.DataFrame({"Vermögen %": weights * 100, "Risiko %": risk * 100})
     out = out.groupby(groups).sum().rename_axis("Gruppe")
     return out[out["Vermögen %"] > 5e-3].sort_values("Vermögen %", ascending=False)
+
+
+def quota_text(variant: Any) -> str:
+    """Satz zur Lage, wenn die Quoten einen spürbaren Teil der Anpassung verhindern (E-168)."""
+    share = float(variant.target.quota_share)
+    if share > 0.9:
+        return ""
+    if share < 0.02:
+        return " Deine Quoten lassen zurzeit keine Anpassung zu."
+    return f" Deine Quoten lassen davon zurzeit {pct(share, 0)} zu."
 
 
 def overlay_text(variant: Any, name: str) -> str:
@@ -647,7 +659,9 @@ def derivation(view: View, config: AppConfig, variant: str, asset: str) -> Deriv
     parts = view.tables[f"parts:{variant}"].loc[asset]
     probs = variant_probabilities(view, variant)
     probs = probs / probs.sum()
-    views = config.regime_map.expectations.get(asset, {})
+    regions = world_members(config)
+    group = regions if asset in regions else [asset]  # ein Weltfonds hat eine Erwartung
+    views = dict(zip(QUADRANT_LABELS, expectation_matrix(config, group)[0], strict=True))
     table = pd.DataFrame(
         {
             "Umfeld": list(QUADRANT_LABELS.values()),

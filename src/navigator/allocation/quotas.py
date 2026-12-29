@@ -141,17 +141,52 @@ def apply_quotas(weights: pd.Series, config: AppConfig) -> pd.Series:
     return out / out.sum()
 
 
-def tilt_share(tilt: np.ndarray, start: np.ndarray, assets: list[str], config: AppConfig) -> float:
-    """Größter Anteil der Makro-Anpassung (0 bis 1), der alle Quoten einhält."""
+def limit_tilt(
+    tilt: np.ndarray, start: np.ndarray, assets: list[str], config: AppConfig
+) -> np.ndarray:
+    """Kürzt die Makro-Anpassung nur dort, wo eine Quote sie nicht zulässt (E-168).
+
+    Will eine Gruppe über ihre Grenze, wird in dieser Gruppe die drängende Seite gekürzt;
+    Verschiebungen innerhalb der Gruppe und zwischen den übrigen bleiben. Danach wird die größere
+    der beiden Seiten angeglichen, bis die Summe null ist. Es wird nur gekürzt: Kein Vorzeichen
+    ändert sich, und die Schritte enden, weil jeder die Anpassung verkleinert.
+    """
+    bounds = group_bounds(config)
+    if not bounds:
+        return tilt
+    names = np.array([config.universe.assets[a].group for a in assets], dtype=object)
+    room = []
+    for name, (low, high) in bounds.items():
+        members = names == name
+        now = float(start[members].sum())
+        room.append((members, min(0.0, low - now), max(0.0, high - now)))
+    out = np.asarray(tilt, dtype=float).copy()
+    for _ in range(200):
+        before = out.copy()
+        for members, least, most in room:
+            up = members & (out > 0)
+            down = members & (out < 0)
+            plus, minus = float(out[up].sum()), float(-out[down].sum())
+            if plus - minus > most:
+                out[up] *= (minus + most) / plus
+            elif plus - minus < least:
+                out[down] *= (plus - least) / minus
+        plus, minus = float(out[out > 0].sum()), float(-out[out < 0].sum())
+        if plus <= 1e-12 or minus <= 1e-12:
+            return np.zeros_like(out)
+        volume = min(plus, minus)
+        out = np.where(out > 0, out * volume / plus, out * volume / minus)
+        if np.abs(out - before).max() < 1e-13:
+            break
+    # Rest aus der endlichen Zahl von Schritten: alles gemeinsam kürzen
     share = 1.0
-    for name, (low, high) in group_bounds(config).items():
-        members = np.array([config.universe.assets[a].group == name for a in assets])
-        now, move = float(start[members].sum()), float(tilt[members].sum())
-        if move > 1e-12:
-            share = min(share, max(0.0, high - now) / move)
-        elif move < -1e-12:
-            share = min(share, max(0.0, now - low) / -move)
-    return share
+    for members, least, most in room:
+        move = float(out[members].sum())
+        if move > most + 1e-12:
+            share = min(share, most / move)
+        elif move < least - 1e-12:
+            share = min(share, least / move)
+    return out * share
 
 
 def quota_step(
@@ -252,6 +287,28 @@ def foreign_share(weights: pd.Series, config: AppConfig) -> float:
             foreign = [v for k, v in spec.fx_exposure.items() if k != config.currency.base]
             total += float(weight) * float(sum(foreign))
     return total
+
+
+def hedge_plan(weights: pd.Series, excess: float, config: AppConfig) -> str:
+    """Welche Positionen abzusichern sind, größter Fremdwährungsanteil zuerst (E-168)."""
+    open_parts = {}
+    for asset, weight in weights.fillna(0.0).items():
+        spec = config.universe.assets[str(asset)]
+        if spec.hedged:
+            continue
+        foreign = sum(v for k, v in spec.fx_exposure.items() if k != config.currency.base)
+        if weight * foreign > 5e-4:
+            open_parts[str(asset)] = float(weight * foreign)
+    texts, missing = [], excess
+    for asset, part in sorted(open_parts.items(), key=lambda x: -x[1]):
+        if missing <= 5e-4:
+            break
+        done = min(part, missing)
+        missing -= done
+        name = config.universe.assets[asset].name.split(" (")[0]
+        share = done / part * float(weights[asset])
+        texts.append(f"{name} {share * 100:.1f} %".replace(".", ","))
+    return ", ".join(texts)
 
 
 def quota_table(weights: pd.Series, config: AppConfig) -> pd.DataFrame:

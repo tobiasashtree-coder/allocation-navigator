@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -27,8 +28,10 @@ from navigator.allocation.portfolio import (
     portfolio_from_values,
     read_portfolio,
     record_trades,
+    roll_forward,
     trade_plan,
     write_portfolio,
+    write_stamp,
 )
 from navigator.allocation.quotas import CURRENCY, group_names
 from navigator.config import QUADRANTS, AppConfig, load_config
@@ -104,6 +107,91 @@ def save_portfolio(ctx: Context, frame: pd.DataFrame) -> None:
     values = {str(k): float(v) for k, v in split.items()}
     portfolio_from_values(values)  # prüft, dass etwas eingetragen ist
     write_portfolio(ctx.paths.portfolio, values, ctx.config)
+    write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
+    refresh_report(ctx)
+
+
+def today() -> pd.Timestamp:
+    """Heutiges Datum auf diesem Rechner."""
+    return pd.Timestamp(datetime.now().date())
+
+
+@dataclass(frozen=True)
+class StaleValues:
+    """Eingetragene Beträge, mit denen noch keine Auftragsliste möglich ist (E-169)."""
+
+    text: str
+    rate: float | None = None  # Einheiten der neuen Währung je Einheit der alten
+    months: int = 0  # so viele Monate lassen sich fortschreiben
+    currency_ok: bool = True
+
+
+def stale_values(ctx: Context, rec: View) -> StaleValues | None:
+    """Sind die Beträge älter als der Stichtag oder in einer anderen Währung?"""
+    if not ctx.paths.portfolio.exists():
+        return None
+    try:
+        portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+    except ValueError:
+        return None  # die Meldung dazu steht schon beim Portfolio
+    stamp, base = portfolio.stamp, ctx.config.currency.base
+    if stamp is None:
+        return None
+    if portfolio.total is not None and stamp.currency and stamp.currency != base:
+        rate = exchange_rate(ctx, stamp.currency, base)
+        return StaleValues(
+            f"Dein Portfolio ist in {stamp.currency} eingetragen, gerechnet wird jetzt in {base}.",
+            rate,
+            currency_ok=False,
+        )
+    asof = pd.Timestamp(str(rec.values["asof"]))
+    if stamp.day >= asof:
+        return None
+    months = (asof.year - stamp.day.year) * 12 + asof.month - stamp.day.month
+    return StaleValues(
+        f"Deine Portfoliowerte sind vom {stamp.day:%d.%m.%Y}, der Stichtag ist der "
+        f"{asof:%d.%m.%Y}. Seither haben sich die Kurse bewegt.",
+        None,
+        months,
+    )
+
+
+def exchange_rate(ctx: Context, old: str, new: str) -> float | None:
+    """Letzter Monatsendkurs: Einheiten von ``new`` je Einheit von ``old``."""
+    from navigator.data.fx import build_fx_rates
+    from navigator.data.pipeline import make_cache, make_providers
+    from navigator.data.universe import SeriesLoader
+
+    loader = SeriesLoader(make_cache(ctx.config, ctx.paths), make_providers(ctx.config, ctx.paths))
+    rates = build_fx_rates(ctx.config.currency, loader.series, None)
+    if not (rates.has(old) and rates.has(new)):
+        return None
+    series = rates.rate(old, new)
+    return None if series.empty else float(series.iloc[-1])
+
+
+def refresh_values(ctx: Context, rec: View, stale: StaleValues, keep: bool = False) -> None:
+    """Rechnet Beträge um oder schreibt sie fort; ``keep`` bestätigt sie unverändert."""
+    from navigator.allocation.recommend import RecommendInputs, inputs_folder
+
+    portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+    values = portfolio.weights * (portfolio.total or 100.0)
+    day = portfolio.stamp.day if portfolio.stamp is not None else today()
+    if keep:
+        day = today()
+    elif stale.rate is not None:
+        values = values * stale.rate
+    else:
+        inputs = RecommendInputs.load(inputs_folder(ctx.paths))
+        asof = pd.Timestamp(str(rec.values["asof"]))
+        if inputs is None:
+            raise ValueError("Es fehlen die Renditen des letzten Laufs. Bitte neue Daten laden.")
+        values = roll_forward(values, inputs.returns[inputs.returns.index <= asof], day)
+        if portfolio.total is None:
+            values = values / values.sum() * 100.0
+        day = asof
+    write_portfolio(ctx.paths.portfolio, {str(k): float(v) for k, v in values.items()}, ctx.config)
+    write_stamp(ctx.paths.portfolio, day, ctx.config.currency.base)
     refresh_report(ctx)
 
 
@@ -288,6 +376,7 @@ def confirm_plan(ctx: Context, rec: View, plan: TradePlan, done: list[str] | Non
         held, sold = partly_executed(plan, done)
     new = unbundle_world(held, ctx.config) * (portfolio.total or 100.0)
     write_portfolio(ctx.paths.portfolio, {str(k): float(v) for k, v in new.items()}, ctx.config)
+    write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
     record_trades(ctx.paths.trades, pd.Timestamp(str(rec.values["asof"])), sold)
     refresh_report(ctx)
 

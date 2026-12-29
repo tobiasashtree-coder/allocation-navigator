@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +40,14 @@ class PortfolioError(ValueError):
     """Verständliche Meldung zu einer nicht lesbaren Portfolio-Datei."""
 
 
+@dataclass(frozen=True)
+class Stamp:
+    """Von wann die eingetragenen Beträge sind und in welcher Währung (E-169)."""
+
+    day: pd.Timestamp
+    currency: str = ""  # leer, wenn die Datei nicht aus der Anwendung stammt
+
+
 @dataclass
 class Portfolio:
     """Aktuelle Gewichte (Summe 1, inklusive ``cash``) und, falls bekannt, der Gesamtwert."""
@@ -46,7 +56,42 @@ class Portfolio:
     total: float | None = None
     notes: list[str] = field(default_factory=list)
     trades: list[dict[str, Any]] = field(default_factory=list)  # bestätigte Umschichtungen
+    stamp: Stamp | None = None  # Stand und Währung der Beträge
     trades_broken: str = ""  # Name der Datei, wenn die Umschichtungen nicht lesbar sind
+
+
+def stamp_file(path: Path) -> Path:
+    """Datei mit Stand und Währung neben der Portfolio-Datei."""
+    return path.with_suffix(".stand.json")
+
+
+def write_stamp(path: Path, day: pd.Timestamp, currency: str) -> None:
+    """Merkt sich Stand und Währung zu genau diesem Inhalt der Portfolio-Datei."""
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    state = {"inhalt": digest, "stand": f"{day:%Y-%m-%d}", "waehrung": currency}
+    write_atomic(stamp_file(path), json.dumps(state))
+
+
+def read_stamp(path: Path) -> Stamp:
+    """Stand der Beträge; wurde die Datei von Hand geändert, gilt ihr Änderungsdatum."""
+    changed = pd.Timestamp(datetime.fromtimestamp(path.stat().st_mtime).date())
+    try:
+        state = json.loads(stamp_file(path).read_text(encoding="utf-8"))
+        if state["inhalt"] == hashlib.sha256(path.read_bytes()).hexdigest():
+            return Stamp(pd.Timestamp(state["stand"]), str(state["waehrung"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return Stamp(changed)
+
+
+def roll_forward(values: pd.Series, returns: pd.DataFrame, since: pd.Timestamp) -> pd.Series:
+    """Beträge mit den Monatsrenditen nach dem Monat ``since`` fortgeschrieben (Näherung).
+
+    Der angebrochene Monat des alten Stands zählt nicht mit; Klassen ohne Rendite bleiben gleich.
+    """
+    later = returns[returns.index > since + pd.offsets.MonthEnd(0)]
+    growth = (1.0 + later.reindex(columns=values.index).fillna(0.0)).prod()
+    return values * growth
 
 
 def parse_number(text: str) -> float:
@@ -150,6 +195,7 @@ def read_portfolio(path: Path, config: AppConfig) -> Portfolio:
     out = portfolio_from_values(
         {str(k): float(v) for k, v in split.items()}, is_amount=col_amount is not None
     )
+    out.stamp = read_stamp(path)
     history = path.with_name(path.name.replace("portfolio", "umschichtungen"))
     try:
         out.trades = read_trades(history.with_suffix(".json"))

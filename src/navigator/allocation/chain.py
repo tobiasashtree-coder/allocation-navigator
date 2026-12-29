@@ -26,14 +26,16 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from navigator.allocation.base import BaseAllocation
+from navigator.allocation.base import BaseAllocation, world_members
 from navigator.allocation.overlay import OverlayResult, asset_cap, usd_share
 from navigator.allocation.quotas import (
     CURRENCY,
+    apply_quotas,
     foreign_share,
     group_bounds,
     group_totals,
-    tilt_share,
+    hedge_plan,
+    limit_tilt,
 )
 from navigator.config import QUADRANTS, AppConfig
 from navigator.formatting import de, pct, pp
@@ -51,7 +53,18 @@ NEUTRAL = 1.0 / len(QUADRANTS)
 def expectation_matrix(config: AppConfig, assets: list[str]) -> np.ndarray:
     """Erwartungsvektoren (4.4) als Matrix Klassen × Quadranten, Werte −2 bis +2."""
     exp = config.regime_map.expectations
-    return np.array([[float(exp.get(a, {}).get(q, 0)) for q in QUADRANTS] for a in assets])
+    out = np.array([[float(exp.get(a, {}).get(q, 0)) for q in QUADRANTS] for a in assets])
+    if share := _world_shares(config, assets):  # ein Weltfonds hat eine gemeinsame Erwartung
+        rows = list(share)
+        out[rows] = np.array(list(share.values())) @ out[rows]
+    return out
+
+
+def _world_shares(config: AppConfig, assets: list[str]) -> dict[int, float]:
+    """Zeilen der Aktienregionen in einem Weltfonds mit ihrem Marktanteil; sonst leer (E-168)."""
+    members = [a for a in world_members(config) if a in assets]
+    total = sum(config.base.equity_mix[a] for a in members)
+    return {assets.index(a): config.base.equity_mix[a] / total for a in members}
 
 
 def tilt_limits(config: AppConfig, assets: list[str]) -> np.ndarray:
@@ -176,6 +189,33 @@ def rebalance_core(
     return np.asarray(current + step)
 
 
+def settle_tilt(
+    by_quadrant: np.ndarray,
+    start: np.ndarray,
+    cov: np.ndarray,
+    te_max: float,
+    assets: list[str],
+    config: AppConfig,
+) -> np.ndarray:
+    """Letzte Regeln für die Anpassung: Weltfonds bleibt ein Fonds, Quoten halten (E-168)."""
+    out = by_quadrant
+    if share := _world_shares(config, assets):  # Regionen eines Fonds bewegen sich gemeinsam
+        rows = list(share)
+        held = start[rows] / start[rows].sum() if start[rows].sum() > 0 else 0.0
+        out = out.copy()
+        out[rows] = np.outer(held, out[rows].sum(axis=0))
+    total = out.sum(axis=1)
+    limited = limit_tilt(total, start, assets, config)
+    if limited is not total:
+        factor = np.divide(limited, total, out=np.zeros_like(total), where=np.abs(total) > 1e-15)
+        out = out * factor[:, None]
+        total = limited
+    if out is by_quadrant:
+        return out
+    te = float(np.sqrt(max(total @ cov @ total, 0.0)))
+    return out * te_max / te if te > te_max else out
+
+
 # --------------------------------------------------------------------- Zielgewichte
 @dataclass
 class Target:
@@ -190,6 +230,8 @@ class Target:
     usd_exposure: float = 0.0
     usd_cap: float | None = None
     notes: list[str] = field(default_factory=list)
+    quota_share: float = 1.0  # so viel der Anpassung lassen die Quoten übrig
+    quota_cut: pd.Series | None = None  # Kürzung durch die Quoten je Klasse
 
     @property
     def active(self) -> pd.Series:
@@ -211,6 +253,8 @@ def build_target(
     b = b / b.sum()
     start = b if overlay is None else overlay.weights.reindex(assets).fillna(0.0).to_numpy()
     start = start / start.sum()
+    if overlay is not None and config.base.quotas:  # auch der Schuldenzyklus hält die Quoten ein
+        start = apply_quotas(pd.Series(start, index=assets), config).to_numpy()
     p = probs.reindex(list(QUADRANTS)).fillna(0.0).to_numpy(dtype=float)
     p = p / p.sum() if p.sum() > 0 else np.full(len(QUADRANTS), NEUTRAL)
     expectations = expectation_matrix(config, assets)
@@ -221,7 +265,9 @@ def build_target(
     by_quadrant = tilt_core(
         expectations, p, float(np.clip(conviction, 0, 1)), scale, limits, start, caps, cov, te_max
     )
-    by_quadrant = by_quadrant * tilt_share(by_quadrant.sum(axis=1), start, assets, config)
+    wanted = 0.5 * float(np.abs(by_quadrant.sum(axis=1)).sum())
+    free = by_quadrant.sum(axis=1)
+    by_quadrant = settle_tilt(by_quadrant, start, cov, te_max, assets, config)
     tilt = by_quadrant.sum(axis=1)
     weights = start + tilt
     parts = pd.DataFrame({"Basis": b, "Overlay": start - b}, index=pd.Index(assets, name="asset"))
@@ -257,13 +303,17 @@ def build_target(
         checks=checks,
         usd_exposure=usd_share(series, config),
     )
+    if config.base.quotas and wanted > 1e-9:
+        result.quota_share = 0.5 * float(np.abs(tilt).sum()) / wanted
+        result.quota_cut = pd.Series(np.abs(free) - np.abs(tilt), index=assets)
     foreign_max = config.base.quotas.get(CURRENCY, (0.0, 1.0))[1]
     if (over := foreign_share(series, config) - foreign_max) > 1e-6:
         result.notes.append(
             f"Dein ungesicherter Fremdwährungsanteil läge bei {pct(foreign_max + over)}, erlaubt "
-            f"sind {pct(foreign_max)}. Halte {pct(over)} des Vermögens in Anteilsklassen, die "
-            "gegen "
-            f"{config.currency.base} abgesichert sind, am einfachsten bei den Aktien."
+            f"sind {pct(foreign_max)}. Um {pct(over)} zu senken, halte gegen "
+            f"{config.currency.base} abgesicherte Anteilsklassen: "
+            + hedge_plan(series, over, config)
+            + "."
         )
     if overlay is not None and overlay.usd_cap is not None:
         result.usd_cap = overlay.usd_cap
@@ -361,6 +411,25 @@ def quiet_reason(signal: float, conviction: float, limit: float) -> str:
     return f"{text}, es fehlt aber eine Gegenseite, oder eine Grenze lässt nicht mehr zu"
 
 
+def quota_reason(cut: float, config: AppConfig) -> str:
+    """Hinweis, dass eine Quote die Anpassung dieser Klasse begrenzt."""
+    if cut < 0.005:
+        return ""
+    names = ", ".join(
+        f"{g} "
+        + " und ".join(
+            x
+            for x in (
+                f"mindestens {pct(low, 0)}" if low > 0 else "",
+                f"höchstens {pct(high, 0)}" if high < 1 else "",
+            )
+            if x
+        )
+        for g, (low, high) in group_bounds(config).items()
+    )
+    return f"Deine Quoten ({names}) lassen hier {de(cut * 100)} Punkte weniger Anpassung zu"
+
+
 def explain(
     target: Target,
     light: pd.Series,
@@ -394,6 +463,10 @@ def explain(
         if abs(row["Overlay"]) >= 0.0005 and overlay is not None:
             why = overlay.reasons.get(str(asset), "")
             reasons.append(f"Schuldenzyklus {pp(row['Overlay'])}" + (f": {why}" if why else ""))
+        if target.quota_cut is not None and (
+            text_quota := quota_reason(float(target.quota_cut[asset]), config)
+        ):
+            reasons.append(text_quota)
         if not reasons:
             reasons.append(
                 quiet_reason(float(target.signal[asset]), conviction, float(limits[asset]))

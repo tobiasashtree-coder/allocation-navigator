@@ -288,7 +288,8 @@ def run_backtest(
                     block[key] = round(value) if key == "window_months" else value
                 d = Decider(custom, inputs)
                 own_base = base_returns
-                if keys[0][0] == "covariance":  # neue Basis, Vergleich mit ihr
+                trading = keys[0][1] in ("no_trade_band_pp", "turnover_max_quarter")
+                if keys[0][0] == "covariance" or trading:  # andere Basis, Vergleich mit ihr
                     own_base = run("Sensitivität", d.static_base, cfg=custom).returns
                 else:
                     d._base = decider._base
