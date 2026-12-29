@@ -11,13 +11,13 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from navigator.allocation.base import covariance, profile_base
-from navigator.allocation.chain import expectation_matrix, tilt_limits
+from navigator.allocation.chain import build_target, expectation_matrix, tilt_limits
 from navigator.allocation.influence import (
     agreed_strength,
     combined_strength,
     direction_agreement,
 )
-from navigator.allocation.portfolio import Portfolio, trade_plan
+from navigator.allocation.portfolio import Portfolio, quota_breaches, trade_plan
 from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.paths import ProjectPaths
 from navigator.settings import EQUITY_SPLITS, settings_file, with_choice
@@ -161,3 +161,38 @@ def test_first_start_asks_for_the_risk_profile(project: ProjectPaths) -> None:
     button.click().run()
     assert '"profil": "wachstum"' in settings_file(project).read_text("utf-8")
     assert not any("Triff zuerst" in x.value for x in at.info)
+
+
+def test_random_quotas_hold_after_the_orders(own: AppConfig, returns: pd.DataFrame) -> None:
+    """E-175: Weggelassene Kleinaufträge dürfen keine Quote verletzen, die der Plan einhält."""
+    rng = np.random.default_rng(5)
+    names = list(own.universe.enabled_assets())
+    groups = ["Aktien", "Anleihen", "Sachwerte", "Diversifikatoren"]
+    checked = 0
+    for _ in range(80):
+        quotas: dict[str, tuple[float, float]] = {}
+        for group in rng.choice(groups, rng.integers(1, 3), replace=False):
+            low, high = sorted(rng.integers(0, 101, 2) / 100)
+            quotas[str(group)] = (float(low), float(high))
+        try:
+            config = with_choice(own, "ausgeglichen", [], "einfach", None, quotas)
+            base = profile_base(returns, config)
+        except ValueError:
+            continue  # Quoten widersprechen sich
+        mix = pd.Series(config.base.equity_mix)
+        held = pd.Series(rng.dirichlet(np.full(len(names), 0.3)), index=names)
+        for quarter in range(12):
+            regime = pd.Series(rng.dirichlet(np.full(4, 3.0)), index=list(QUADRANTS))
+            target = build_target(base, config, regime, rng.random(), None, 2.0).weights
+            when = ASOF + pd.offsets.QuarterEnd(quarter + 1)
+            plan = trade_plan(Portfolio(held, 1e5), target, config, when)
+            after = plan.table["Neu"].astype(float)
+            if "equity_world" in after.index:
+                world = after["equity_world"] * mix / mix.sum()
+                after = after.drop("equity_world").add(world, fill_value=0.0)
+            assert not quota_breaches(after, config), (quotas, plan.message)
+            noise = pd.Series(1 + rng.normal(0, 0.04, len(after)), index=after.index)
+            held = (after * noise).clip(lower=0.0)
+            held /= held.sum()
+            checked += 1
+    assert checked > 300

@@ -368,7 +368,7 @@ def trade_plan(
         new = straight_step(first, tgt, is_cash, limit - used - moved)
     minimum = float(out.get("min_trade_pp", 0.0)) / 100.0
     small = drop_small_trades(new - cur, cur, caps, minimum, band)
-    if quota_texts and _breaks_quota(cur + small, member_of, config):
+    if _breaks_quota(cur + small, member_of, config):
         small = new - cur  # auch kleine Aufträge zählen, wenn sonst eine Quote verletzt bliebe
     dropped = int(((np.abs(new - cur) > 5e-5) & (np.abs(small) <= 5e-5)).sum())
     unbounded, new = new, cur + small

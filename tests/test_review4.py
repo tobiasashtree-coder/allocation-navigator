@@ -156,6 +156,7 @@ def test_overview_asks_once_how_to_implement(
     at = AppTest.from_file(str(APP), default_timeout=120).run()
     assert at.radio(key="first_split").value is None, "keine stille Vorauswahl"
     assert next(b for b in at.button if b.label == "So einrichten").disabled
+    at.radio(key="first_profile").set_value("ausgeglichen").run()
     at.radio(key="first_split").set_value("einfach").run()
     at.radio(key="first_level").set_value("ohne").run()
     next(b for b in at.button if b.label == "So einrichten").click().run()
