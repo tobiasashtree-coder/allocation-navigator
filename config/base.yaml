@@ -65,8 +65,10 @@ profiles:
 profile: ausgeglichen           # Voreinstellung; die Anwendung speichert die Wahl des Nutzers
 equity_mix: {equity_us: 0.62, equity_europe: 0.22, equity_japan: 0.06, equity_em: 0.10}  # wie 60/40
 # Aktienregionen (E-126): risiko = wie von der Risikoparität ergeben (Voreinstellung);
-# markt = derselbe Aktienanteil, verteilt wie equity_mix.
+# markt = derselbe Aktienanteil, verteilt wie equity_mix; einfach = wie markt, zusätzlich gehen
+# Positionen unter smallest_position in den übrigen Anlagen ihrer Gruppe auf (E-130).
 equity_split: risiko
+smallest_position: 0.03
 exclude: []                     # ausgeschlossene Klassen, z. B. [bitcoin]
 
 constraints:

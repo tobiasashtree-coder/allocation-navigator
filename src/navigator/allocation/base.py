@@ -162,7 +162,7 @@ def usable(returns: pd.DataFrame, config: AppConfig) -> pd.DataFrame:
 
 def split_equity(weights: pd.Series, config: AppConfig) -> pd.Series:
     """Verteilt den Aktienanteil nach Marktgröße, wenn so eingestellt (E-126)."""
-    if config.base.equity_split != "markt":
+    if config.base.equity_split == "risiko":
         return weights
     mix = pd.Series(config.base.equity_mix, dtype="float64")
     mix = mix[mix.index.isin(weights.index)]
@@ -171,6 +171,36 @@ def split_equity(weights: pd.Series, config: AppConfig) -> pd.Series:
     out = weights.copy()
     out[mix.index] = float(weights[mix.index].sum()) * mix / mix.sum()
     return out
+
+
+def merge_small(base: BaseAllocation, config: AppConfig) -> BaseAllocation:
+    """Legt kleine Positionen innerhalb ihrer Gruppe zusammen, wenn so eingestellt (E-130).
+
+    Die Anteile von Aktien, Anleihen, Sachwerten und Diversifikatoren bleiben gleich; die letzte
+    Position einer Gruppe bleibt immer erhalten.
+    """
+    if config.base.equity_split != "einfach":
+        return base
+    groups = {k: a.group for k, a in config.universe.assets.items()}
+    weights = base.weights[base.weights > 0].copy()
+    while True:
+        small = weights[weights < config.base.smallest_position].sort_values()
+        found = None
+        for name in small.index:
+            rest = [a for a in weights.index if groups[a] == groups[name] and a != name]
+            if rest and name != "cash":
+                found = (name, rest)
+                break
+        if found is None:
+            break
+        name, rest = found
+        share = weights[rest] / weights[rest].sum()
+        weights[rest] += float(weights[name]) * share
+        weights = weights.drop(name)
+    keep = weights.index
+    return BaseAllocation(
+        weights, base.cov.loc[keep, keep], base.shrinkage, base.basket_weights, base.basket_members
+    )
 
 
 def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
@@ -190,7 +220,8 @@ def with_profile(core: BaseAllocation, config: AppConfig) -> BaseAllocation:
     if profile.cash > 0:
         weights["cash"] = profile.cash
         cov = cov.reindex(index=weights.index, columns=weights.index, fill_value=0.0)
-    return BaseAllocation(weights, cov, core.shrinkage, core.basket_weights, core.basket_members)
+    mixed = BaseAllocation(weights, cov, core.shrinkage, core.basket_weights, core.basket_members)
+    return merge_small(mixed, config)
 
 
 def without_cash(base: BaseAllocation) -> BaseAllocation:

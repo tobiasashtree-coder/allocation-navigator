@@ -253,7 +253,7 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 - **Bitcoin** nimmt an der Risikoparität teil, ist aber bei 3 % gedeckelt.
 - **Risikoschätzung:** Kovarianz aus 5 Jahren Monatsdaten, exponentiell gewichtet, mit Ledoit-Wolf-Schrumpfung. Berechnet in der Basiswährung, damit das Währungsrisiko in die Risikobeiträge eingeht.
 
-- **Anlegerprofil** *(ergänzt am 29.12.2026, E-116)*: Die Risikoparität ist das Profil „Ausgeglichen“ und voreingestellt. „Defensiv“ mischt 40 % Geldmarkt bei, „Wachstum“ 35 % und „Offensiv“ 65 % Aktien weltweit. Einzelne Klassen lassen sich ausschließen, und der Aktienanteil lässt sich nach Marktgröße statt nach Risiko auf die Regionen verteilen (E-126). Umfeld-Anpassung und Ampel beziehen sich auf die Basis des gewählten Profils.
+- **Anlegerprofil** *(ergänzt am 29.12.2026, E-116)*: Die Risikoparität ist das Profil „Ausgeglichen“ und voreingestellt. „Defensiv“ mischt 40 % Geldmarkt bei, „Wachstum“ 35 % und „Offensiv“ 65 % Aktien weltweit. Einzelne Klassen lassen sich ausschließen, und der Aktienanteil lässt sich nach Marktgröße statt nach Risiko auf die Regionen verteilen (E-126). „Einfach“ legt zusätzlich Positionen unter 3 % innerhalb ihrer Gruppe zusammen (E-130). Umfeld-Anpassung und Ampel beziehen sich auf die Basis des gewählten Profils.
 
 ### 7.2 Vom Regime zum Gewicht
 

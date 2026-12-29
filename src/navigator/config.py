@@ -410,7 +410,8 @@ class BaseAllocationConfig(StrictModel):
     profile: str = "ausgeglichen"
     equity_mix: dict[str, float] = Field(default_factory=dict)
     exclude: list[str] = Field(default_factory=list)
-    equity_split: Literal["risiko", "markt"] = "risiko"
+    equity_split: Literal["risiko", "markt", "einfach"] = "risiko"
+    smallest_position: float = 0.03  # nur bei equity_split „einfach“
 
     @property
     def chosen_profile(self) -> Profile:

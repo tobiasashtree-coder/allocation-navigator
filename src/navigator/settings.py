@@ -22,7 +22,11 @@ log = logging.getLogger(__name__)
 FILE_NAME = "einstellungen.json"
 NO_TILT = "ohne"
 """Stufe „Ohne“: keine Makro-Anpassung."""
-EQUITY_SPLITS = {"risiko": "nach Risiko (Voreinstellung)", "markt": "nach Marktgröße"}
+EQUITY_SPLITS = {
+    "risiko": "Alle Anlagen, Aktienregionen nach Risiko (Voreinstellung)",
+    "markt": "Alle Anlagen, Aktienregionen nach Marktgröße",
+    "einfach": "Einfach: Aktien nach Marktgröße, kleine Positionen zusammengelegt",
+}
 
 
 def settings_file(paths: ProjectPaths) -> Path:
@@ -124,6 +128,8 @@ def profile_text(config: AppConfig) -> str:
         out += " ohne " + ", ".join(config.universe.assets[a].name for a in base.exclude)
     if base.equity_split == "markt":
         out += ", Aktienregionen nach Marktgröße"
+    elif base.equity_split == "einfach":
+        out += ", einfache Umsetzung"
     return out
 
 

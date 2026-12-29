@@ -34,6 +34,11 @@ QUADRANT_COLORS = {
 
 
 @cache
+def nbsp(text: str) -> str:
+    """Hält Zahl und Prozentzeichen beim Umbruch zusammen."""
+    return text.replace(" %", "\u00a0%")
+
+
 def _font() -> str:
     data = (ASSETS / "hanken-grotesk-latin-wght-normal.woff2").read_bytes()
     return base64.b64encode(data).decode()
@@ -96,7 +101,7 @@ def hero(date: str, headline: str, lead: str, note: str) -> None:
     """Empfehlung in einem Satz mit Begründung."""
     st.html(
         f'<p class="nv-date">{escape(date)}</p><h1 class="nv-head">{escape(headline)}</h1>'
-        f'<p class="nv-lead">{escape(lead)}</p><p class="nv-note">{escape(note)}</p>'
+        f'<p class="nv-lead">{escape(nbsp(lead))}</p><p class="nv-note">{escape(nbsp(note))}</p>'
     )
 
 

@@ -346,7 +346,7 @@ def level_choice(ctx: Context, rec: View, variant: str) -> bool:
     now = {known[k]: shares.get(level_variant(ctx.config, k)) for k in known if k != "ohne"}
     st.caption(
         "Zurzeit anders verteilt als die Basis: "
-        + ", ".join(f"{k} {pct(x)}" for k, x in now.items() if x is not None)
+        + ", ".join(f"{k} {ui.nbsp(pct(x))}" for k, x in now.items() if x is not None)
         + "."
     )
     if choice is not None and choice != current:
@@ -474,7 +474,7 @@ def probability_chart(probs: pd.DataFrame) -> go.Figure:
 def page_title(title: str, lead: str) -> None:
     """Überschrift einer Seite mit einem erklärenden Satz."""
     st.header(title)
-    st.html(f'<p class="nv-lead">{escape(lead)}</p>')
+    st.html(f'<p class="nv-lead">{escape(ui.nbsp(lead))}</p>')
 
 
 def page_regime(ctx: Context, rec: View | None, variant: str) -> None:
@@ -1063,17 +1063,19 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         key="exclude_choice",
     )
     split = st.radio(
-        "Verteilung der Aktien auf die Regionen",
+        "Umsetzung",
         list(EQUITY_SPLITS),
         index=list(EQUITY_SPLITS).index(ctx.config.base.equity_split),
         format_func=lambda k: EQUITY_SPLITS[k],
         key="split_choice",
-        horizontal=True,
     )
     st.caption(
         "Nach Risiko bekommen Schwellenländer mehr als die USA, weil sie in zwei Umfeldern "
         "eingeplant sind. Nach Marktgröße gilt: 62 % USA, 22 % Europa, 10 % Schwellenländer, "
-        "6 % Japan. Der gesamte Aktienanteil bleibt gleich."
+        "6 % Japan. „Einfach“ legt außerdem Positionen unter "
+        f"{pct(ctx.config.base.smallest_position, 0)} mit anderen Anlagen derselben "
+        "Gruppe zusammen; das spart Aufwand und Gebühren. Die Anteile von Aktien, Anleihen "
+        "und Sachwerten bleiben immer gleich."
     )
     problem = check_exclusions(ctx.config, str(picked), exclude)
     if problem:

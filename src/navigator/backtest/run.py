@@ -35,7 +35,10 @@ from navigator.runlog import utc_now, write_run
 MAIN = "A mit Bestätigung durch B"
 MAIN_OVERLAY = MAIN + " + Schuldenzyklus"
 BASE = "Basis (statisch)"
-BASE_MARKET = "Basis, Aktienregionen nach Marktgröße"
+BASE_SPLITS = {
+    "markt": "Basis, Aktienregionen nach Marktgröße",
+    "einfach": "Basis, einfache Umsetzung",
+}
 
 # Zentrale Parameter der Empfehlungskette: Bezeichnung -> Pfade in base.outputs
 SENSITIVITY: dict[str, list[tuple[str, str]]] = {
@@ -140,11 +143,12 @@ def run_backtest(
     add(BASE, decider.static_base)
     add(MAIN, decider.regime("ab", False))
     if config.base.equity_split == "risiko" and config.base.equity_mix:
-        custom = config.model_copy(deep=True)
-        custom.base.equity_split = "markt"
-        by_market = Decider(custom, inputs)
-        by_market._core = decider._core  # dieselbe Risikoparität, andere Aktienregionen (E-126)
-        add(BASE_MARKET, by_market.static_base)
+        for split, name in BASE_SPLITS.items():  # dieselbe Risikoparität, E-126 und E-130
+            custom = config.model_copy(deep=True)
+            custom.base.equity_split = split  # type: ignore[assignment]
+            other = Decider(custom, inputs)
+            other._core = decider._core
+            add(name, other.static_base)
     if b.get("combined_with_overlay", True):
         add(MAIN_OVERLAY, decider.regime("ab", True))
     if b.get("method_a", True):

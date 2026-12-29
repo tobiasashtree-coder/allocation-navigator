@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from navigator.allocation.base import split_equity
+from navigator.allocation.base import BaseAllocation, split_equity, with_profile
 from navigator.allocation.portfolio import Portfolio, trade_plan
 from navigator.config import AppConfig, IndicatorDefaults
 from navigator.data.cache import SeriesCache
@@ -152,3 +152,21 @@ def test_reports_name_the_profile(config: AppConfig) -> None:
     assert profile_text(custom) == "Offensiv ohne Bitcoin, Aktienregionen nach Marktgröße"
     assert variant_level(custom, "ab") == "Zurückhaltend"
     assert variant_level(custom, "ohne") == "Ohne"
+
+
+def test_simple_plan_keeps_the_groups(config: AppConfig) -> None:
+    """Zusammenlegen ändert die Anteile der Gruppen nicht (E-130)."""
+    names = [a for a in config.universe.enabled_assets() if a != "cash"]
+    raw = pd.Series(np.linspace(0.01, 0.11, len(names)), index=names)
+    core = BaseAllocation(
+        raw / raw.sum(), pd.DataFrame(np.eye(len(names)) * 0.01, names, names), 0.0, pd.Series(), {}
+    )
+    custom = config.model_copy(deep=True)
+    custom.base.equity_split = "einfach"
+    out = with_profile(core, custom).weights
+    group = {k: a.group for k, a in config.universe.assets.items()}
+    before, after = core.weights.groupby(group).sum(), out.groupby(group).sum()
+    np.testing.assert_allclose(after[before.index], before)
+    assert len(out) < len(names) and "equity_us" in out.index
+    counts = out.index.map(group).value_counts()
+    assert all(w >= 0.03 - 1e-12 or counts[group[a]] == 1 for a, w in out.items())

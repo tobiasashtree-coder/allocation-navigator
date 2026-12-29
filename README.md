@@ -31,7 +31,7 @@ Basis** (Placebo-p-Wert 0,33 bis 0,56, siehe
 3. Einmal im Monat auf **Neue Daten laden** klicken. Der Fortschritt steht oben im Fenster.
 4. Unter **Mein Profil** Verlustgrenze, Renditewunsch und Anlagedauer angeben und das Profil
    festlegen. Dort lassen sich auch einzelne Anlagen ausschließen und Aktien nach Marktgröße
-   verteilen.
+   verteilen oder kleine Positionen zusammenlegen.
 5. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 
 Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen
