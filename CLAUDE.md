@@ -44,6 +44,9 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Richtung, Import eigener Kurse aus CSV und Excel, Start auch mit kaputter Konfiguration.
 - Fertig: **Befunde der achten Prüfung** (29.12.2026, E-159 bis E-164): damalige Marktgewichte im
   Backtest, Quoten, Begründungen bei „Ohne“, Teilausführung, Sperre bei auffälligen Kursen.
+- Fertig: **Befunde der neunten Prüfung** (29.12.2026, E-165 bis E-167): Quoten mit Vorrang und
+  Zufallstest, keine Aufträge ohne bewusste Wahl, breitere Sensitivität. Ändert sich der
+  Referenzlauf, auch das Video und `erklaervideo_zahlen.json` ändern.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.

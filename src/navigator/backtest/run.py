@@ -45,12 +45,15 @@ BASE_SPLITS = {
 
 # Zentrale Parameter der Empfehlungskette: Bezeichnung -> Pfade in base.outputs
 SENSITIVITY: dict[str, list[tuple[str, str]]] = {
-    "Tilt-Skalierung": [("tilts", "scale")],
-    "Grenze je Klasse": [("tilts", "limit_pp"), ("tilts", "limit_small_pp")],
+    "Stärke der Anpassung (Skalierung oder Grenze je Klasse)": [("tilts", "scale")],
     "Tracking-Error-Grenze": [("target_weights", "tracking_error_max")],
     "No-Trade-Band": [("target_weights", "no_trade_band_pp")],
     "Umschlaggrenze": [("target_weights", "turnover_max_quarter")],
+    "Schätzfenster der Kovarianz": [("covariance", "window_months")],
+    "Halbwertszeit der Kovarianz": [("covariance", "halflife_months")],
+    "Steilheit der Wahrscheinlichkeiten (k)": [("rules", "logistic_k")],
 }
+"""Parameter mit ±50 %; nur zur Einordnung, danach wird nichts angepasst (E-167)."""
 
 
 @dataclass
@@ -271,13 +274,30 @@ def run_backtest(
             for factor in (1 - span, 1 + span):
                 custom = config.model_copy(deep=True)
                 for section, key in keys:
-                    block = custom.base.outputs[section]
-                    block[key] = float(block[key]) * factor
+                    if section == "rules":
+                        if inputs.scores.empty:
+                            continue
+                        custom.regime_map.rules.logistic_k *= factor
+                        continue
+                    block = (
+                        custom.base.covariance
+                        if section == "covariance"
+                        else custom.base.outputs[section]
+                    )
+                    value = float(block[key]) * factor
+                    block[key] = round(value) if key == "window_months" else value
                 d = Decider(custom, inputs)
-                d._base = decider._base  # Basis hängt nicht von diesen Parametern ab
-                r = run("Sensitivität", d.regime("ab", False), cfg=custom).returns
+                own_base = base_returns
+                if keys[0][0] == "covariance":  # neue Basis, Vergleich mit ihr
+                    own_base = run("Sensitivität", d.static_base, cfg=custom).returns
+                else:
+                    d._base = decider._base
+                fn = d.regime("ab", False)
+                if keys[0][0] == "rules" and not inputs.scores.empty:
+                    fn = d.level_strategy(next(iter(levels(custom).values())))
+                r = run("Sensitivität", fn, cfg=custom).returns
                 trials.append(r)
-                m = metrics(r, cash, base_returns)
+                m = metrics(r, cash, own_base)
                 rows.append(
                     {
                         "Parameter": label,
@@ -610,6 +630,9 @@ def write_report(
         *_profile_lines(config, result),
         *_influence_lines(result),
         f"## Sensitivität (Parameter ±50 %, „{MAIN}“)",
+        "",
+        "Die Information Ratio vergleicht mit der Basis; ändert der Parameter auch die Basis, dann "
+        "mit dieser. Nicht geprüft ist das Fenster der z-Werte.",
         "",
         markdown_table(metrics_display(result.sensitivity)),
         f"## Deflated Sharpe Ratio: {de(result.deflated, 3)} bei {result.n_trials} getesteten "

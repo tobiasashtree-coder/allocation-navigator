@@ -32,26 +32,43 @@ def group_bounds(config: AppConfig) -> dict[str, tuple[float, float]]:
     return {g: (b[0], b[1]) for g, b in config.base.quotas.items() if g != CURRENCY}
 
 
+def group_capacity(config: AppConfig, members: list[str]) -> float:
+    """So viel können die Klassen ``members`` zusammen tragen (Bitcoin zum Beispiel nur 3 %)."""
+    caps = config.base.constraints.get("max_weight", {})
+    return float(sum(float(caps.get(a, 1.0)) for a in members))
+
+
 def quota_problem(config: AppConfig, quotas: dict[str, tuple[float, float]]) -> str | None:
     """Verständliche Meldung, wenn die Quoten nicht erfüllbar sind."""
     groups = group_names(config)
-    usable = {
-        a.group for k, a in config.universe.enabled_assets().items() if k not in config.base.exclude
-    }
+    left: dict[str, list[str]] = {g: [] for g in groups}
+    for key, spec in config.universe.enabled_assets().items():
+        if key not in config.base.exclude:
+            left[spec.group].append(key)
     low_sum = high_sum = 0.0
     for name, (low, high) in quotas.items():
         if name not in groups and name != CURRENCY:
             return f"Unbekannte Gruppe in den Quoten: {name}."
         if not 0 <= low <= high <= 1:
             return f"{name}: Mindestens und höchstens müssen zwischen 0 und 100 % liegen."
-        if name not in usable and low > 0 and name != CURRENCY:
+        if name == CURRENCY:
+            if low > 0:
+                return "Bei der Fremdwährung ist nur ein Höchstwert möglich."
+            continue
+        if not left[name] and low > 0:
             return (
                 f"{name}: Alle Anlagen dieser Gruppe sind ausgeschlossen, ein Minimum geht nicht."
+            )
+        if low > (room := group_capacity(config, left[name])) + 1e-9:
+            names = ", ".join(config.universe.assets[a].name for a in left[name])
+            return (
+                f"{name}: Mindestens {low * 100:.0f} % geht nicht. Übrig ist nur {names}, erlaubt "
+                f"sind dafür zusammen höchstens {room * 100:.0f} %."
             )
     for name in groups:
         low, high = quotas.get(name, (0.0, 1.0))
         low_sum += low
-        high_sum += high if name in usable else 0.0
+        high_sum += min(high, group_capacity(config, left[name]))
     if low_sum > 1 + 1e-9:
         return "Die Mindestquoten ergeben zusammen mehr als 100 %."
     if high_sum < 1 - 1e-9:
@@ -89,17 +106,25 @@ def apply_quotas(weights: pd.Series, config: AppConfig) -> pd.Series:
         out["cash"] = 0.0
     totals = group_totals(out, config)
     low = np.array([bounds.get(str(g), (0.0, 1.0))[0] for g in totals.index])
-    high = np.array([bounds.get(str(g), (0.0, 1.0))[1] for g in totals.index])
+    groups = {a: config.universe.assets[str(a)].group for a in out.index}
+    high = np.array(
+        [
+            min(
+                bounds.get(str(g), (0.0, 1.0))[1],
+                group_capacity(config, [str(a) for a in out.index if groups[a] == g]),
+            )
+            for g in totals.index
+        ]
+    )
     values = totals.to_numpy(dtype=float)
     if (values >= low - 1e-12).all() and (values <= high + 1e-12).all():
         return out
     wanted = pd.Series(_fit(np.maximum(values, 1e-9), low, high), index=totals.index)
-    if abs(float(wanted.sum()) - 1.0) > 1e-6:
+    if (low > high + 1e-9).any() or abs(float(wanted.sum()) - 1.0) > 1e-6:
         raise ValueError(
             "Die Quoten lassen sich mit den verfügbaren Anlagen nicht erfüllen. Bitte unter „Mein "
             "Profil“ anpassen."
         )
-    groups = {a: config.universe.assets[str(a)].group for a in out.index}
     caps = config.base.constraints.get("max_weight", {})
     for name in totals.index:
         members = [a for a in out.index if groups[a] == name]
@@ -126,6 +151,95 @@ def tilt_share(tilt: np.ndarray, start: np.ndarray, assets: list[str], config: A
             share = min(share, max(0.0, high - now) / move)
         elif move < -1e-12:
             share = min(share, max(0.0, now - low) / -move)
+    return share
+
+
+def quota_step(
+    current: np.ndarray,
+    target: np.ndarray,
+    groups: list[str],
+    cash: np.ndarray,
+    config: AppConfig,
+    must_sell: np.ndarray,
+) -> np.ndarray:
+    """Vorgaben zuerst: Klassen in ``must_sell`` auf ihr Ziel, dann alle Quoten einhalten.
+
+    Der Ausgleich eines Schritts kann eine andere Quote berühren; dann folgt ein weiterer. Jeder
+    Schritt geht Richtung Ziel, das alle Quoten einhält, deshalb endet das nach wenigen Malen.
+    """
+    out = _one_quota_step(current, target, groups, cash, config, must_sell)
+    for _ in range(20):
+        following = _one_quota_step(out, target, groups, cash, config, must_sell)
+        if np.allclose(following, out, atol=1e-12):
+            break
+        out = following
+    return out
+
+
+def _one_quota_step(
+    current: np.ndarray,
+    target: np.ndarray,
+    groups: list[str],
+    cash: np.ndarray,
+    config: AppConfig,
+    must_sell: np.ndarray,
+) -> np.ndarray:
+    """Kleinster Schritt Richtung Ziel, nach dem alle Gruppenquoten eingehalten sind (E-165).
+
+    Gruppen über dem Maximum geben ab, Gruppen unter dem Minimum bekommen, jeweils anteilig zum
+    Abstand der Klassen vom Ziel. Den Ausgleich tragen die übrigen Klassen, freies Geld zuerst.
+    Keine Klasse entfernt sich von ihrem Ziel oder überspringt es.
+    """
+    over, under = np.maximum(current - target, 0.0), np.maximum(target - current, 0.0)
+    sells, buys = np.where(must_sell, over, 0.0), np.zeros_like(current)
+    names = np.array(groups, dtype=object)
+    may_buy, may_sell = np.ones(len(names), dtype=bool), np.ones(len(names), dtype=bool)
+    for name, (low, high) in group_bounds(config).items():
+        members = names == name
+        now, left = float((current - sells)[members].sum()), (over - sells)[members]
+        if now > high + TOLERANCE and left.sum() > 0:
+            sells[members] += left * min(1.0, (now - high) / float(left.sum()))
+            may_buy &= ~members
+        elif now < low - TOLERANCE and under[members].sum() > 0:
+            share = min(1.0, (low - now) / float(under[members].sum()))
+            buys[members] = under[members] * share
+            may_sell &= ~members
+    if sells.sum() + buys.sum() <= 1e-12:
+        return current.copy()
+
+    def fill(done: np.ndarray, room: np.ndarray, missing: float) -> float:
+        """Verteilt ``missing`` anteilig auf ``room``; liefert, was übrig bleibt."""
+        total = float(room.sum())
+        if missing <= 1e-12 or total <= 1e-12:
+            return max(0.0, missing)
+        part = min(1.0, missing / total)
+        done += room * part
+        return missing - total * part
+
+    gap = float(sells.sum() - buys.sum())
+    if gap > 0:
+        fill(buys, np.where(may_buy, under - buys, 0.0), gap)
+    else:
+        rest = fill(sells, np.where(may_sell & cash, over - sells, 0.0), -gap)
+        fill(sells, np.where(may_sell & ~cash, over - sells, 0.0), rest)
+    volume = min(float(sells.sum()), float(buys.sum()))
+    if volume <= 1e-12:
+        return current.copy()
+    return np.asarray(current - sells * volume / sells.sum() + buys * volume / buys.sum())
+
+
+def quota_safe_share(
+    start: np.ndarray, end: np.ndarray, groups: list[str], config: AppConfig
+) -> float:
+    """Größter Anteil des Schritts von ``start`` nach ``end``, der keine Quote verletzt."""
+    names, share = np.array(groups, dtype=object), 1.0
+    for name, (low, high) in group_bounds(config).items():
+        members = names == name
+        now, move = float(start[members].sum()), float((end - start)[members].sum())
+        if move > 1e-12:
+            share = min(share, max(0.0, max(high, now) - now) / move)
+        elif move < -1e-12:
+            share = min(share, max(0.0, now - min(low, now)) / -move)
     return share
 
 

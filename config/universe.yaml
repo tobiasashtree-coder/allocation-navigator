@@ -416,6 +416,9 @@ assets:
           Für die thesaurierende (CBUX.DE) liefert Yahoo vom 13.03.2024 bis 18.06.2025
           Dollar-Kurse unter der Angabe EUR (Prüflauf 29.12.2026, E-164). Gekauft wird weiter die
           thesaurierende, siehe example.
+        known_gap: >-
+          anderer Index (FTSE Global Core Infrastructure mit mehr Versorgern statt S&P Global
+          Infrastructure mit mehr Flughäfen; bis Mai 2017 ein weiterer Index)
       - id: igf
         kind: price
         quality: proxy

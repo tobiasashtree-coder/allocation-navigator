@@ -19,7 +19,9 @@ import requests
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "allocation-navigator/0.1 (private, nicht-kommerzielle Nutzung)"
+USER_AGENT = (
+    "allocation-navigator/0.4 (+https://github.com/tobiasashtree-coder/allocation-navigator)"
+)
 
 
 _SECRET = re.compile(r"(?i)\b(api_?key|api_?token|token|key)=[^&\s'\")]+")

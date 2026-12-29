@@ -674,16 +674,18 @@ def _switches(
 
 def _weak_seams(config: AppConfig, rows: list[dict[str, Any]]) -> list[Finding]:
     """Zwei echte Fonds derselben Klasse, die unerwartet verschieden laufen."""
+    why = {s.id: s.known_gap for a in config.universe.assets.values() for s in a.segments}
     real = {
         s.id for a in config.universe.assets.values() for s in a.segments if s.quality == "proxy"
     }
     return [
         Finding(
-            "Warnung",
+            "Hinweis" if why[row["newer"]] else "Warnung",
             f"{row['asset']}/{row['newer']}",
             "Fondswechsel",
             f"läuft anders als der Vorgänger {row['older']} (Korrelation "
-            f"{de(row['correlation'], 2)}); größte Abstände: {row['gaps']}",
+            f"{de(row['correlation'], 2)}); größte Abstände: {row['gaps']}"
+            + (f". Bekannter Grund: {why[row['newer']]}" if why[row["newer"]] else ""),
         )
         for row in rows
         if row["newer"] in real and row["older"] in real and row["correlation"] < 0.9

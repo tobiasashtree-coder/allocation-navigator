@@ -233,6 +233,10 @@ def parse_quotas(frame: pd.DataFrame) -> dict[str, tuple[float, float]]:
         )
         low = float(values.iloc[0]) / 100
         high = 1.0 if empty[1] else float(values.iloc[1]) / 100
+        if low > 1 or high > 1:
+            raise ValueError(f"{row['Gruppe']}: Mehr als 100 % geht nicht.")
+        if low > high:
+            raise ValueError(f"{row['Gruppe']}: Das Minimum liegt über dem Maximum.")
         if low > 0 or high < 1:
             out[str(row["Gruppe"])] = (low, high)
     return out

@@ -54,6 +54,8 @@ from navigator.reporting.views import (
 )
 from navigator.runlog import utc_now, write_run
 from navigator.settings import (
+    implementation_chosen,
+    level_chosen,
     profile_text,
     read_commercial,
     read_confirmed_prices,
@@ -310,6 +312,17 @@ def write_suspicious(paths: ProjectPaths, found: list[Suspicious]) -> None:
     write_atomic(suspicious_file(paths), json.dumps([asdict(x) for x in found]))
 
 
+def suspicious_unreadable(paths: ProjectPaths) -> bool:
+    """Ist die Liste der auffälligen Kurse vorhanden, aber beschädigt?"""
+    path = suspicious_file(paths)
+    if not path.exists():
+        return False
+    try:
+        return not all(Suspicious(**x) for x in json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return True
+
+
 def open_suspicious(config: AppConfig, paths: ProjectPaths) -> list[Suspicious]:
     """Auffällige Kurse, die noch niemand bestätigt hat; ausgeschlossene Klassen zählen nicht."""
     try:
@@ -476,8 +489,21 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         lines += [f"- {n}" for n in view.values["target_notes"][variant]]
         lines += governance_section(view, config, variant)
         lines += ["## Umschichtung", ""]
-        if paths.portfolio.exists():
+        if paths.portfolio.exists() and failed:
+            lines += [
+                f"**Keine Auftragsliste:** Prüfung verletzt ({', '.join(failed)}). Bitte Profil "
+                "und "
+                "Quoten ändern oder den Lauf wiederholen.",
+                "",
+            ]
+        elif paths.portfolio.exists():
             weights = view.tables["targets"][variant]
+            if not (implementation_chosen(paths) and level_chosen(config, paths)):
+                lines += [
+                    "Umsetzung und Makro-Einfluss sind noch nicht gewählt; gerechnet ist mit der "
+                    "Voreinstellung. Bitte vor dem Handeln in der Übersicht festlegen.",
+                    "",
+                ]
             try:
                 plan = trade_plan(read_portfolio(paths.portfolio, config), weights, config, stamp)
                 lines += trades_markdown(plan, currency)

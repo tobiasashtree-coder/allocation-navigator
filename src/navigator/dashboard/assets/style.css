@@ -103,3 +103,11 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
 [data-testid="stFileUploaderDropzoneInstructions"]{display:none}
 [data-testid="stFileUploaderDropzone"] button{font-size:0}
 [data-testid="stFileUploaderDropzone"] button::after{content:"Datei auswählen";font-size:1rem}
+
+.nv-scroll{container-type:inline-size}
+@container (max-width:700px){.nv-cmp thead{display:none}
+ .nv-cmp,.nv-cmp tbody,.nv-cmp tr,.nv-cmp tbody th,.nv-cmp tbody td{display:block;width:auto}
+ .nv-cmp tr{padding:.7rem 0;border-bottom:1px solid #17324d}
+ .nv-cmp tbody th{border:0;padding:0 0 .3rem;font-size:1.05rem}
+ .nv-cmp tbody td{display:flex;justify-content:space-between;gap:1rem;border:0;padding:.18rem 0;font-size:1rem}
+ .nv-cmp tbody td::before{content:attr(data-label);color:#566b7f;text-align:left;white-space:normal}}

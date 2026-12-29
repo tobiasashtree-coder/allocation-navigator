@@ -1,0 +1,8 @@
+{
+ "quelle": "Zahlen im Erklärvideo; tests/test_review9.py vergleicht sie mit dem Referenzlauf",
+ "groesster_rueckgang_seit_1973": {"defensiv": 5.6, "ausgeglichen": 9.8, "wachstum": 23.1, "offensiv": 37.7},
+ "rendite_seit_2008": {"Basis ohne Anpassung": 5.9, "Basis ohne Bitcoin": 4.9, "Mit Makro-Anpassung": 5.5, "60/40 (EUR)": 7.0},
+ "rueckgang_seit_2008": {"Basis ohne Anpassung": 10, "Mit Makro-Anpassung": 10, "60/40 (EUR)": 23},
+ "zufallstest_seit_1973": 67,
+ "rendite_je_stufe": {"ausgewogen": 5.4, "stark": 5.3}
+}

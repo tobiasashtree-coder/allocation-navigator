@@ -433,7 +433,9 @@ def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
         ).set_index("Klasse")
         if "Betrag" in t:
             shown.insert(
-                1, f"Betrag {currency}", [f"{v:,.0f}".replace(",", ".") for v in t["Betrag"]]
+                1,
+                f"Betrag {currency}",
+                [f"{v:,.0f}".replace(",", ".").replace("-", "−") for v in t["Betrag"]],
             )
         shown["Beispiel (ISIN)"] = t["ISIN"].to_numpy()
         lines += [markdown_table(shown, "{:.1f}")]

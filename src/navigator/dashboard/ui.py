@@ -130,7 +130,10 @@ def comparison(rows: Iterable[tuple[str, ...]], columns: tuple[str, ...]) -> Non
     head = "".join(f'<th scope="col">{escape(c)}</th>' for c in columns)
     body = "".join(
         f'<tr><th scope="row">{escape(row[0])}</th>'
-        + "".join(f"<td>{escape(str(x))}</td>" for x in row[1:])
+        + "".join(
+            f'<td data-label="{escape(c)}">{escape(str(x))}</td>'
+            for c, x in zip(columns, row[1:], strict=False)
+        )
         + "</tr>"
         for row in rows
     )

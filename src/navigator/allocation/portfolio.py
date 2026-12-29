@@ -16,9 +16,13 @@ import pandas as pd
 from navigator.allocation.base import WORLD, WORLD_NAME, bundle_world, unbundle_world
 from navigator.allocation.chain import CAP_TOLERANCE, caps_array, rebalance_core
 from navigator.allocation.quotas import (
+    CURRENCY,
     TOLERANCE,
+    foreign_share,
     group_bounds,
     group_totals,
+    quota_safe_share,
+    quota_step,
 )
 from navigator.config import AppConfig
 from navigator.formatting import de, pct
@@ -42,6 +46,7 @@ class Portfolio:
     total: float | None = None
     notes: list[str] = field(default_factory=list)
     trades: list[dict[str, Any]] = field(default_factory=list)  # bestätigte Umschichtungen
+    trades_broken: str = ""  # Name der Datei, wenn die Umschichtungen nicht lesbar sind
 
 
 def parse_number(text: str) -> float:
@@ -50,6 +55,9 @@ def parse_number(text: str) -> float:
     if not raw:
         return 0.0
     if "," in raw and "." in raw:
+        whole = re.split(r"[.,](?=[^.,]*$)", raw)[0]  # vor dem Dezimalzeichen: Dreiergruppen
+        if not re.fullmatch(r"-?\d{1,3}([.,]\d{3})+", whole) or len(set(whole) & {".", ","}) > 1:
+            raise ValueError(f"keine Zahl: {text}")
         decimal = "," if raw.rfind(",") > raw.rfind(".") else "."
         raw = raw.replace("." if decimal == "," else ",", "").replace(",", ".")
     elif "," in raw:
@@ -143,7 +151,10 @@ def read_portfolio(path: Path, config: AppConfig) -> Portfolio:
         {str(k): float(v) for k, v in split.items()}, is_amount=col_amount is not None
     )
     history = path.with_name(path.name.replace("portfolio", "umschichtungen"))
-    out.trades = read_trades(history.with_suffix(".json"))
+    try:
+        out.trades = read_trades(history.with_suffix(".json"))
+    except PortfolioError:
+        out.trades_broken = history.with_suffix(".json").name
     return out
 
 
@@ -181,12 +192,14 @@ class TradePlan:
 
 
 def read_trades(path: Path) -> list[dict[str, Any]]:
-    """Bestätigte Umschichtungen; leer, wenn es keine gibt oder die Datei unlesbar ist."""
+    """Bestätigte Umschichtungen; leer ohne Datei, ``PortfolioError`` bei einer beschädigten."""
+    if not path.exists():
+        return []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return [{"quartal": str(x["quartal"]), "verkauft": float(x["verkauft"])} for x in data]
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise PortfolioError(f"{path.name} ist beschädigt") from exc
 
 
 def used_turnover(trades: list[dict[str, Any]], asof: pd.Timestamp) -> float:
@@ -197,7 +210,12 @@ def used_turnover(trades: list[dict[str, Any]], asof: pd.Timestamp) -> float:
 
 def record_trades(path: Path, asof: pd.Timestamp, sold: float) -> None:
     """Merkt sich eine ausgeführte Umschichtung für die Quartalsgrenze."""
-    entries = [*read_trades(path), {"quartal": str(_quarter_end(asof).date()), "verkauft": sold}]
+    try:
+        known = read_trades(path)
+    except PortfolioError:  # beschädigte Datei als Sicherung behalten und neu beginnen
+        path.replace(path.with_suffix(".defekt.json"))
+        known = []
+    entries = [*known, {"quartal": str(_quarter_end(asof).date()), "verkauft": sold}]
     write_atomic(path, json.dumps(entries, indent=1))
 
 
@@ -213,14 +231,13 @@ def example_isins(config: AppConfig) -> dict[str, str]:
     return out
 
 
-def quota_breaches(weights: pd.Series, config: AppConfig) -> tuple[list[str], set[str]]:
-    """Verletzte Quoten des gehaltenen Portfolios: Meldungen und Gruppen über dem Maximum."""
+def quota_breaches(weights: pd.Series, config: AppConfig) -> list[str]:
+    """Meldungen zu verletzten Gruppenquoten des gehaltenen Portfolios."""
     totals = group_totals(weights, config)
-    texts, above = [], set()
+    texts = []
     for name, (low, high) in group_bounds(config).items():
         now = float(totals.get(name, 0.0))
         if now > high + TOLERANCE:
-            above.add(name)
             texts.append(
                 f"**Quote überschritten:** {name} {pct(now)}, erlaubt sind höchstens {pct(high)}."
             )
@@ -228,7 +245,15 @@ def quota_breaches(weights: pd.Series, config: AppConfig) -> tuple[list[str], se
             texts.append(
                 f"**Quote unterschritten:** {name} {pct(now)}, verlangt sind mindestens {pct(low)}."
             )
-    return texts, above
+    return texts
+
+
+def _breaks_quota(weights: np.ndarray, groups: list[str], config: AppConfig) -> bool:
+    totals = pd.Series(weights).groupby(np.array(groups, dtype=object)).sum()
+    return any(
+        not low - TOLERANCE - 1e-9 <= float(totals.get(g, 0.0)) <= high + TOLERANCE + 1e-9
+        for g, (low, high) in group_bounds(config).items()
+    )
 
 
 def drop_small_trades(
@@ -270,12 +295,14 @@ def trade_plan(
     Klassen und Überschreitungen von Obergrenzen werden zuerst und vollständig verkauft (E-140).
     """
     used = used_turnover(portfolio.trades, asof)
-    quota_texts, above = quota_breaches(portfolio.weights.fillna(0.0), config)
+    quota_texts = quota_breaches(portfolio.weights.fillna(0.0), config)
     held = bundle_world(portfolio.weights.fillna(0.0), config)
     target = bundle_world(target.fillna(0.0), config)
     out = config.base.outputs["target_weights"]
     band = float(out.get("no_trade_band_pp", 2.0)) / 100.0
     limit = float(out.get("turnover_max_quarter", 0.20))
+    if portfolio.trades_broken:
+        used = limit  # vorsichtig: nur Pflichtverkäufe, bis die Datei geklärt ist
     assets = list(target.index) + [a for a in held.index if a not in target.index]
     cur = held.reindex(assets).fillna(0.0).to_numpy()
     tgt = target.reindex(assets).fillna(0.0).to_numpy()
@@ -285,13 +312,16 @@ def trade_plan(
     forced = cur > caps + np.where(banned, 1e-6, CAP_TOLERANCE)
     over_cap = forced.copy()
     groups = {k: a.group for k, a in config.universe.assets.items()} | {WORLD: "Aktien"}
-    over_group = np.array([groups.get(a) in above for a in assets]) & (cur > tgt + 1e-9)
-    # Gruppe über ihrer Höchstquote: Übergewichte dieser Gruppe gehen zuerst auf ihr Ziel (E-160)
-    caps = np.where(over_group, np.minimum(caps, np.maximum(tgt - CAP_TOLERANCE, 1e-9)), caps)
-    forced = forced | over_group
-    new = rebalance_core(cur, tgt, caps, band, limit, is_cash, used)
+    member_of = [str(groups[a]) for a in assets]
+    # Verletzte Quoten zuerst und vollständig, danach der übliche Schritt innerhalb der Quoten
+    first = quota_step(cur, tgt, member_of, is_cash, config, over_cap)
+    moved = float(np.where(is_cash, 0.0, np.maximum(cur - first, 0.0)).sum())
+    new = rebalance_core(first, tgt, caps, band, limit, is_cash, used + moved)
+    new = first + (new - first) * quota_safe_share(first, new, member_of, config)
     minimum = float(out.get("min_trade_pp", 0.0)) / 100.0
     small = drop_small_trades(new - cur, cur, caps, minimum, band)
+    if quota_texts and _breaks_quota(cur + small, member_of, config):
+        small = new - cur  # auch kleine Aufträge zählen, wenn sonst eine Quote verletzt bliebe
     dropped = int(((np.abs(new - cur) > 5e-5) & (np.abs(small) <= 5e-5)).sum())
     unbounded, new = new, cur + small
     delta = small
@@ -327,8 +357,27 @@ def trade_plan(
             else f"**Obergrenze überschritten:** {name} ({share}) liegt über der Grenze des "
             f"Programms von {pct(caps[i], 0)}."
         )
+    if quota_texts and needed:
+        notes.append(
+            "Nach diesen Aufträgen sind alle Quoten eingehalten."
+            if not _breaks_quota(new, member_of, config)
+            else "Einzelne Quoten sind erst nach weiteren Schritten eingehalten."
+        )
+    if portfolio.trades_broken:
+        notes.append(
+            f"Die Datei {portfolio.trades_broken} ist beschädigt. Deshalb ist unbekannt, wie viel "
+            "du in diesem Quartal schon verkauft hast; gezeigt werden nur Pflichtverkäufe und die "
+            "Anlage von freiem Geld. Hast du noch nichts verkauft, lösche die Datei."
+        )
     capped = not np.allclose(full, unbounded, atol=1e-9)
-    if used > 5e-4:
+    held_foreign = foreign_share(portfolio.weights.fillna(0.0), config)
+    if (allowed := config.base.quotas.get(CURRENCY, (0.0, 1.0))[1]) < held_foreign - TOLERANCE:
+        notes.append(
+            f"Fremdwährung: Dein Portfolio enthält {pct(held_foreign)}, erlaubt sind "
+            f"{pct(allowed)}. Das gilt, soweit du keine abgesicherten Anteilsklassen hältst; sonst "
+            f"sichere {pct(held_foreign - allowed)} des Vermögens ab."
+        )
+    if used > 5e-4 and not portfolio.trades_broken:
         notes.append(
             f"In diesem Quartal hast du schon {pct(used)} verkauft; für weitere Verkäufe bleiben "
             f"{pct(max(0.0, limit - used))}."
@@ -339,9 +388,11 @@ def trade_plan(
             "Ziel, der Rest folgt in den nächsten Quartalen."
         )
     if needed and dropped:
+        few = dropped == 1
         notes.append(
-            f"{dropped} kleine Anpassungen unter {de(float(out['min_trade_pp']))} Prozentpunkten "
-            "sind weggelassen; die übrigen Aufträge gleichen sich aus."
+            f"{dropped} kleine {'Anpassung' if few else 'Anpassungen'} unter "
+            f"{de(float(out['min_trade_pp']))} Prozentpunkten {'ist' if few else 'sind'} "
+            "weggelassen; die übrigen Aufträge gleichen sich aus."
         )
     # Reihenfolge der Ausführung: erst verkaufen, dann kaufen, jeweils das Größte zuerst
     order = np.lexsort((-np.abs(delta), ~forced, delta > 5e-5, np.abs(delta) <= 5e-5))

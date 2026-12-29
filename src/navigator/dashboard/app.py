@@ -86,7 +86,7 @@ from navigator.data.own import (
     template,
 )
 from navigator.formatting import de, pct, pp
-from navigator.monthly import open_suspicious
+from navigator.monthly import open_suspicious, suspicious_unreadable
 from navigator.reporting.views import (
     REFERENCE_BACKTEST,
     REFERENCE_BITCOIN,
@@ -317,10 +317,17 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         )
     first_step = not ctx.paths.portfolio.exists()  # ohne Portfolio steht die Gewichtung vorn
     chosen_all = implementation_chosen(ctx.paths) and level_chosen(ctx.config, ctx.paths)
+    broken = [k for k, ok in v["checks"][variant].items() if not ok]
+    if broken:
+        st.error(
+            f"**Diese Empfehlung nicht umsetzen.** Prüfung verletzt: {', '.join(broken)}. Bitte "
+            "unter „Mein Profil“ Quoten und Ausschlüsse ändern."
+        )
     if not v.get("scenario") and not chosen_all:
         ask_choices(ctx, rec)
+    stop = blocked_orders(ctx, chosen_all, bool(broken))
     if not v.get("scenario") and not first_step:
-        section_portfolio(ctx, rec, variant, currency)
+        section_portfolio(ctx, rec, variant, currency, stop)
     left, right = st.columns([1.35, 1], gap="large")
     with left:
         ui.hero(
@@ -422,7 +429,20 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     for note in v["target_notes"][variant]:
         st.info(note)
     if not v.get("scenario") and first_step:
-        section_portfolio(ctx, rec, variant, currency)
+        section_portfolio(ctx, rec, variant, currency, stop)
+
+
+def blocked_orders(ctx: Context, chosen: bool, broken: bool) -> str:
+    """Warum es gerade keine Auftragsliste gibt; leer, wenn nichts dagegen spricht (E-166)."""
+    if broken:
+        return "Keine Auftragsliste, solange eine Prüfung verletzt ist."
+    if settings_problem(ctx.paths):
+        return "Keine Auftragsliste, bis dein Profil unter „Mein Profil“ neu festgelegt ist."
+    if any(x.blocking for x in open_suspicious(ctx.config, ctx.paths)):
+        return "Keine Auftragsliste, solange ein auffälliger Kurs nicht geklärt ist."
+    if not chosen:
+        return "Triff zuerst oben die zwei Entscheidungen. Danach steht hier deine Auftragsliste."
+    return ""
 
 
 IMPLEMENTATION_TEXT = {
@@ -594,6 +614,11 @@ def order_table(trades: pd.DataFrame, keys: list[str], currency: str) -> list[st
 def suspicious_prices(ctx: Context) -> None:
     """Auffällige Kurse des letzten Laufs: zeigen und bestätigen lassen (E-163)."""
     found = open_suspicious(ctx.config, ctx.paths)
+    if suspicious_unreadable(ctx.paths):
+        st.warning(
+            "Die Liste der auffälligen Kurse ist beschädigt. Bitte links auf "
+            f"„{START}“ klicken und vorher nicht handeln."
+        )
     if not found:
         return
     names = {k: a.name for k, a in ctx.config.universe.assets.items()}
@@ -624,7 +649,7 @@ def fresh_editor() -> None:
     st.session_state["portfolio_round"] = st.session_state.get("portfolio_round", 0) + 1
 
 
-def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> None:
+def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop: str = "") -> None:
     """Handlungsbedarf zum eigenen Portfolio und Eingabe des Portfolios."""
     st.markdown("### Was ist zu tun?")
     frame, error = portfolio_frame(ctx)
@@ -636,6 +661,8 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
             "Trag unter „Mein Portfolio“ ein, was du heute besitzt. Dann steht hier, was du kaufen "
             "und verkaufen müsstest."
         )
+    elif stop:
+        st.info(stop)
     else:
         plan = action_plan(ctx, rec, variant)
         assert plan is not None
@@ -657,12 +684,14 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str) -> N
         columns = {
             "Klasse": [str(n).split(" (")[0] for n in moves["Klasse"]],
             "Aktion": moves["Aktion"],
+        }
+        if "Betrag" in moves.columns:
+            columns[f"Betrag {currency}"] = moves["Betrag"].abs()
+        columns |= {
             "Ist %": moves["Ist"] * 100,
             "Neu %": moves["Neu"] * 100,
             "Ziel %": moves["Ziel"] * 100,
         }
-        if "Betrag" in moves.columns:
-            columns[f"Betrag {currency}"] = moves["Betrag"].abs()
         columns["Beispiel (ISIN)"] = moves["ISIN"].to_numpy()
         trades = pd.DataFrame(columns)
         if plan.needed:

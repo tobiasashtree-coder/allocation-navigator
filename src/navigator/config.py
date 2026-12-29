@@ -127,6 +127,7 @@ class Segment(StrictModel):
     cost_schedule: list[CostStep] = Field(default_factory=list)
     verified: bool = False
     note: str = ""
+    known_gap: str = ""  # bekannter Grund, warum die Reihe anders läuft als ihr Vorgänger
 
     @model_validator(mode="after")
     def _check_kind(self) -> Segment:
