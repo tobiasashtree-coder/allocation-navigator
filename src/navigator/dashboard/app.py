@@ -121,6 +121,7 @@ from navigator.reporting.views import (
     REFERENCE_BACKTEST,
     REFERENCE_BITCOIN,
     REFERENCE_DATE,
+    REFERENCE_DOUBLES,
     Derivation,
     View,
     allocation_table,
@@ -533,7 +534,9 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
 IMPLEMENTATION_TEXT = {
     "risiko": "Verteilt nur nach Risiko, nicht nach Marktgröße.",
     "markt": "Aktien wie im Weltmarkt: 62 % USA, 22 % Europa, 10 % Schwellenländer, 6 % Japan.",
-    "einfach": "Wie Weltmarkt, Positionen unter 3 % gehen in verwandten Anlagen auf.",
+    "einfach": "Wie Weltmarkt, Positionen unter 3 % gehen in verwandten Anlagen auf. Die "
+    "Schwelle macht das Ergebnis empfindlich: Kleine Rechenunterschiede ergaben im Rückblick 5,3 "
+    "bis 5,8 % pro Jahr.",
     "kompakt": "Ein Weltfonds und ein Fonds je Untergruppe. Für Privatanleger meist am "
     "praktischsten.",
 }
@@ -1344,6 +1347,12 @@ def base_notes(ctx: Context, rec: View) -> None:
         "- **Ändern:** Unter „Mein Profil“ lassen sich Umsetzung, Ausschlüsse und Aktienanteil "
         "festlegen."
     )
+    (now, sharpe), (half, sharpe_half) = REFERENCE_DOUBLES
+    doubles = (
+        f" Mit halbem Gewicht je Umfeld wäre das Ergebnis seit 2008 ähnlich gewesen: {pct(half)} "
+        f"statt {pct(now)} Rendite pro Jahr, Sharpe Ratio {de(sharpe_half, 2)} statt "
+        f"{de(sharpe, 2)} (Referenzlauf vom {REFERENCE_DATE})."
+    )
     with st.expander("Warum sieht die Basis so aus? Auffällige Gewichte"):
         st.write(
             "Die Basis fragt nicht, wie groß ein Markt ist, sondern in welchem Umfeld eine Anlage "
@@ -1353,7 +1362,11 @@ def base_notes(ctx: Context, rec: View) -> None:
         )
         st.markdown(
             "- **Doppelt eingeplant:** Diese Anlagen helfen in zwei Umfeldern und bekommen deshalb "
-            "mehr: " + ", ".join(f"{names[a]} ({pct(float(base[a]))})" for a in top) + ".\n"
+            "mehr: "
+            + ", ".join(f"{names[a]} ({pct(float(base[a]))})" for a in top)
+            + "."
+            + doubles
+            + "\n"
             "- **Allein in ihrer Rolle:** Kurze Staatsanleihen schwanken kaum. Damit sie "
             "gleich viel zum Risiko beitragen, brauchen sie viel Geld.\n" + changes
         )

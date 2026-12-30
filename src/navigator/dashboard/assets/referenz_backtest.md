@@ -1,6 +1,6 @@
 # Backtest
 
-Erstellt: 30.12.2026 07:29 UTC · Basiswährung EUR · Konfigurations-Hash `94dba4f1b53e` (Parameter vor dem Lauf festgeschrieben)
+Erstellt: 30.12.2026 09:20 UTC · Basiswährung EUR · Konfigurations-Hash `3bf6ff71d7f0` (Parameter vor dem Lauf festgeschrieben)
 
 Start 31.03.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
 
@@ -13,7 +13,7 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | Basis (statisch) | 5,8 % | 5,5 % | 0,90 | 1,45 | −9,9 % | 0,58 | −8,2 % | −3,3 % | 0,0 % |  | 0,00 % | 6,2 % | 0,01 % |
 | A mit Bestätigung durch B | 5,6 % | 5,5 % | 0,87 | 1,41 | −9,6 % | 0,58 | −8,0 % | −3,3 % | 0,9 % | −0,25 | −0,20 % | 12,3 % | 0,03 % |
 | Basis, Aktienregionen nach Marktgröße | 6,1 % | 5,6 % | 0,96 | 1,55 | −9,2 % | 0,66 | −8,5 % | −3,3 % | 0,6 % | 0,53 | 0,29 % | 6,5 % | 0,02 % |
-| Basis, einfache Umsetzung | 5,3 % | 5,3 % | 0,86 | 1,38 | −8,3 % | 0,64 | −8,2 % | −3,1 % | 1,5 % | −0,32 | −0,25 % | 8,0 % | 0,02 % |
+| Basis, einfache Umsetzung | 5,8 % | 5,4 % | 0,93 | 1,52 | −8,3 % | 0,69 | −8,2 % | −3,1 % | 1,0 % | −0,01 | 0,13 % | 7,9 % | 0,02 % |
 | Basis, kompakte Umsetzung | 5,2 % | 4,9 % | 0,89 | 1,50 | −7,6 % | 0,68 | −7,6 % | −2,8 % | 1,9 % | −0,33 | −0,07 % | 6,1 % | 0,01 % |
 | Basis ohne Bitcoin | 4,8 % | 5,2 % | 0,79 | 1,21 | −9,9 % | 0,49 | −7,4 % | −3,3 % | 1,5 % | −0,61 | −0,65 % | 3,9 % | 0,01 % |
 | A mit Bestätigung durch B + Schuldenzyklus | 5,6 % | 5,6 % | 0,86 | 1,37 | −10,6 % | 0,52 | −7,5 % | −3,4 % | 1,0 % | −0,21 | −0,26 % | 13,2 % | 0,03 % |
@@ -22,6 +22,7 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | 60/40 (EUR) | 7,0 % | 8,7 % | 0,73 | 1,11 | −26,1 % | 0,27 | −21,7 % | −5,5 % | 6,2 % | 0,22 | −0,96 % | 5,0 % | 0,01 % |
 | Risikoparität ohne Körbe | 5,8 % | 5,3 % | 0,93 | 1,52 | −9,3 % | 0,62 | −9,3 % | −3,1 % | 1,2 % | −0,04 | 0,14 % | 7,7 % | 0,02 % |
 | Basis, nur Korrelationen geschrumpft | 3,7 % | 3,9 % | 0,76 | 1,16 | −7,7 % | 0,48 | −7,5 % | −2,5 % | 2,3 % | −0,92 | −0,83 % | 6,3 % | 0,01 % |
+| Basis, doppelte Klassen hälftig | 5,5 % | 5,4 % | 0,88 | 1,40 | −9,7 % | 0,57 | −9,2 % | −3,2 % | 0,5 % | −0,53 | −0,11 % | 6,1 % | 0,01 % |
 | Gleichgewichtung | 7,9 % | 8,8 % | 0,82 | 1,46 | −15,2 % | 0,52 | −15,2 % | −4,9 % | 5,9 % | 0,38 | −0,45 % | 4,3 % | 0,01 % |
 | Minimum-Varianz | 4,3 % | 3,8 % | 0,91 | 1,56 | −7,8 % | 0,55 | −7,7 % | −2,1 % | 2,7 % | −0,58 | 0,00 % | 16,9 % | 0,04 % |
 | Voraussicht (nicht umsetzbar) * | 6,6 % | 5,3 % | 1,08 | 1,92 | −8,7 % | 0,75 | −6,7 % | −2,8 % | 2,2 % | 0,33 | 0,95 % | 24,5 % | 0,05 % |
@@ -44,6 +45,7 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | 60/40 (EUR) | 7,6 % | 10,1 % | 0,22 | 0,31 | −31,4 % | 0,24 | −24,2 % | −6,1 % | 7,2 % | −0,04 | −1,25 % | 8,3 % | 0,01 % |
 | Risikoparität ohne Körbe | 8,4 % | 5,0 % | 0,53 | 0,82 | −6,3 % | 1,33 | −5,7 % | −2,5 % | 1,6 % | 0,08 | 0,50 % | 8,9 % | 0,02 % |
 | Basis, nur Korrelationen geschrumpft | 7,5 % | 4,3 % | 0,42 | 0,65 | −6,3 % | 1,19 | −4,8 % | −2,0 % | 1,7 % | −0,42 | −0,12 % | 9,8 % | 0,02 % |
+| Basis, doppelte Klassen hälftig | 8,3 % | 5,6 % | 0,46 | 0,74 | −7,3 % | 1,14 | −6,7 % | −2,7 % | 0,5 % | 0,14 | 0,15 % | 8,3 % | 0,02 % |
 | Gleichgewichtung | 9,8 % | 8,0 % | 0,51 | 0,79 | −13,8 % | 0,71 | −12,1 % | −4,4 % | 3,4 % | 0,47 | 0,42 % | 8,3 % | 0,02 % |
 | Minimum-Varianz | 6,8 % | 3,3 % | 0,34 | 0,50 | −4,8 % | 1,41 | −1,8 % | −1,5 % | 3,6 % | −0,39 | −0,60 % | 13,0 % | 0,03 % |
 | Voraussicht (nicht umsetzbar) * | 9,5 % | 6,3 % | 0,58 | 0,96 | −7,8 % | 1,22 | −6,3 % | −3,2 % | 2,1 % | 0,57 | 0,83 % | 35,1 % | 0,08 % |
@@ -57,7 +59,7 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | Basis (statisch) | 7,4 % | 5,7 % | 0,60 | 0,95 | −9,9 % | 0,74 | −9,3 % | −3,0 % | 0,0 % |  | 0,00 % | 7,7 % | 0,02 % |
 | A mit Bestätigung durch B | 7,3 % | 5,6 % | 0,59 | 0,95 | −9,6 % | 0,76 | −8,6 % | −3,0 % | 0,7 % | −0,08 | −0,03 % | 13,1 % | 0,03 % |
 | Basis, Aktienregionen nach Marktgröße | 7,5 % | 5,7 % | 0,61 | 0,97 | −9,2 % | 0,81 | −8,5 % | −3,0 % | 0,5 % | 0,15 | 0,05 % | 7,9 % | 0,02 % |
-| Basis, einfache Umsetzung | 7,0 % | 5,7 % | 0,54 | 0,86 | −9,6 % | 0,73 | −8,2 % | −2,9 % | 1,1 % | −0,31 | −0,32 % | 9,7 % | 0,02 % |
+| Basis, einfache Umsetzung | 7,2 % | 5,7 % | 0,57 | 0,91 | −9,6 % | 0,75 | −8,2 % | −2,9 % | 0,9 % | −0,19 | −0,18 % | 9,7 % | 0,02 % |
 | Basis, kompakte Umsetzung | 6,7 % | 5,5 % | 0,50 | 0,81 | −9,4 % | 0,71 | −7,6 % | −2,8 % | 1,8 % | −0,37 | −0,58 % | 8,1 % | 0,02 % |
 | Basis ohne Bitcoin | 7,0 % | 5,6 % | 0,55 | 0,87 | −9,9 % | 0,71 | −9,3 % | −3,0 % | 0,9 % | −0,36 | −0,26 % | 6,9 % | 0,02 % |
 | A mit Bestätigung durch B + Schuldenzyklus | 7,2 % | 5,8 % | 0,57 | 0,90 | −10,6 % | 0,68 | −9,7 % | −3,1 % | 0,8 % | −0,14 | −0,17 % | 13,7 % | 0,03 % |
@@ -66,6 +68,7 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | 60/40 (EUR) | 7,4 % | 9,6 % | 0,38 | 0,55 | −31,4 % | 0,24 | −24,2 % | −5,9 % | 6,9 % | 0,05 | −1,23 % | 7,1 % | 0,01 % |
 | Risikoparität ohne Körbe | 7,5 % | 5,1 % | 0,67 | 1,07 | −9,3 % | 0,81 | −9,3 % | −2,7 % | 1,4 % | 0,05 | 0,42 % | 8,5 % | 0,02 % |
 | Basis, nur Korrelationen geschrumpft | 6,2 % | 4,2 % | 0,53 | 0,82 | −7,7 % | 0,81 | −7,5 % | −2,2 % | 1,9 % | −0,62 | −0,40 % | 8,6 % | 0,02 % |
+| Basis, doppelte Klassen hälftig | 7,3 % | 5,5 % | 0,61 | 0,97 | −9,7 % | 0,76 | −9,2 % | −2,9 % | 0,5 % | −0,10 | 0,06 % | 7,6 % | 0,02 % |
 | Gleichgewichtung | 9,2 % | 8,3 % | 0,63 | 1,02 | −17,3 % | 0,53 | −15,6 % | −4,6 % | 4,4 % | 0,41 | 0,16 % | 6,9 % | 0,02 % |
 | Minimum-Varianz | 5,9 % | 3,5 % | 0,55 | 0,87 | −7,8 % | 0,76 | −7,7 % | −1,8 % | 3,3 % | −0,44 | −0,26 % | 14,4 % | 0,03 % |
 | Voraussicht (nicht umsetzbar) * | 8,4 % | 6,0 % | 0,74 | 1,24 | −8,7 % | 0,97 | −6,7 % | −3,1 % | 2,1 % | 0,48 | 0,78 % | 31,4 % | 0,07 % |
@@ -74,13 +77,13 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 
 ## Stressphasen (Rendite über die Phase in %)
 
-| Phase | Basis (statisch) | A mit Bestätigung durch B | Basis, Aktienregionen nach Marktgröße | Basis, einfache Umsetzung | Basis, kompakte Umsetzung | Basis ohne Bitcoin | A mit Bestätigung durch B + Schuldenzyklus | nur Methode A | nur Methode B | 60/40 (EUR) | Risikoparität ohne Körbe | Basis, nur Korrelationen geschrumpft | Gleichgewichtung | Minimum-Varianz | Voraussicht (nicht umsetzbar) | Einfluss: Ausgewogen | Einfluss: Stark |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Stagflation der 1970er (1973-04 bis 1981-12) | +111,4 | +109,9 | +109,0 | +109,0 | +103,3 | +111,4 | +109,9 | +116,1 | +122,3 | +55,6 | +102,9 | +95,0 | +147,7 | +79,5 | +151,1 | +111,4 | +116,8 |
-| Platzen der Dotcom-Blase (2000-03 bis 2002-10) | +7,6 | +8,2 | +7,9 | +7,6 | +8,3 | +7,6 | +6,3 | +8,7 | +14,0 | −20,1 | +11,0 | +10,5 | +0,2 | +14,0 | +8,3 | +8,4 | +10,0 |
-| Finanzkrise (2007-10 bis 2009-03) | −3,5 | −2,1 | −3,1 | −1,7 | −0,1 | −3,5 | −3,7 | −2,8 | +6,8 | −26,9 | −3,3 | −0,4 | −14,8 | +3,2 | +8,5 | −1,9 | −1,6 |
-| Corona-Einbruch (2020-02 bis 2020-04) | −4,1 | −3,7 | −3,7 | −3,3 | −1,9 | −3,9 | −3,7 | −4,0 | −2,9 | −6,4 | −4,0 | −2,7 | −5,9 | −2,4 | 0,0 | −4,0 | −4,7 |
-| Inflation und Zinsanstieg 2022 (2022-01 bis 2022-12) | −8,2 | −8,0 | −8,5 | −8,2 | −7,6 | −7,4 | −7,5 | −7,2 | −10,1 | −15,6 | −9,3 | −7,5 | −9,6 | −7,7 | −6,7 | −7,4 | −7,3 |
+| Phase | Basis (statisch) | A mit Bestätigung durch B | Basis, Aktienregionen nach Marktgröße | Basis, einfache Umsetzung | Basis, kompakte Umsetzung | Basis ohne Bitcoin | A mit Bestätigung durch B + Schuldenzyklus | nur Methode A | nur Methode B | 60/40 (EUR) | Risikoparität ohne Körbe | Basis, nur Korrelationen geschrumpft | Basis, doppelte Klassen hälftig | Gleichgewichtung | Minimum-Varianz | Voraussicht (nicht umsetzbar) | Einfluss: Ausgewogen | Einfluss: Stark |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Stagflation der 1970er (1973-04 bis 1981-12) | +111,4 | +109,9 | +109,0 | +109,0 | +103,3 | +111,4 | +109,9 | +116,1 | +122,3 | +55,6 | +102,9 | +95,0 | +109,0 | +147,7 | +79,5 | +151,1 | +111,4 | +116,8 |
+| Platzen der Dotcom-Blase (2000-03 bis 2002-10) | +7,6 | +8,2 | +7,9 | +7,6 | +8,3 | +7,6 | +6,3 | +8,7 | +14,0 | −20,1 | +11,0 | +10,5 | +10,3 | +0,2 | +14,0 | +8,3 | +8,4 | +10,0 |
+| Finanzkrise (2007-10 bis 2009-03) | −3,5 | −2,1 | −3,1 | −1,7 | −0,1 | −3,5 | −3,7 | −2,8 | +6,8 | −26,9 | −3,3 | −0,4 | −3,2 | −14,8 | +3,2 | +8,5 | −1,9 | −1,6 |
+| Corona-Einbruch (2020-02 bis 2020-04) | −4,1 | −3,7 | −3,7 | −3,3 | −1,9 | −3,9 | −3,7 | −4,0 | −2,9 | −6,4 | −4,0 | −2,7 | −3,9 | −5,9 | −2,4 | 0,0 | −4,0 | −4,7 |
+| Inflation und Zinsanstieg 2022 (2022-01 bis 2022-12) | −8,2 | −8,0 | −8,5 | −8,2 | −7,6 | −7,4 | −7,5 | −7,2 | −10,1 | −15,6 | −9,3 | −7,5 | −9,2 | −9,6 | −7,7 | −6,7 | −7,4 | −7,3 |
 
 ## Placebo: gleiche Abweichungen, zufälliger Zeitpunkt
 
@@ -176,7 +179,7 @@ Die Information Ratio vergleicht mit der Basis; ändert der Parameter auch die B
 | Steilheit der Wahrscheinlichkeiten (k) | ×0,5 | 7,3 % | 0,59 | −0,12 | −10,1 % |
 | Steilheit der Wahrscheinlichkeiten (k) | ×1,5 | 7,4 % | 0,60 | −0,01 | −9,7 % |
 
-## Deflated Sharpe Ratio: 1,000 bei 294 getesteten Varianten
+## Deflated Sharpe Ratio: 1,000 bei 328 getesteten Varianten
 
 Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander ähnlich, der Wert fällt deshalb eher zu hoch aus. Er prüft nur, ob die Strategie überhaupt eine Überrendite gegenüber Cash hatte, nicht ob sie besser als die Basis war; dafür steht der Placebo-Test.
 
@@ -187,7 +190,7 @@ Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander 
 | Basis (statisch) | +0,74 | +0,58 | +0,51 | +0,58 |
 | A mit Bestätigung durch B | +0,70 | +0,59 | +0,54 | +0,59 |
 | Basis, Aktienregionen nach Marktgröße | +0,75 | +0,59 | +0,53 | +0,58 |
-| Basis, einfache Umsetzung | +0,70 | +0,53 | +0,50 | +0,58 |
+| Basis, einfache Umsetzung | +0,71 | +0,57 | +0,52 | +0,58 |
 | Basis, kompakte Umsetzung | +0,69 | +0,51 | +0,42 | +0,61 |
 | Basis ohne Bitcoin | +0,73 | +0,54 | +0,49 | +0,55 |
 | A mit Bestätigung durch B + Schuldenzyklus | +0,69 | +0,58 | +0,54 | +0,58 |
@@ -196,6 +199,7 @@ Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander 
 | 60/40 (EUR) | +1,08 | +0,64 | +0,45 | +0,24 |
 | Risikoparität ohne Körbe | +0,75 | +0,62 | +0,51 | +0,55 |
 | Basis, nur Korrelationen geschrumpft | +0,68 | +0,48 | +0,39 | +0,46 |
+| Basis, doppelte Klassen hälftig | +0,73 | +0,58 | +0,52 | +0,57 |
 | Gleichgewichtung | +0,98 | +0,69 | +0,68 | +0,67 |
 | Minimum-Varianz | +0,60 | +0,53 | +0,36 | +0,42 |
 | Voraussicht (nicht umsetzbar) | +0,71 | +0,66 | +0,63 | +0,81 |

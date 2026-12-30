@@ -59,6 +59,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Startkapital, Weltfonds mit Ausschluss, vorsichtige Erwartung, Mandate in der Anwendung.
 - Fertig: **Befunde der fünfzehnten Prüfung** (30.12.2026, E-194 bis E-199): ehrlicher
   Profilvorschlag mit gespeicherten Antworten, alle Mandate in einem Lauf, kleine Zielgewichte.
+- Fertig: **Befunde der sechzehnten Prüfung** (30.12.2026, E-200 bis E-206): Zahlungen achten auf
+  Quoten, gemeinsame Auftragsliste, Notreserve, Vergleich zum Zuschnitt der Körbe.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
