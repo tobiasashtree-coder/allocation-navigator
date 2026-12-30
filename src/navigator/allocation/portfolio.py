@@ -17,7 +17,7 @@ import pandas as pd
 
 from navigator.allocation.base import WORLD, WORLD_NAME, bundle_world, unbundle_world
 from navigator.allocation.chain import CAP_TOLERANCE, caps_array, rebalance_core
-from navigator.allocation.holding import HoldingRisk, world_orders
+from navigator.allocation.holding import HoldingRisk, keep_substitutes, world_orders
 from navigator.allocation.quotas import (
     CURRENCY,
     TOLERANCE,
@@ -422,7 +422,7 @@ def trade_plan(
         weights = holdings(portfolio, config).fillna(0.0).drop(WORLD)
         weights["cash"] = float(weights.get("cash", 0.0)) + fund_sold
     held = bundle_world(weights, config)
-    target = bundle_world(target.fillna(0.0), config)
+    target, kept = keep_substitutes(held, bundle_world(target.fillna(0.0), config), config)
     out = config.base.outputs["target_weights"]
     band = float(out.get("no_trade_band_pp", 2.0)) / 100.0
     limit = quarter_limit = float(out.get("turnover_max_quarter", 0.20))
@@ -529,6 +529,15 @@ def trade_plan(
             if banned[i]
             else f"**Obergrenze überschritten:** {name} ({share}) liegt über der Grenze des "
             f"Programms von {pct(caps[i], 0)}."
+        )
+    if kept:
+        short = [names[a].split(" (")[0] for a in kept]
+        names_kept = " und ".join([", ".join(short[:-1])] * (len(short) > 1) + short[-1:])
+        counts = "zählt" if len(short) == 1 else "zählen"
+        notes.append(
+            f"Behalten möglich: {names_kept} {counts} hier zum Ziel der verwandten Anlage, die "
+            "„Kompakt“ sonst vorsieht. So sparst du dir einen Tausch. Schwankung und Rückgang "
+            "deines Ziels sind mit diesen Fonds gerechnet."
         )
     if quota_texts and needed:
         notes.append(

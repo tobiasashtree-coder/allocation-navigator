@@ -16,6 +16,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from navigator.data.pit import regular_periods
+
 CORRELATION_THRESHOLD = 0.95
 
 
@@ -55,7 +57,8 @@ def synthetic_linker_returns(
     Preisdaten einfließen.
     """
     real = synthetic_bond_returns(real_yield_percent, maturity)
-    inflation = cpi_index.dropna().sort_index().pct_change(fill_method=None).shift(lag_months - 1)
+    prices = regular_periods(cpi_index.dropna().sort_index(), "M")
+    inflation = prices.pct_change(fill_method=None).shift(lag_months - 1)
     joined = pd.concat([real, inflation], axis=1, join="inner").dropna()
     return (joined.iloc[:, 0] + joined.iloc[:, 1]).rename("synthetic_linker")
 

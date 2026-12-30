@@ -20,6 +20,7 @@ import pandas as pd
 
 from navigator.data.cache import CacheMeta
 from navigator.data.fx import to_month_end
+from navigator.data.pit import MAX_FILL
 from navigator.formatting import pct
 
 Severity = Literal["Fehler", "Warnung", "Hinweis"]
@@ -47,13 +48,16 @@ class Finding:
 
 def check_gaps(frame: pd.DataFrame, scope: str, max_gap_days: int = 10) -> list[Finding]:
     """Lücken in Tagesreihen (mehr als ``max_gap_days`` Kalendertage ohne Wert)."""
-    dates = pd.DatetimeIndex(frame["obs_date"])
+    dates = pd.DatetimeIndex(frame["obs_date"].drop_duplicates().sort_values())
     if len(dates) < 3:
         return []
     gaps = pd.Series(dates[1:] - dates[:-1], index=dates[1:])
     if gaps.median() > pd.Timedelta(days=20):
-        missing = gaps[gaps > pd.Timedelta(days=45)]
+        missing = gaps[gaps > 1.5 * gaps.median()]
         label = "Monatsreihe mit fehlenden Monaten"
+        if gaps.median() > pd.Timedelta(days=80):
+            label = "Reihe mit fehlenden Perioden"
+        label += f" (bis zu {MAX_FILL} am Stück werden überbrückt)"
     else:
         missing = gaps[gaps > pd.Timedelta(days=max_gap_days)]
         label = f"Lücken über {max_gap_days} Tage"

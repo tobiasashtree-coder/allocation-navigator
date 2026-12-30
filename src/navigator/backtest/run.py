@@ -606,7 +606,10 @@ def write_report(
         "",
         "Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im heutigen, "
         "nachträglich revidierten Stand; sie gelten erst nach ihrer Veröffentlichungsfrist als "
-        "bekannt. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, "
+        "bekannt. Auch US-Reihen gibt es in damaliger Fassung erst, seit Datenstände gespeichert "
+        "werden (ALFRED); davor zählt der erste gespeicherte Stand mit derselben Frist. Den Anteil "
+        "je Reihe nennt der Validierungsbericht. "
+        "Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, "
         "Bitcoin gibt es ab 2010; "
         "dass es heute dazugehört, ist Wissen im Nachhinein (Vergleich: Basis ohne "
         "Bitcoin). Wo Aktien nach Marktgröße verteilt sind (60/40, Weltmarkt, Einfach, Kompakt, "

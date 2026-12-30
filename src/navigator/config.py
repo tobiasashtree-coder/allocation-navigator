@@ -419,6 +419,7 @@ class BaseAllocationConfig(StrictModel):
     equity_split: Literal["risiko", "markt", "einfach", "kompakt"] = "risiko"
     smallest_position: float = 0.03  # nur bei equity_split „einfach“
     compact_groups: list[list[str]] = Field(default_factory=list)  # nur bei „kompakt“
+    compact_keep: dict[str, float] = Field(default_factory=dict)  # E-209
     world_fund: FundExample | None = None  # Beispiel für alle Aktienregionen in einem Fonds
 
     @model_validator(mode="after")

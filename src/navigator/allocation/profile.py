@@ -7,6 +7,7 @@ ersetzt keine Geeignetheitsprüfung.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -88,6 +89,17 @@ def careful_premium(statistics: pd.DataFrame, profile: str) -> float:
     return float(statistics.loc[profile, column])
 
 
+@dataclass(frozen=True)
+class Answers:
+    """Antworten auf die drei Profilfragen mit Datum und Vorschlag (E-195)."""
+
+    loss: int  # Rückgang in %, den der Anleger aushält
+    wanted: float  # Renditewunsch in % pro Jahr
+    years: int
+    day: str = ""  # JJJJ-MM-TT
+    proposal: str = ""  # vorgeschlagenes Profil
+
+
 @dataclass
 class Suggestion:
     """Vorschlag und Begründung."""
@@ -97,6 +109,45 @@ class Suggestion:
     conflict: str = ""
 
 
+def possible_loss(
+    statistics: pd.DataFrame, profile: str, today: Mapping[str, float] | None = None
+) -> float:
+    """Möglicher Rückgang eines Profils: der größere von zwei Werten (E-208).
+
+    1. Größter Rückgang im Backtest, um ein Viertel erhöht. Dort änderten sich die Gewichte.
+    2. Größter Rückgang der heutigen Gewichte über die ganze Historie (``today``).
+    """
+    loss = -float(statistics.loc[profile, "Größter Verlust"]) * LOSS_MARGIN
+    return max(loss, float(np.nan_to_num((today or {}).get(profile, 0.0))))
+
+
+def over_limit(
+    config: AppConfig,
+    statistics: pd.DataFrame,
+    profile: str,
+    answers: Answers | None,
+    today: Mapping[str, float] | None = None,
+) -> str:
+    """Warnung, wenn ``profile`` nicht zu den gespeicherten Angaben passt; sonst leer (E-208)."""
+    if answers is None or profile not in statistics.index:
+        return ""
+    chosen, parts = config.base.profiles[profile], []
+    loss = possible_loss(statistics, profile, today)
+    if loss > answers.loss / 100.0 + 1e-12:
+        parts.append(
+            f"Möglich ist ein Rückgang von rund {pct(loss, 0)}, aushalten willst du höchstens "
+            f"{answers.loss} %."
+        )
+    if chosen.min_years > answers.years:
+        parts.append(
+            f"Es braucht mindestens {chosen.min_years} Jahre Zeit, angegeben hast du "
+            f"{answers.years}."
+        )
+    if not parts:
+        return ""
+    return f"**„{chosen.label}“ passt nicht zu deinen Angaben.** " + " ".join(parts)
+
+
 def suggest_profile(
     config: AppConfig,
     statistics: pd.DataFrame,
@@ -104,18 +155,19 @@ def suggest_profile(
     wanted_return: float,
     years: int,
     cash_rate: float,
+    today: Mapping[str, float] | None = None,
 ) -> Suggestion:
     """Ruhigstes Profil, das den Renditewunsch innerhalb von Verlustgrenze und Dauer erreicht.
 
     ``statistics`` hat eine Zeile je Profil (Schlüssel aus ``base.yaml``). Verlust und Dauer sind
     Grenzen, die Rendite ist ein Wunsch: Passt sie nicht dazu, wird das gesagt und nicht das
-    Risiko erhöht.
+    Risiko erhöht. ``today`` nennt je Profil den Rückgang der heutigen Gewichte (``possible_loss``).
     """
     fits, reasons = [], []
     for key, profile in config.base.profiles.items():
         if key not in statistics.index:
             continue
-        loss = -float(statistics.loc[key, "Größter Verlust"]) * LOSS_MARGIN
+        loss = possible_loss(statistics, key, today)
         if loss > loss_limit + 1e-12:
             reasons.append(
                 f"{profile.label}: möglicher Rückgang rund {pct(loss, 0)}, mehr als deine Grenze."

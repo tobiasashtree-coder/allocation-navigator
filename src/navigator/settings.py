@@ -10,12 +10,12 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels
+from navigator.allocation.profile import Answers
 from navigator.allocation.quotas import quota_problem
 from navigator.allocation.recommend import BASE_ONLY
 from navigator.config import AppConfig
@@ -67,16 +67,40 @@ def _read(paths: ProjectPaths) -> dict[str, Any]:
     return data
 
 
-def settings_problem(paths: ProjectPaths) -> str | None:
+def _invalid_choice(data: dict[str, Any], config: AppConfig) -> str | None:
+    """Meldung zu Vorgaben, die das Programm nicht anwenden kann (E-212)."""
+    bad = []
+    known, exclude = config.universe.enabled_assets(), data.get("ausschluss", [])
+    if not isinstance(exclude, list) or any(
+        not isinstance(a, str) or a not in known or a == "cash" for a in exclude
+    ):
+        bad.append("Ausschlüsse")
+    if data.get("quoten") and _parse_quotas(data["quoten"], config) is None:
+        bad.append("Quoten")
+    profile, split = data.get("profil"), data.get("aktienregionen")
+    if profile is not None and profile not in list(config.base.profiles):
+        bad.append("Profil")
+    if split is not None and split not in list(EQUITY_SPLITS):
+        bad.append("Umsetzung")
+    if not bad:
+        return None
+    return (
+        f"Gespeicherte Vorgaben lassen sich nicht anwenden: {', '.join(bad)}. Sie gelten zurzeit "
+        "nicht. Bitte unter „Mein Profil“ neu festlegen und vorher nicht handeln."
+    )
+
+
+def settings_problem(paths: ProjectPaths, config: AppConfig | None = None) -> str | None:
     """Meldung, wenn die gespeicherten Einstellungen nicht lesbar sind (E-143)."""
     path = settings_file(paths)
     if not path.exists():
         return None
     try:
-        if isinstance(json.loads(path.read_text(encoding="utf-8")), dict):
-            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        pass
+        data = None
+    if isinstance(data, dict):
+        return _invalid_choice(data, config) if config is not None else None
     return (
         "Deine gespeicherten Einstellungen sind nicht lesbar. Profil, Ausschlüsse, Umsetzung und "
         "Makro-Einfluss stehen deshalb auf der Voreinstellung. Bitte unter „Mein Profil“ neu "
@@ -145,17 +169,21 @@ def read_equity_split(paths: ProjectPaths) -> str | None:
 def read_quotas(config: AppConfig, paths: ProjectPaths) -> dict[str, tuple[float, float]]:
     """Gespeicherte Quoten je Gruppe (E-160); unbrauchbare Angaben werden gemeldet."""
     data = _read(paths).get("quoten")
-    if not isinstance(data, dict):
+    if not data:
         return {}
+    out = _parse_quotas(data, config)
+    if out is None:
+        log.warning("Die gespeicherten Quoten gelten nicht")
+    return out or {}
+
+
+def _parse_quotas(data: Any, config: AppConfig) -> dict[str, tuple[float, float]] | None:
+    """Quoten aus der Datei oder ``None``, wenn sie nicht lesbar oder nicht erfüllbar sind."""
     try:
         out = {str(k): (float(v[0]), float(v[1])) for k, v in data.items()}
-    except (TypeError, ValueError, IndexError, KeyError):
-        log.warning("Die gespeicherten Quoten sind nicht lesbar und gelten nicht")
-        return {}
-    if problem := quota_problem(config, out):
-        log.warning("Die gespeicherten Quoten gelten nicht: %s", problem)
-        return {}
-    return out
+    except (AttributeError, TypeError, ValueError, IndexError, KeyError):
+        return None
+    return None if quota_problem(config, out) else out
 
 
 def read_confirmed_prices(paths: ProjectPaths) -> list[str]:
@@ -225,17 +253,6 @@ def without_private_sources(config: AppConfig) -> AppConfig:
 def save_at_once(paths: ProjectPaths, quarter: str) -> None:
     """Merkt sich „Auf einmal“ für das Quartal ``quarter``; leer heißt in Schritten (E-178)."""
     _write(paths, auf_einmal=quarter)
-
-
-@dataclass(frozen=True)
-class Answers:
-    """Antworten auf die drei Profilfragen mit Datum und Vorschlag (E-195)."""
-
-    loss: int  # Rückgang in %, den der Anleger aushält
-    wanted: float  # Renditewunsch in % pro Jahr
-    years: int
-    day: str = ""  # JJJJ-MM-TT
-    proposal: str = ""  # vorgeschlagenes Profil
 
 
 def read_answers(paths: ProjectPaths) -> Answers | None:

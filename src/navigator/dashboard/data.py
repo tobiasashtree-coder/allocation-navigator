@@ -55,6 +55,7 @@ from navigator.settings import (
     save_profile,
     with_choice,
 )
+from navigator.track import TrackError, read_track, record
 
 BASES = {"risk_parity": "Risikoparität", "equal_weight": "Gleichgewichtung"}
 
@@ -114,13 +115,38 @@ def portfolio_frame(ctx: Context) -> tuple[pd.DataFrame, str | None]:
     return frame, error
 
 
-def save_portfolio(ctx: Context, frame: pd.DataFrame) -> None:
-    """Speichert die Eingabetabelle als ``portfolio.csv`` im Projektordner."""
+def note_value(ctx: Context, flow: float = 0.0) -> None:
+    """Merkt sich den Wert des Portfolios im Verlauf (E-210); nur bei Beträgen."""
+    portfolio, rec = read_portfolio(ctx.paths.portfolio, ctx.config), ctx.view("recommend")
+    if portfolio.total is None:
+        return
+    basis = {}
+    if rec is not None and rec.current:
+        weights = rec.tables["targets"]["base"].dropna()
+        basis = {str(k): float(v) for k, v in weights.items() if v > 0}
+    currency = ctx.config.currency.base
+    record(ctx.paths.track, today(), portfolio.total, currency, flow, basis)
+
+
+def last_stand(ctx: Context) -> str:
+    """Datum des jüngsten Eintrags im Verlauf (TT.MM.JJJJ) oder leer."""
+    try:
+        entries = read_track(ctx.paths.track)
+    except TrackError:
+        return ""
+    if not entries or entries[-1].currency != ctx.config.currency.base:
+        return ""
+    return f"{pd.Timestamp(entries[-1].day):%d.%m.%Y}"
+
+
+def save_portfolio(ctx: Context, frame: pd.DataFrame, flow: float = 0.0) -> None:
+    """Speichert die Eingabetabelle als ``portfolio.csv``; ``flow`` = Zahlung seit dem Stand."""
     values = {str(k): float(v) for k, v in frame["Betrag"].fillna(0.0).astype(float).items()}
     # Prüft, dass außer der Notreserve etwas eingetragen ist
     portfolio_from_values({k: v for k, v in values.items() if k != RESERVE})
     write_portfolio(ctx.paths.portfolio, values, ctx.config)
     write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
+    note_value(ctx, flow)
     refresh_report(ctx)
 
 
@@ -199,6 +225,8 @@ def refresh_values(ctx: Context, rec: View, stale: StaleValues, keep: bool = Fal
         day = asof
     write_values(ctx, values, reserve)
     write_stamp(ctx.paths.portfolio, day, ctx.config.currency.base)
+    if keep or stale.rate is not None:  # fortgeschriebene Werte sind nur geschätzt
+        note_value(ctx)
     refresh_report(ctx)
 
 
@@ -331,6 +359,13 @@ def parse_quotas(frame: pd.DataFrame) -> dict[str, tuple[float, float]]:
     return out
 
 
+def parse_flow(text: str) -> float:
+    """Ein- (positiv) oder Auszahlung (mit Minus); leer heißt null."""
+    raw = text.strip().replace("−", "-")
+    sign = -1.0 if raw.startswith("-") else 1.0
+    return sign * float(parse_amounts(pd.Series([raw.lstrip("+-").strip()])).iloc[0])
+
+
 def parse_amounts(texts: pd.Series) -> pd.Series:
     """Beträge aus Text, deutsch oder englisch geschrieben; Fehler nennen die Eingabe."""
     out = {}
@@ -372,6 +407,16 @@ def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
     return trade_plan(portfolio, target, ctx.config, asof, risk)
 
 
+def target_loss(ctx: Context, rec: View, variant: str) -> float:
+    """Größter Rückgang des eigenen Ziels samt behaltener Fonds; 0, wenn nicht berechenbar."""
+    try:
+        plan = action_plan(ctx, rec, variant)
+    except ValueError:
+        return 0.0
+    loss = 0.0 if plan is None or plan.risk is None else plan.risk.target_loss
+    return 0.0 if loss != loss else loss
+
+
 def plan_flow(
     ctx: Context, rec: View, variant: str, amount: float, together: bool = False
 ) -> FlowPlan:
@@ -390,6 +435,7 @@ def confirm_flow(ctx: Context, rec: View, plan: FlowPlan, amount: float) -> None
     total = (portfolio.total or 0.0) + amount
     write_values(ctx, (plan.table["Neu"].astype(float) * total).clip(lower=0.0), portfolio.reserve)
     write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
+    note_value(ctx, amount)
     if plan.sold > 0:  # Verkäufe der Umschichtung zählen auf die Grenze des Quartals
         record_trades(ctx.paths.trades, pd.Timestamp(str(rec.values["asof"])), plan.sold)
         if ctx.config.base.outputs.get("at_once"):  # der einmalige Umstieg ist erledigt
@@ -506,6 +552,19 @@ def implementation_facts(
             > float(chosen.weights.get("equity_us", 0.0)),
         )
     return out
+
+
+def todays_losses(
+    ctx: Context, split: str | None = None, exclude: list[str] | None = None
+) -> dict[str, float]:
+    """Je Profil der größte Rückgang der heutigen Basisgewichte seit Beginn der Daten (E-208)."""
+    from navigator.allocation.recommend import RecommendInputs, inputs_folder, profile_losses
+
+    rec, inputs = ctx.view("recommend"), RecommendInputs.load(inputs_folder(ctx.paths))
+    if rec is None or inputs is None:
+        return {}
+    asof = pd.Timestamp(str(rec.values["asof"]))
+    return profile_losses(ctx.config, inputs.returns, asof, split, exclude)
 
 
 def context_from_env() -> Context:

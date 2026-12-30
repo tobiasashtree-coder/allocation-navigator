@@ -113,7 +113,7 @@ def orders_blocked(
             f"Keine Auftragsliste, solange eine Prüfung verletzt ist ({', '.join(broken)}). Bitte "
             "unter „Mein Profil“ Quoten und Ausschlüsse ändern oder neue Daten laden."
         )
-    if settings_problem(paths):
+    if settings_problem(paths, config):
         return "Keine Auftragsliste, bis dein Profil unter „Mein Profil“ neu festgelegt ist."
     if suspicious_unreadable(paths):
         return "Keine Auftragsliste, bis neue Daten geladen sind: Die Kursprüfung ist beschädigt."

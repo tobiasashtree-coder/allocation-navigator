@@ -61,6 +61,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Profilvorschlag mit gespeicherten Antworten, alle Mandate in einem Lauf, kleine Zielgewichte.
 - Fertig: **Befunde der sechzehnten Prüfung** (30.12.2026, E-200 bis E-206): Zahlungen achten auf
   Quoten, gemeinsame Auftragsliste, Notreserve, Vergleich zum Zuschnitt der Körbe.
+- Fertig: **Befunde der siebzehnten Prüfung** (30.12.2026, E-207 bis E-212): Lücken in Makroreihen,
+  eigene Verlustgrenze, „Kompakt“ behält Verwandtes, „Mein Verlauf“ und Gesamtsicht der Mandate.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -144,6 +146,7 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `allocation/portfolio.py` | Eigenes Portfolio (`portfolio.csv`) lesen, Umschichtungsliste |
 | `allocation/holding.py` | Risiko des Bestands gegen das Ziel, Aufträge für einen gehaltenen Weltfonds (E-178, E-179) |
 | `allocation/flows.py` | Aufträge für geplante Ein- und Auszahlungen (E-185) |
+| `track.py`, `reporting/track.py` | Eigene Rendite ohne Zahlungen, Vergleich mit der Basis, Gesamtsicht (E-210) |
 | `mandates.py` | Mehrere Mandate: Auswahl, Anlage, eigene Ordner (E-192) |
 | `orders.py` | Sperren der Auftragsliste für Oberfläche, Berichte und Kommandozeile (E-184) |
 | `allocation/engine.py` | Nur Gegenprobe: Regime-Renditen (James-Stein), Black-Litterman, Resampling |

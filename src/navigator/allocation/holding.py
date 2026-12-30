@@ -60,11 +60,52 @@ def _mix_returns(weights: pd.Series, returns: pd.DataFrame) -> pd.Series:
     return mixed.where(known >= MIN_COVERAGE * float(held.sum()))
 
 
+def keep_substitutes(
+    held: pd.Series, target: pd.Series, config: AppConfig
+) -> tuple[pd.Series, list[str]]:
+    """„Kompakt“: Rechnet vorhandene verwandte Anlagen auf das Ziel ihrer Gruppe an (E-209).
+
+    ``compact_groups`` legt fest, welche Klassen ein Fonds vertritt. Fehlt bei ihm noch etwas zum
+    Gruppenziel, füllt der Bestand der anderen Klassen die Lücke, höchstens mit dem Anteil aus
+    ``compact_keep`` und der Obergrenze der Klasse. Das Gruppenziel ändert sich nicht. Liefert das
+    angepasste Ziel und die behaltenen Klassen.
+    """
+    if config.base.equity_split != "kompakt":
+        return target, []
+    out, kept = target.fillna(0.0).copy(), []
+    caps = config.base.constraints.get("max_weight", {})
+    for group in config.base.compact_groups:
+        members = [a for a in group if a not in config.base.exclude]
+        total = float(out.reindex(members).fillna(0.0).sum())
+        if len(members) < 2 or total <= 1e-9:
+            continue
+        lead = next((a for a in members if float(target.get(a, 0.0)) > 1e-9), members[0])
+        room = max(0.0, total - float(held.get(lead, 0.0)))
+        for asset in members:
+            if asset == lead:
+                continue
+            limit = min(config.base.compact_keep.get(asset, 0.0) * total, caps.get(asset, 1.0))
+            part = min(float(held.get(asset, 0.0)), limit, room)
+            out[asset] = part
+            room -= part
+            if part > 5e-5:
+                kept.append(asset)
+        out[lead] = total - float(out.reindex([a for a in members if a != lead]).sum())
+    return out[out > 0], kept
+
+
+def todays_loss(weights: pd.Series, returns: pd.DataFrame) -> float:
+    """Größter Rückgang dieser festen Gewichte über die ganze Historie (positiv), sonst ``nan``."""
+    mixed = _mix_returns(weights.fillna(0.0), returns).dropna()
+    return -float(drawdowns(mixed).min()) if len(mixed) >= MIN_MONTHS else float("nan")
+
+
 def holding_risk(
     held: pd.Series, target: pd.Series, returns: pd.DataFrame, config: AppConfig
 ) -> HoldingRisk | None:
     """Vergleicht Bestand und Ziel; ``returns`` nur bis zum Stichtag. ``None`` ohne Historie."""
-    held, target = held.fillna(0.0), target.fillna(0.0)
+    held = held.fillna(0.0)
+    target = keep_substitutes(held, target.fillna(0.0), config)[0]
     banned = [a for a in config.base.exclude if float(held.get(a, 0.0)) <= 1e-9]
     columns = [a for a in returns.columns if a not in EXCLUDED and a not in banned]
     try:

@@ -36,3 +36,4 @@ notebooks/reference/*
 !notebooks/reference/.gitkeep
 
 umschichtungen*.json
+verlauf*.json

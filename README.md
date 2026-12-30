@@ -70,6 +70,10 @@ und was zu kaufen oder zu verkaufen ist. Die Auftragsliste
 lässt sich als CSV speichern, und zu jeder Klasse steht ein Beispielfonds mit ISIN. Die Datei
 `portfolio.csv` bleibt auf deinem Rechner.
 
+**Dein Ergebnis:** Trägst du die Werte einmal im Monat ein, zeigt *Mein Verlauf* deine Rendite ohne
+Ein- und Auszahlungen und den Vergleich mit der Basis deines Profils. Bei mehreren Mandaten steht dort
+auch die Gesamtsicht.
+
 `navigator monthly` läuft ohne Eingriffe durch. Am Ende steht je Schritt der Status
 (`ok`, `Warnung`, `Fehler`, `übersprungen`). Scheitert ein Schritt, laufen die übrigen weiter,
 soweit sie nicht auf ihm aufbauen. Ohne erfolgreichen Datenabruf entfallen alle Auswertungen,
@@ -109,7 +113,7 @@ uv run navigator regime run --method both         # Regime nach Methode A und B
 uv run navigator debt run                         # langfristiger Schuldenzyklus
 uv run navigator recommend [--portfolio ist.csv]  # Empfehlung; Portfolio sonst aus portfolio.csv
 uv run navigator backtest                         # Backtest aller Vergleichsstrategien (einige Minuten)
-uv run navigator dashboard                        # Dashboard mit acht Seiten und Erklärvideo
+uv run navigator dashboard                        # Dashboard mit neun Seiten und Erklärvideo
 ```
 
 Die Portfolio-Datei hat die Spalten `Klasse;Betrag` (oder `Gewicht`), mit Klassennamen wie im

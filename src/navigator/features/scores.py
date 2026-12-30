@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from navigator.config import Indicator, IndicatorDefaults, IndicatorsConfig
-from navigator.data.pit import PitSeries, PitStore
+from navigator.data.pit import PitSeries, PitStore, regular_periods
 
 log = logging.getLogger(__name__)
 
@@ -48,13 +48,16 @@ def period_index(dates: pd.Series | pd.DatetimeIndex, frequency: str) -> pd.Date
 
 
 def to_periods(series: pd.Series, frequency: str) -> pd.Series:
-    """Ordnet Beobachtungen ihrer Periode zu; bei Tagesreihen zählt der letzte Wert im Monat."""
+    """Ordnet Beobachtungen ihrer Periode zu; bei Tagesreihen zählt der letzte Wert im Monat.
+
+    Das Raster ist lückenlos: Fehlt ein Monat, zählen Abstände trotzdem richtig (E-207).
+    """
     clean = series.dropna().sort_index()
     if clean.empty:
         return clean
     periods = period_index(clean.index, frequency)
     out = pd.Series(clean.to_numpy(), index=periods)
-    return out[~out.index.duplicated(keep="last")]
+    return regular_periods(out[~out.index.duplicated(keep="last")], frequency)
 
 
 def transform(series: pd.Series, indicator: Indicator, defaults: IndicatorDefaults) -> pd.Series:

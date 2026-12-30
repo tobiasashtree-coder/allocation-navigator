@@ -42,7 +42,7 @@ from navigator.allocation.engine import (
     james_stein,
     optimizer_check,
 )
-from navigator.allocation.holding import holding_risk
+from navigator.allocation.holding import holding_risk, todays_loss
 from navigator.allocation.influence import (
     Level,
     agreed_strength,
@@ -788,6 +788,29 @@ MAX_STALE_MONTHS = 3
 
 def _age(last: pd.Timestamp, end: pd.Timestamp) -> int:
     return (end.year - last.year) * 12 + end.month - last.month
+
+
+def profile_losses(
+    config: AppConfig,
+    returns: pd.DataFrame,
+    asof: pd.Timestamp,
+    split: str | None = None,
+    exclude: list[str] | None = None,
+) -> dict[str, float]:
+    """Je Profil der größte Rückgang der heutigen Basisgewichte; leer ohne Berechnung."""
+    out = {}
+    for key in config.base.profiles:
+        own = config.model_copy(deep=True)
+        own.base.profile = key
+        own.base.equity_split = split or config.base.equity_split  # type: ignore[assignment]
+        own.base.exclude = config.base.exclude if exclude is None else exclude
+        try:
+            known, _ = current_returns(returns, own, asof)
+            weights = profile_base(known, own).weights
+        except ValueError:
+            continue
+        out[key] = todays_loss(weights, returns[returns.index <= asof])
+    return out
 
 
 def current_returns(

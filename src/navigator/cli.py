@@ -478,7 +478,7 @@ def dashboard(
     demo: DemoOption = False,
     root: RootOption = None,
 ) -> None:
-    """Interaktives Dashboard (Streamlit) mit acht Seiten; liest die Schnappschüsse."""
+    """Interaktives Dashboard (Streamlit) mit neun Seiten; liest die Schnappschüsse."""
     import subprocess
     import threading
 

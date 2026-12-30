@@ -24,6 +24,7 @@ import pandas as pd
 from navigator.allocation.base import WORLD_NAME
 from navigator.allocation.holding import holding_risk
 from navigator.allocation.portfolio import example_isins, read_portfolio, trade_plan
+from navigator.allocation.profile import Answers, over_limit
 from navigator.allocation.quotas import foreign_share, quota_table
 from navigator.allocation.recommend import (
     BASE_ONLY,
@@ -32,6 +33,7 @@ from navigator.allocation.recommend import (
     inputs_folder,
     main_variant,
     month_end,
+    profile_losses,
     trades_markdown,
     variant_label,
 )
@@ -44,6 +46,7 @@ from navigator.mandates import active_name, mandates
 from navigator.orders import orders_blocked, outdated_values, write_suspicious
 from navigator.paths import ProjectPaths, write_atomic
 from navigator.reporting.html import render_html
+from navigator.reporting.track import result_lines
 from navigator.reporting.views import (
     View,
     allocation_table,
@@ -52,6 +55,7 @@ from navigator.reporting.views import (
     evidence_text,
     group_risk,
     load_view,
+    profile_statistics_table,
     shown_phases,
     snapshot_path,
     strength_text,
@@ -443,7 +447,20 @@ def _last_run(paths: ProjectPaths) -> MonthlyRun | None:
         return None
 
 
-def answers_text(config: AppConfig, paths: ProjectPaths) -> str:
+def profile_warning(
+    config: AppConfig, paths: ProjectPaths, answers: Answers, own_loss: float = 0.0
+) -> str:
+    """Passt das gewählte Profil zu den Angaben? Sonst eine Warnung (E-208)."""
+    history = profile_statistics_table(load_view(snapshot_path(paths.reports, "backtest")))
+    inputs = RecommendInputs.load(inputs_folder(paths))
+    today = {} if inputs is None else profile_losses(config, inputs.returns, month_end(None))
+    chosen = config.base.profile
+    if own_loss == own_loss:  # Ziel samt behaltener Fonds
+        today[chosen] = max(own_loss, today.get(chosen, 0.0))
+    return over_limit(config, history, chosen, answers, today)
+
+
+def answers_text(config: AppConfig, paths: ProjectPaths, own_loss: float = 0.0) -> str:
     """Worauf die Wahl des Profils beruht, für die Unterlagen des Anlegers (E-195)."""
     answers = read_answers(paths)
     if answers is None:
@@ -455,11 +472,12 @@ def answers_text(config: AppConfig, paths: ProjectPaths) -> str:
         f"Renditewunsch {de(answers.wanted, 1)} % pro Jahr vor Steuern und Inflation, "
         f"{answers.years} Jahre Zeit. "
     )
+    warning = profile_warning(config, paths, answers, own_loss)
     if answers.proposal not in profiles:
-        return text + "Dazu passte kein Profil."
+        return text + "Dazu passte kein Profil." + ("" if not warning else f" {warning}")
     return text + (
         f"Vorschlag: {profiles[answers.proposal].label}; "
-        f"gewählt: {config.base.chosen_profile.label}."
+        f"gewählt: {config.base.chosen_profile.label}." + ("" if not warning else f" {warning}")
     )
 
 
@@ -568,7 +586,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         ]
         lines += [f"- {n}" for n in view.values["target_notes"][variant]]
         lines += governance_section(view, config, variant)
-        lines += ["", answers_text(config, paths), ""]
+        answers_at, own_loss = len(lines), 0.0
         lines += ["## Umschichtung", ""]
         if paths.portfolio.exists():
             weights = view.tables["targets"][variant]
@@ -591,6 +609,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                         config,
                     )
                 )
+                own_loss = 0.0 if risk is None else risk.target_loss
                 if held.stamp is not None:
                     lines += [f"Stand der Portfoliowerte: {held.stamp.day:%d.%m.%Y}.", ""]
                 if stop:
@@ -606,6 +625,8 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                 f"als `{paths.portfolio.name}` ablegen; dann steht hier, was zu tun ist.",
                 "",
             ]
+        lines[answers_at:answers_at] = ["", answers_text(config, paths, own_loss), ""]
+        lines += result_lines(config, paths)
         probs = (
             view.tables["probs"]
             .assign(a=variant_probabilities(view, variant))

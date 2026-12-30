@@ -90,6 +90,10 @@ compact_groups:
   - [gold, commodities]
   - [infrastructure, reits]
   - [trend, bitcoin]
+# „Kompakt“: Wer eine verwandte Anlage schon hat, darf sie behalten; sie zählt zum Ziel ihrer Gruppe
+# (E-209). Zahl = größter Anteil am Gruppenziel. Gleichwertige ganz, riskantere oder anders geartete
+# höchstens zur Hälfte. Betrifft nur Aufträge, nicht Zielgewichte und Backtest.
+compact_keep: {bond_us_long: 1.0, reits: 1.0, bond_high_yield: 0.5, bond_em: 0.5, commodities: 0.5, bitcoin: 0.5}
 world_fund:
   name: State Street SPDR MSCI All Country World Investable Market UCITS ETF (Acc)
   isin: IE00B3YLTY66

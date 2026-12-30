@@ -45,6 +45,7 @@ def test_dashboard_shows_cli_numbers(
     assert at.sidebar.radio[0].options == [
         "Übersicht",
         "Mein Profil",
+        "Mein Verlauf",
         "Umfeld",
         "Wie die Gewichte entstehen",
         "Schuldenzyklus",

@@ -1,4 +1,4 @@
-"""Allokations-Navigator: Dashboard mit acht Seiten (Spezifikation 9.4).
+"""Allokations-Navigator: Dashboard mit neun Seiten (Spezifikation 9.4).
 
 Start: ``navigator dashboard [--demo]``. Liest die Schnappschüsse von ``navigator monthly``
 (oder der Einzelbefehle). Vorn stehen Lage, Handlungsbedarf und empfohlene Gewichtung; Methode,
@@ -37,6 +37,8 @@ from navigator.allocation.profile import (
     Suggestion,
     careful_premium,
     expected_range,
+    over_limit,
+    possible_loss,
     suggest_profile,
 )
 from navigator.allocation.recommend import (
@@ -73,9 +75,11 @@ from navigator.dashboard.data import (
     context_from_env,
     funds_table,
     implementation_facts,
+    last_stand,
     mandate_overview,
     needs_recompute,
     parse_amounts,
+    parse_flow,
     parse_quotas,
     plan_flow,
     portfolio_frame,
@@ -87,6 +91,8 @@ from navigator.dashboard.data import (
     save_portfolio,
     scenario,
     stale_values,
+    target_loss,
+    todays_losses,
 )
 from navigator.dashboard.ui import AQUA, BLUE, GREY, INK, ORANGE, QUADRANT_COLORS, YELLOW
 from navigator.data.own import (
@@ -116,6 +122,16 @@ from navigator.orders import (
     open_suspicious,
     orders_blocked,
     suspicious_unreadable,
+)
+from navigator.reporting.html import render_html
+from navigator.reporting.track import (
+    HOW,
+    NOT_YET,
+    comparison_text,
+    money,
+    overall,
+    overall_markdown,
+    own_track,
 )
 from navigator.reporting.views import (
     REFERENCE_BACKTEST,
@@ -155,6 +171,7 @@ from navigator.settings import (
     with_choice,
 )
 from navigator.setup_app import bundle_dir, restore_config
+from navigator.track import drop_last, read_track
 
 COLORS = {**QUADRANT_COLORS, "financial_stress": GREY}
 LABELS = {**QUADRANT_LABELS, "financial_stress": "Finanzstress"}
@@ -409,7 +426,6 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             f"Seit dem Stichtag ist ein weiterer Monat abgeschlossen. Für den Stand "
             f"{month_end(None):%d.%m.%Y} bitte links auf „{START}“ klicken."
         )
-    first_step = not ctx.paths.portfolio.exists()  # ohne Portfolio steht die Gewichtung vorn
     chosen_all = choices_made(ctx.config, ctx.paths)
     broken = [k for k, ok in v["checks"][variant].items() if not ok]
     if broken:
@@ -420,7 +436,17 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     if not v.get("scenario") and not chosen_all:
         ask_choices(ctx, rec)
     stop = orders_blocked(ctx.config, ctx.paths, v["checks"][variant], v)
-    if not v.get("scenario") and not first_step:
+    if (
+        chosen_all
+        and not v.get("scenario")
+        and (
+            text := fit_warning(
+                ctx, ctx.config.base.profile, own_loss=target_loss(ctx, rec, variant)
+            )
+        )
+    ):
+        st.warning(f"{text} Unter „Mein Profil“ kannst du Profil oder Angaben ändern.")
+    if not v.get("scenario"):
         section_portfolio(ctx, rec, variant, currency, stop)
     left, right = st.columns([1.35, 1], gap="large")
     with left:
@@ -527,8 +553,6 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             )
     for note in v["target_notes"][variant]:
         st.info(note)
-    if not v.get("scenario") and first_step:
-        section_portfolio(ctx, rec, variant, currency, stop)
 
 
 IMPLEMENTATION_TEXT = {
@@ -537,8 +561,8 @@ IMPLEMENTATION_TEXT = {
     "einfach": "Wie Weltmarkt, Positionen unter 3 % gehen in verwandten Anlagen auf. Die "
     "Schwelle macht das Ergebnis empfindlich: Kleine Rechenunterschiede ergaben im Rückblick 5,3 "
     "bis 5,8 % pro Jahr.",
-    "kompakt": "Ein Weltfonds und ein Fonds je Untergruppe. Für Privatanleger meist am "
-    "praktischsten.",
+    "kompakt": "Ein Weltfonds und ein Fonds je Untergruppe; verwandte Fonds, die du schon hast, "
+    "darfst du behalten. Für Privatanleger meist am praktischsten.",
 }
 EM_TEXT = (
     " Schwellenländer wiegen hier mehr als die USA. Das folgt aus der Bauart (sie sind in zwei "
@@ -618,7 +642,9 @@ def profile_questions(ctx: Context, rec: View | None) -> Suggestion | None:
     if history.empty:
         st.info("Kennzahlen je Profil liegen nach dem ersten Backtest vor.")
         return None
-    proposal = suggest_profile(ctx.config, history, loss / 100, wanted / 100, years, cash)
+    proposal = suggest_profile(
+        ctx.config, history, loss / 100, wanted / 100, years, cash, todays_losses(ctx)
+    )
     same = stored is not None and (stored.loss, stored.wanted, stored.years) == (
         loss,
         wanted,
@@ -646,6 +672,22 @@ def profile_questions(ctx: Context, rec: View | None) -> Suggestion | None:
         else:
             st.success(text)
     return proposal
+
+
+def fit_warning(
+    ctx: Context,
+    profile: str,
+    split: str | None = None,
+    exclude: list[str] | None = None,
+    own_loss: float = 0.0,
+) -> str:
+    """Warnung, wenn ein Profil die eigenen Angaben zu Rückgang oder Dauer überschreitet (E-208)."""
+    history = profile_statistics_table(ctx.view("backtest"))
+    if history.empty:
+        return ""
+    today = todays_losses(ctx, split, exclude)
+    today[profile] = max(own_loss, today.get(profile, 0.0))
+    return ui.nbsp(over_limit(ctx.config, history, profile, read_answers(ctx.paths), today))
 
 
 def ask_choices(ctx: Context, rec: View) -> None:
@@ -697,7 +739,16 @@ def ask_choices(ctx: Context, rec: View) -> None:
         right.caption(evidence_text(ctx.view("backtest"), ctx.config, "ab"))
         if advice := macro_advice(ctx.view("backtest")):
             right.info(advice)
-        ready = None not in (picked, split, level)
+        if picked is not None and (text := fit_warning(ctx, str(picked), split, base.exclude)):
+            st.warning(text)
+        missing = [
+            name
+            for name, value in (("Profil", picked), ("Umsetzung", split), ("Makro-Einfluss", level))
+            if value is None
+        ]
+        if missing:
+            st.caption(f"Noch offen: {', '.join(missing)}.")
+        ready = not missing
         if st.button("So einrichten", type="primary", disabled=not ready):
             try:
                 with st.spinner("Empfehlung wird neu gerechnet …"):
@@ -1009,9 +1060,19 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             st.markdown(f"**Summe: {ui.thousands(total, 2)} {unit}{rest}**")
             if unit == currency and 0 < total < 1000:
                 st.warning("Die Summe ist sehr klein. Stimmen die Beträge?")
+        flow_text = ""
+        if since := last_stand(ctx):
+            flow_text = st.text_input(
+                f"Seit dem {since} ein- oder ausgezahlt in {currency} (Auszahlung mit Minus)",
+                placeholder="nichts, oder zum Beispiel 500 oder -2.000",
+                key=f"flow_since_{st.session_state.get('portfolio_round', 0)}",
+                help="Nur Geld, das von außen kam oder abgeflossen ist, auch in die Notreserve. "
+                "Damit rechnet „Mein Verlauf“ deine Rendite ohne Zahlungen. Über „Ein- oder "
+                "Auszahlung planen“ bestätigte Zahlungen sind schon gezählt.",
+            )
         if st.button("Portfolio speichern", type="primary", disabled=amounts is None):
             try:
-                save_portfolio(ctx, frame.assign(Betrag=amounts))
+                save_portfolio(ctx, frame.assign(Betrag=amounts), parse_flow(flow_text))
             except ValueError as exc:
                 st.error(str(exc))
             else:
@@ -1559,7 +1620,7 @@ def page_backtest(ctx: Context, variant: str) -> None:
         "Backtest",
         "Was die Methode in der Vergangenheit gebracht hätte: Monat für Monat gerechnet, nach "
         "Kosten. Jede Entscheidung nutzt nur, was damals bekannt war, mit drei Ausnahmen: Einige "
-        "Reihen gibt es nur in heutiger, korrigierter Fassung; wo eine Ersatzreihe an einen Fonds "
+        "Reihen gibt es nur in später korrigierter Fassung; wo eine Ersatzreihe an einen Fonds "
         "anschließt, stammt der Abgleich aus dessen ersten drei Jahren; und die damaligen "
         "Marktgewichte der Aktienregionen sind aus wenigen Stützjahren geschätzt.",
     )
@@ -1605,7 +1666,9 @@ def page_backtest(ctx: Context, variant: str) -> None:
         start_button(ctx, "backtest", BACKTEST, "run_backtest_again")
     st.caption(
         "Nicht perfekt: Daten der Eurozone und der OECD-Frühindikator liegen nur im heutigen, "
-        "nachträglich korrigierten Stand vor. Gold beruht bis 2004 auf Monatsdurchschnitten, "
+        "nachträglich korrigierten Stand vor. US-Daten gibt es in damaliger Fassung erst ab dem "
+        "Beginn der gespeicherten Datenstände; davor zählt der erste gespeicherte Stand. "
+        "Gold beruht bis 2004 auf Monatsdurchschnitten, "
         "Trendfolge bis 2019 auf "
         "einer Ersatzreihe. Einzelheiten stehen im Backtest-Bericht."
     )
@@ -1954,6 +2017,7 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         st.caption(reason)
     if not history.empty:
         st.markdown("### Die Profile im Vergleich")
+        today = todays_losses(ctx)
         ui.comparison(
             [
                 (
@@ -1967,6 +2031,7 @@ def page_profile(ctx: Context, rec: View | None) -> None:
                         )
                         + " %",
                         pct(history.loc[k, "Größter Verlust"], 0),
+                        pct(-possible_loss(history, k, today), 0),
                         _years(float(history.loc[k, "Längste Durststrecke (Monate)"]) / 12),
                         pct(recent.loc[k, "Rendite p. a."]),
                         real_text(recent, k),
@@ -1979,6 +2044,7 @@ def page_profile(ctx: Context, rec: View | None) -> None:
             (
                 "Grobe Erwartung pro Jahr",
                 "Größter Rückgang seit 1973 (Näherung)",
+                "Möglicher Rückgang",
                 "Längste Durststrecke",
                 "Rendite pro Jahr seit 2008",
                 "Dieselbe Rendite nach Inflation",
@@ -1992,8 +2058,11 @@ def page_profile(ctx: Context, rec: View | None) -> None:
             + bitcoin_text(ctx)
             + "„Grobe Erwartung“ ist der heutige Geldmarktzins plus "
             "der halbe bis ganze frühere Vorsprung ohne Bitcoin, abzüglich "
-            f"{de(FUND_COSTS * 100, 2)} % Fondskosten. Beim Vorschlag wird der größte Rückgang um "
-            "ein Viertel erhöht, weil die Zukunft schlechter sein kann. Alle Rückgänge sind aus "
+            f"{de(FUND_COSTS * 100, 2)} % Fondskosten. „Möglicher Rückgang“ ist der größere von "
+            "zwei Werten: der größte Rückgang im Rückblick, in dem sich die Gewichte mit der Zeit "
+            "änderten, erhöht um ein Viertel; oder der größte Rückgang, den die heutigen Gewichte "
+            "deiner Umsetzung über die ganze Zeit gehabt hätten. Mit ihm vergleicht das Tool deine "
+            "Grenze. Alle Rückgänge sind aus "
             "Monatsendwerten gerechnet; innerhalb eines Monats kann es tiefer gehen. Das ist "
             "keine Prüfung, ob eine Anlage für dich geeignet ist."
         )
@@ -2029,6 +2098,10 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         else [IMPLEMENTATION_TEXT[k] for k in EQUITY_SPLITS],
         key="split_choice",
     )
+    if check_exclusions(ctx.config, str(picked), exclude) is None and (
+        text := fit_warning(ctx, str(picked), str(split), exclude)
+    ):
+        st.warning(text)
     st.caption(
         "Die Anteile von Aktien, Anleihen und Sachwerten bleiben bei jeder Wahl gleich. Was darin "
         "steckt, ändert sich, und damit auch die Schwankung. " + split_history(ctx)
@@ -2076,6 +2149,98 @@ def page_profile(ctx: Context, rec: View | None) -> None:
         st.rerun()
 
 
+def page_track(ctx: Context) -> None:
+    """Entwicklung des eigenen Vermögens und Gesamtsicht über alle Mandate (E-210, E-211)."""
+    page_title(
+        "Mein Verlauf",
+        "Was ist aus deinem Geld geworden? Gerechnet ohne Ein- und Auszahlungen.",
+    )
+    currency = ctx.config.currency.base
+    result, compared, problem = own_track(ctx.config, ctx.paths)
+    if problem:
+        st.error(problem + " Mit dem nächsten Speichern beginnt der Verlauf neu.")
+    elif result is None:
+        st.info(NOT_YET)
+    else:
+        ui.facts(
+            {
+                f"Wert am {result.end:%d.%m.%Y}": money(result.value, currency),
+                f"Rendite seit {result.start:%d.%m.%Y}": pct(result.total),
+                **({} if result.annual != result.annual else {"Pro Jahr": pct(result.annual)}),
+                "Gewinn oder Verlust": money(result.gain, currency, True),
+                "Ein- und Auszahlungen": money(result.flows, currency, True),
+            }
+        )
+        st.html("<div style='height:.8rem'></div>")
+        st.write(comparison_text(compared))
+        figure = go.Figure(
+            go.Scatter(
+                x=result.index.index,
+                y=result.index * 100,
+                mode="lines+markers",
+                line={"color": BLUE, "width": 2},
+                hovertemplate="%{x|%d.%m.%Y}: %{y:.1f}<extra></extra>",
+            )
+        )
+        figure.update_layout(
+            height=300, margin={"l": 10, "r": 10, "t": 30, "b": 10}, title="Wert von 100 am Anfang"
+        )
+        figure.update_xaxes(tickformat="%m/%Y")
+        st.plotly_chart(figure, width="stretch", config={"displayModeBar": False})
+        st.caption(HOW)
+    entries = [] if problem else read_track(ctx.paths.track)
+    if entries:
+        with st.expander("Alle Stände"):
+            table = pd.DataFrame(
+                {
+                    "Tag": [f"{pd.Timestamp(e.day):%d.%m.%Y}" for e in entries],
+                    "Wert": [money(e.value, e.currency) for e in entries],
+                    "Ein- oder Auszahlung": [money(e.flow, e.currency, True) for e in entries],
+                }
+            )
+            st.dataframe(table[::-1], hide_index=True, width="stretch")
+            if st.button("Jüngsten Stand aus dem Verlauf entfernen", key="track_drop"):
+                drop_last(ctx.paths.track)
+                st.rerun()
+    if len(mandates(ctx.paths)) < 2:
+        return
+    st.markdown("### Alle Mandate zusammen")
+    table, groups, notes = overall(ctx.paths)
+    if not table.empty:
+        column = next(c for c in table.columns if c.startswith("Wert "))
+        unit = column.removeprefix("Wert ")
+        st.write(f"**Summe: {money(float(table[column].sum()), unit)}**, ohne Notreserven.")
+        ui.comparison(
+            [
+                (
+                    str(r["Mandat"]),
+                    money(float(r[column]), unit),
+                    f"{de(r['Anteil %'])} %",
+                    "–" if r["Rendite %"] != r["Rendite %"] else f"{de(r['Rendite %'])} %",
+                    str(r["seit"]),
+                )
+                for _, r in table.iterrows()
+            ],
+            ("Wert", "Anteil", "Rendite", "seit"),
+        )
+        st.markdown("**Gemeinsame Aufteilung**")
+        ui.comparison(
+            [
+                (str(g), money(float(r[column]), unit), f"{de(r['Anteil %'])} %")
+                for g, r in groups.iterrows()
+            ],
+            ("Wert", "Anteil"),
+        )
+    for note in notes:
+        st.caption(note)
+    st.download_button(
+        "Gesamtbericht speichern (zum Drucken)",
+        render_html(overall_markdown(ctx.paths), "Alle Mandate zusammen"),
+        file_name="Gesamtbericht.html",
+        mime="text/html",
+    )
+
+
 def page_explain() -> None:
     page_title(
         "So funktioniert es",
@@ -2104,7 +2269,8 @@ def page_explain() -> None:
             ),
             (
                 "Umsetzen: einmal im Monat nachsehen",
-                "Erst ab 2 Prozentpunkten Abstand zum Ziel lohnt sich eine Umschichtung.",
+                "Umgeschichtet wird erst ab 2 Prozentpunkten Abstand zum Ziel. Was noch ganz fehlt "
+                "oder was du ausgeschlossen hast, kommt schon vorher dran.",
             ),
         ]
     )
@@ -2116,9 +2282,11 @@ def page_explain() -> None:
 
 
 OVERVIEW, PROFILE, EXPLAIN = "Übersicht", "Mein Profil", "So funktioniert es"
+TRACK = "Mein Verlauf"
 PAGES = [
     OVERVIEW,
     PROFILE,
+    TRACK,
     "Umfeld",
     "Wie die Gewichte entstehen",
     "Schuldenzyklus",
@@ -2199,7 +2367,7 @@ def main() -> None:
         )
     job_banner(ctx)
     busy = (job := jobs.current()) is not None and job.running
-    needs_result = page not in ("Daten", EXPLAIN, PROFILE)
+    needs_result = page not in ("Daten", EXPLAIN, PROFILE, TRACK)
     if rec is not None and not rec.current:
         if needs_result:
             st.warning(OUTDATED.format(START))
@@ -2229,7 +2397,7 @@ def main() -> None:
             f"„{variant_label(str(rec.values['main']))}“."
         )
         variant = str(rec.values["main"])
-    problem = settings_problem(ctx.paths)
+    problem = settings_problem(ctx.paths, ctx.config)
     if problem:
         st.error(problem)
     elif rec is not None and _mismatch(ctx, rec):
@@ -2251,6 +2419,8 @@ def main() -> None:
         )
     if page == PROFILE:
         page_profile(ctx, rec)
+    elif page == TRACK:
+        page_track(ctx)
     elif page == OVERVIEW:
         page_overview(ctx, rec, variant)
     elif page == "Umfeld":

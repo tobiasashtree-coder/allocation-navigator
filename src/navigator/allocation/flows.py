@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from navigator.allocation.base import WORLD, WORLD_NAME, bundle_world, unbundle_world
+from navigator.allocation.holding import keep_substitutes
 from navigator.allocation.portfolio import (
     Portfolio,
     example_isins,
@@ -48,7 +49,8 @@ def _as_held(
     """
     held, goal = holdings(portfolio, config).fillna(0.0), target.fillna(0.0)
     if config.base.equity_split == "kompakt":
-        return bundle_world(portfolio.weights.fillna(0.0), config), bundle_world(goal, config)
+        held = bundle_world(portfolio.weights.fillna(0.0), config)
+        return held, keep_substitutes(held, bundle_world(goal, config), config)[0]
     if WORLD in held.index:
         goal = goal.copy()
         rest = 0.0

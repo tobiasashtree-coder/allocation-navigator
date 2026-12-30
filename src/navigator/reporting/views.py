@@ -144,7 +144,7 @@ REFERENCE_BACKTEST = {
     "60/40 (EUR)": (0.070, -0.261, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
-CHAIN_VERSION = 10
+CHAIN_VERSION = 11
 """Version von Kette und Signalen; ältere Schnappschüsse sind nicht vergleichbar (E-90, E-123)."""
 
 

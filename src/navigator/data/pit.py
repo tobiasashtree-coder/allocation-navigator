@@ -110,6 +110,34 @@ class PitSeries:
         return int(len(self.frame) - self.frame["obs_date"].nunique())
 
 
+MAX_FILL = 2
+"""So viele fehlende Perioden am Stück werden überbrückt; längere Lücken bleiben leer (E-207)."""
+
+
+def regular_periods(series: pd.Series, frequency: str) -> pd.Series:
+    """Lückenloses Periodenraster, damit ``shift`` Monate, Quartale oder Jahre zählt (E-207).
+
+    ``series`` ist nach Periodenende indiziert. Fehlen höchstens ``MAX_FILL`` Perioden am Stück,
+    wird mit gleichmäßigem Wachstum überbrückt (bei Werten bis null: linear). Ein Wert entsteht nur
+    zwischen zwei bekannten Beobachtungen; nach der jüngsten wird nie etwas ergänzt.
+    """
+    if len(series) < 2:
+        return series
+    rule = {"Q": "QE", "A": "YE"}.get(frequency, "ME")
+    index = pd.date_range(series.index[0], series.index[-1], freq=rule)
+    full = series.reindex(index)
+    empty = full.isna()
+    if not empty.any():
+        return full
+    positive = bool((series > 0).all())
+    base = np.log(full) if positive else full
+    bridged = base.interpolate(method="linear", limit_area="inside")
+    if positive:
+        bridged = np.exp(bridged)
+    length = empty.groupby((~empty).cumsum()).transform("sum")
+    return full.where(~empty | (length > MAX_FILL), bridged)
+
+
 def from_lagged(key: str, frame: pd.DataFrame, frequency: str, lag: PublicationLag) -> PitSeries:
     """Baut eine Point-in-Time-Reihe aus einem einzigen Datenstand per Verzögerungsregel."""
     out = frame[["obs_date", "value"]].copy()

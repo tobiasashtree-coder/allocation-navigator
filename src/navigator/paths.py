@@ -124,6 +124,11 @@ class ProjectPaths:
         """Als ausgeführt bestätigte Umschichtungen (bleiben lokal, nicht in Git)."""
         return self.home / ("umschichtungen_demo.json" if self.demo else "umschichtungen.json")
 
+    @property
+    def track(self) -> Path:
+        """Verlauf der eigenen Portfoliowerte (bleibt lokal, nicht in Git)."""
+        return self.home / ("verlauf_demo.json" if self.demo else "verlauf.json")
+
     def ensure(self) -> None:
         """Legt alle Datenverzeichnisse an; nur in einem Projektordner, nie irgendwo sonst."""
         if not (self.config / "universe.yaml").exists():

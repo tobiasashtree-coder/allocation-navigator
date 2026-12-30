@@ -61,5 +61,5 @@ placebo:
 robustness:
   sensitivity_range: 0.5             # zentrale Parameter jeweils ±50 %
   deflated_sharpe: true
-  prior_trials: 294                   # Varianten aller früheren Läufe (18.11. bis 30.12.2026)
+  prior_trials: 328                   # Varianten aller früheren Läufe (18.11. bis 30.12.2026)
   lookahead_test: true
