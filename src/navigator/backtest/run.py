@@ -26,6 +26,7 @@ from navigator.backtest.engine import (
 )
 from navigator.backtest.metrics import deflated_sharpe, metrics, metrics_display
 from navigator.config import AppConfig
+from navigator.data.pit import PitStore
 from navigator.data.validate import markdown_table
 from navigator.formatting import de, pct
 from navigator.paths import ProjectPaths
@@ -226,7 +227,9 @@ def run_backtest(
         for tilt, fn in (("", d.static_base), (MAIN, d.regime("ab", False))):
             r = run(profile.label, fn, cfg=custom).returns
             for period, part in (("gesamt", r), ("ab 2008", r[r.index >= test_start])):
-                rows_by_profile[(key, tilt or BASE, period)] = profile_statistics(part, cash)
+                rows_by_profile[(key, tilt or BASE, period)] = profile_statistics(
+                    part, cash, inputs.prices
+                )
     if rows_by_profile:
         result.profiles = pd.DataFrame.from_dict(rows_by_profile, orient="index")
         result.profiles.index = pd.MultiIndex.from_tuples(
@@ -419,7 +422,7 @@ def profiles_display(profiles: pd.DataFrame, period: str, strategy: str = BASE) 
     for column in part.columns:
         if column.startswith("Längste"):
             out[column] = [de(v, 0) for v in part[column]]
-        else:
+        elif not part[column].isna().all():
             out[column] = [pct(v) for v in part[column]]
     return out
 
@@ -432,7 +435,8 @@ def _profile_lines(config: AppConfig, result: BacktestResult) -> list[str]:
         "## Anlegerprofile",
         "",
         "Feste Mischungen aus Basis, Aktien weltweit und Geldmarkt (E-116), nach Kosten, je "
-        "Zeitraum ohne und mit Makro-Anpassung (Stufe Zurückhaltend).",
+        "Zeitraum ohne und mit Makro-Anpassung (Stufe Zurückhaltend). Alle Renditen sind nominal; "
+        "„nach Inflation“ zieht die Verbraucherpreise der Basiswährung ab, soweit es sie gibt.",
         "",
     ]
     for period in ("gesamt", "ab 2008"):
@@ -689,7 +693,6 @@ def load_inputs(config: AppConfig, paths: ProjectPaths, end: pd.Timestamp) -> In
     """Lädt Universum, Regime beider Methoden und Schuldenzyklus (je Monatsende, Point-in-Time)."""
     from navigator.config import QUADRANTS
     from navigator.data.pipeline import make_cache, make_providers
-    from navigator.data.pit import PitStore
     from navigator.data.universe import SeriesLoader, UniverseBuilder
     from navigator.features.debt_stress import run_debt_stress
     from navigator.regimes import method_b
@@ -722,4 +725,18 @@ def load_inputs(config: AppConfig, paths: ProjectPaths, end: pd.Timestamp) -> In
         debt_scores=scores,
         scores=table[["growth", "inflation"]],
         dispersion=dispersion,
+        prices=consumer_prices(config, store),
     )
+
+
+PRICE_INDEX = {"EUR": "ea_hicp", "USD": "us_cpi_nsa"}
+
+
+def consumer_prices(config: AppConfig, store: PitStore) -> pd.Series:
+    """Verbraucherpreise der Basiswährung, heutiger Stand; leer, wenn sie fehlen (E-181).
+
+    Sie dienen nur der Rendite nach Inflation im Rückblick und gehen in keine Entscheidung ein.
+    """
+    key = PRICE_INDEX.get(config.currency.base)
+    series = None if key is None else store.load(f"indicator.{key}")
+    return pd.Series(dtype="float64") if series is None else series.latest()

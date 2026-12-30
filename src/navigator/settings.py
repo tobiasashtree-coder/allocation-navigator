@@ -220,6 +220,11 @@ def without_private_sources(config: AppConfig) -> AppConfig:
     return out
 
 
+def save_at_once(paths: ProjectPaths, quarter: str) -> None:
+    """Merkt sich „Auf einmal“ für das Quartal ``quarter``; leer heißt in Schritten (E-178)."""
+    _write(paths, auf_einmal=quarter)
+
+
 def level_chosen(config: AppConfig, paths: ProjectPaths) -> bool:
     """Hat der Nutzer den Makro-Einfluss schon gewählt?"""
     return read_level(config, paths) is not None
@@ -303,12 +308,17 @@ def apply_settings(config: AppConfig, paths: ProjectPaths) -> AppConfig:
     if read_commercial(paths):
         config = without_private_sources(config)
     quotas = read_quotas(config, paths)
-    chosen = (level, profile, split, currency)
+    at_once = _read(paths).get("auf_einmal")
+    if not isinstance(at_once, str) or not at_once:
+        at_once = None
+    chosen = (level, profile, split, currency, at_once)
     if all(x is None for x in chosen) and not exclude and not quotas:
         return config
     out = config.model_copy(deep=True)
     if level is not None:
         out.base.outputs["main_variant"] = level_variant(config, level)
+    if at_once is not None:  # gilt nur, solange das genannte Quartal läuft
+        out.base.outputs["at_once"] = at_once
     if profile is not None:
         out.base.profile = profile
     if exclude:

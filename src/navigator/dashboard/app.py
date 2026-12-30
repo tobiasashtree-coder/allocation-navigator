@@ -30,8 +30,8 @@ from navigator import jobs
 from navigator.allocation.base import WORLD, WORLD_NAME, world_members
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
-from navigator.allocation.portfolio import read_stamp
-from navigator.allocation.profile import Suggestion, expected_range, suggest_profile
+from navigator.allocation.portfolio import TradePlan, read_stamp
+from navigator.allocation.profile import REAL, Suggestion, expected_range, suggest_profile
 from navigator.allocation.recommend import (
     BASE_ONLY,
     CURRENCY_NOTE,
@@ -59,6 +59,7 @@ from navigator.dashboard.data import (
     action_plan,
     agreement,
     choose_level,
+    choose_pace,
     choose_profile,
     confirm_plan,
     context_from_env,
@@ -523,11 +524,13 @@ def profile_questions(ctx: Context, rec: View | None) -> Suggestion | None:
         key="q_loss",
     )
     wanted = columns[1].select_slider(
-        "Welche Rendite brauchst du pro Jahr, vor Steuern?",
+        "Welche Rendite brauchst du pro Jahr, vor Steuern und Inflation?",
         [x / 2 for x in range(21)],
         value=4.0,
         format_func=lambda x: f"{de(x, 1)} %",
         key="q_ret",
+        help="Wer die Kaufkraft erhalten will, zählt die Inflation dazu. Eine Stiftung, die jedes "
+        "Jahr 2 % ausschüttet und mit 2 % Inflation rechnet, braucht also 4 %.",
     )
     years = columns[2].select_slider(
         "Wie viele Jahre kann das Geld liegen bleiben?",
@@ -682,47 +685,29 @@ def ask_fresh_values(ctx: Context, rec: View, stale: StaleValues) -> None:
                 st.rerun()
 
 
-SHORT_CLASSES = {
-    "EUR-Staatsanleihen": "EUR-Staatsanl.",
-    "US-Treasuries lang": "US-Treasuries",
-    "Inflationsindexierte Anleihen": "Inflationsanleihen",
-    "Unternehmensanleihen IG": "Untern.-Anl. IG",
-    "Schwellenländeranleihen": "Schwellenl.-Anl.",
-    "Aktien Schwellenländer": "Aktien Schwellenl.",
-}
-
-
-def order_table(trades: pd.DataFrame, keys: list[str], currency: str) -> list[str]:
-    """Auftragsliste mit Kästchen je Auftrag; liefert die angekreuzten Klassen (E-162)."""
-    shown = trades.copy()
-    for column in shown.select_dtypes("number"):
-        money = column == f"Betrag {currency}"
-        shown[column] = [ui.thousands(x) if money else de(x) for x in shown[column]]
-    for long, short in SHORT_CLASSES.items():  # sonst wären „kurz“ und „lang“ abgeschnitten
-        shown["Klasse"] = shown["Klasse"].str.replace(long, short)
-    shown.insert(0, "Erledigt", False)
-    edited = st.data_editor(
-        shown,
-        hide_index=True,
-        disabled=list(trades.columns),
-        width="stretch",
-        height=35 * len(shown) + 38,
-        column_config={
-            c: st.column_config.TextColumn(
-                alignment="right", width=84 if c == f"Betrag {currency}" else 50
-            )
-            for c in trades.select_dtypes("number").columns
-        }
-        | {
-            "Erledigt": st.column_config.CheckboxColumn(
-                "✓", width=50, help="Ausgeführt? Hier ankreuzen."
-            ),
-            "Klasse": st.column_config.TextColumn(width=142),
-            "Aktion": st.column_config.TextColumn(width=76),
-        },
-        key=f"orders_{st.session_state.get('portfolio_round', 0)}",
+def choose_transition(ctx: Context, rec: View, plan: TradePlan) -> None:
+    """Umstieg in Schritten oder auf einmal, wenn die Umschlaggrenze bremst (E-178)."""
+    if not (plan.capped or plan.at_once):
+        return
+    steps = "In Schritten"
+    if plan.arrival is not None:
+        steps += f" bis {plan.arrival:%d.%m.%Y}"
+    choice = st.radio(
+        "**Wie schnell willst du umstellen?**",
+        [False, True],
+        index=int(plan.at_once),
+        format_func=lambda x: "Auf einmal" if x else steps,
+        captions=[
+            "Höchstens 20 % des Vermögens je Quartal. Steuern und Kaufzeitpunkte verteilen sich, "
+            "das Risiko passt aber erst am Ende.",
+            "Risiko und Aufteilung passen sofort. Steuern auf Gewinne fallen auf einmal an. Gilt "
+            "nur für dieses Quartal.",
+        ],
+        key=f"pace_{plan.at_once}",
     )
-    return [k for k, ticked in zip(keys, edited["Erledigt"], strict=True) if ticked]
+    if choice != plan.at_once:
+        choose_pace(ctx, rec, bool(choice))
+        st.rerun()
 
 
 def suspicious_prices(ctx: Context) -> None:
@@ -799,8 +784,13 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
                     else " Die Käufe dafür stehen in der Liste."
                 )
             )
+        if plan.risk is not None and plan.risk.too_high:
+            st.error(f"**Dein Bestand ist deutlich riskanter als dein Ziel.** {plan.risk.text}")
+        choose_transition(ctx, rec, plan)
         box = st.warning if plan.urgent else st.info if plan.needed else st.success
         box(plan.message)
+        if plan.risk is not None and not plan.risk.too_high:
+            st.caption(plan.risk.text)
         for note in plan.notes:
             st.caption(note)
         moves = plan.table[plan.table["Aktion"] != "–"] if plan.needed else plan.table
@@ -824,7 +814,15 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
                     "Anleihen "
                     f"eine Anteilsklasse, die gegen {currency} absichert."
                 )
-            done = order_table(trades, list(map(str, moves.index)), currency)
+            st.html(ui.order_table(moves, currency))
+            names = {str(k): str(n).split(" (")[0] for k, n in moves["Klasse"].items()}
+            done = st.pills(
+                "Nur einen Teil ausgeführt? Erledigte Aufträge antippen:",
+                list(names),
+                format_func=lambda k: names[k],
+                selection_mode="multi",
+                key=f"orders_{st.session_state.get('portfolio_round', 0)}",
+            )
             st.caption(
                 "Vor dem Verkauf an Steuern denken: Gewinne können Abgeltungsteuer auslösen. Das "
                 "Tool rechnet ohne Steuern. Wer neues Geld anlegt, kann damit zuerst die "
@@ -846,7 +844,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             if st.button(
                 label,
                 help="Trägt die neuen Gewichte unter „Mein Portfolio“ ein und rechnet die Verkäufe "
-                "auf die Grenze dieses Quartals an. Für einen Teil kreuze zuerst die ausgeführten "
+                "auf die Grenze dieses Quartals an. Für einen Teil tippe zuerst die ausgeführten "
                 "Aufträge an.",
             ):
                 try:
@@ -868,7 +866,11 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             + f"Heutiger Wert je Klasse in {currency}, oder Prozentwerte, die zusammen 100 "
             "ergeben. "
             f"Wer einen Weltfonds hält, trägt ihn bei „{WORLD_NAME}“ ein"
-            + (". " if world_members(ctx.config) else "; er wird auf die Regionen verteilt. ")
+            + (
+                ". "
+                if world_members(ctx.config)
+                else ", die Zeilen der Regionen gelten für eigene Regionenfonds. "
+            )
             + f"Gespeichert wird nur auf diesem Rechner (`{ctx.paths.portfolio.name}`)."
         )
         shown = frame.assign(Betrag=[ui.thousands(x, 2) if x else "" for x in frame["Betrag"]])
@@ -1740,6 +1742,12 @@ def quota_editor(ctx: Context) -> tuple[dict[str, tuple[float, float]], str | No
         return {}, f"Quoten: {exc}"
 
 
+def real_text(statistics: pd.DataFrame, profile: str) -> str:
+    """Rendite nach Inflation oder ein Strich, wenn die Preisreihe fehlt."""
+    value = float(statistics.loc[profile, REAL]) if REAL in statistics.columns else float("nan")
+    return "–" if value != value else pct(value)
+
+
 def page_profile(ctx: Context, rec: View | None) -> None:
     """Anlegerprofil: Fragen, Vorschlag, Vergleich, Ausschlüsse."""
     page_title(
@@ -1773,6 +1781,7 @@ def page_profile(ctx: Context, rec: View | None) -> None:
                         pct(history.loc[k, "Größter Verlust"], 0),
                         _years(float(history.loc[k, "Längste Durststrecke (Monate)"]) / 12),
                         pct(recent.loc[k, "Rendite p. a."]),
+                        real_text(recent, k),
                         f"{p.min_years} Jahre",
                     ),
                 )
@@ -1784,11 +1793,13 @@ def page_profile(ctx: Context, rec: View | None) -> None:
                 "Größter Rückgang seit 1973 (Näherung)",
                 "Längste Durststrecke",
                 "Rendite pro Jahr seit 2008",
+                "davon nach Inflation",
                 "Mindestdauer",
             ),
         )
         st.caption(
-            "Rückblick ohne Makro-Anpassung, nach Handelskosten, vor Steuern; bis 2019 teils aus "
+            "Rückblick ohne Makro-Anpassung, nach Handelskosten, vor Steuern und, wo nicht anders "
+            "genannt, vor Inflation; bis 2019 teils aus "
             "Ersatzreihen und berechneten Anleiherenditen, deshalb eine Näherung. "
             + bitcoin_text(ctx)
             + "„Grobe Erwartung“ ist der heutige Geldmarktzins plus "
@@ -1898,9 +1909,9 @@ def page_explain() -> None:
             (
                 "Anpassung: vorsichtig in Richtung der Lage",
                 "Was vom wahrscheinlichen Umfeld profitiert, bekommt etwas mehr. Bei "
-                "„Zurückhaltend“ "
-                "bleibt die Anpassung klein, wenn die Methoden uneins sind; „Ausgewogen“ und "
-                "„Stark“ bremsen dann weniger.",
+                "„Zurückhaltend“ bleibt die Anpassung klein, wenn die Methoden uneins sind. "
+                "„Ausgewogen“ und „Stark“ bremsen bei teilweiser Einigkeit weniger, bei klarem "
+                "Widerspruch genauso.",
             ),
             (
                 "Umsetzen: einmal im Monat nachsehen",

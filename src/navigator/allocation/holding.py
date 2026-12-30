@@ -1,0 +1,147 @@
+"""Was der Anleger heute hält: Risiko des Bestands, Aufträge für einen Weltfonds (E-178/179)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from navigator.allocation.base import EXCLUDED, covariance
+from navigator.config import AppConfig
+from navigator.formatting import pct
+
+TOO_HIGH_RATIO = 1.25
+TOO_HIGH_POINTS = 0.01
+"""Deutlich riskanter: ein Viertel und mindestens ein Prozentpunkt mehr Schwankung als das Ziel."""
+MIN_COVERAGE = 0.7
+"""So viel des Vermögens braucht je Monat bekannte Renditen, damit der Rückblick zählt."""
+MIN_MONTHS = 60
+
+
+@dataclass(frozen=True)
+class HoldingRisk:
+    """Risiko von Bestand und Ziel, beide auf dieselbe Weise geschätzt."""
+
+    held: float  # Schwankung pro Jahr
+    target: float
+    held_loss: float = float("nan")  # größter Rückgang im Rückblick (positiv)
+    target_loss: float = float("nan")
+    since: int = 0  # erstes Jahr des Rückblicks
+
+    @property
+    def too_high(self) -> bool:
+        """Ist der Bestand deutlich riskanter als das Ziel?"""
+        return self.held > max(self.target * TOO_HIGH_RATIO, self.target + TOO_HIGH_POINTS)
+
+    @property
+    def text(self) -> str:
+        """Bestand und Ziel in Worten."""
+        out = (
+            f"Geschätzte Schwankung pro Jahr: dein Bestand {pct(self.held)}, dein Ziel "
+            f"{pct(self.target)}."
+        )
+        if not np.isnan(self.held_loss):
+            out += (
+                f" Größter Rückgang mit diesen Gewichten seit {self.since} (Näherung aus "
+                f"Monatswerten): Bestand rund {pct(self.held_loss, 0)}, Ziel rund "
+                f"{pct(self.target_loss, 0)}."
+            )
+        return out
+
+
+def _mix_returns(weights: pd.Series, returns: pd.DataFrame) -> pd.Series:
+    """Monatsrenditen einer festen Mischung; fehlende Klassen übernehmen anteilig die übrigen."""
+    held = weights[weights > 1e-9]
+    r = returns.reindex(columns=held.index)
+    known = r.notna().mul(held, axis=1).sum(axis=1)
+    mixed = r.mul(held, axis=1).sum(axis=1, min_count=1) / known.where(known > 0)
+    return mixed.where(known >= MIN_COVERAGE * float(held.sum()))
+
+
+def _drawdown(returns: pd.Series) -> float:
+    wealth = (1.0 + returns).cumprod()
+    return -float((wealth / wealth.cummax().clip(lower=1.0) - 1.0).min())
+
+
+def holding_risk(
+    held: pd.Series, target: pd.Series, returns: pd.DataFrame, config: AppConfig
+) -> HoldingRisk | None:
+    """Vergleicht Bestand und Ziel; ``returns`` nur bis zum Stichtag. ``None`` ohne Historie."""
+    held, target = held.fillna(0.0), target.fillna(0.0)
+    banned = [a for a in config.base.exclude if float(held.get(a, 0.0)) <= 1e-9]
+    columns = [a for a in returns.columns if a not in EXCLUDED and a not in banned]
+    try:
+        cov, _ = covariance(returns[columns], config)
+    except ValueError:
+        return None
+
+    def volatility(weights: pd.Series) -> float:
+        w = weights.reindex(cov.index).fillna(0.0).to_numpy(dtype=float)
+        return float(np.sqrt(w @ cov.to_numpy() @ w))
+
+    both = pd.DataFrame(
+        {"held": _mix_returns(held, returns), "target": _mix_returns(target, returns)}
+    ).dropna()
+    risk = (volatility(held), volatility(target))
+    if len(both) < MIN_MONTHS:
+        return HoldingRisk(*risk)
+    return HoldingRisk(
+        *risk, _drawdown(both["held"]), _drawdown(both["target"]), int(both.index[0].year)
+    )
+
+
+@dataclass
+class WorldOrders:
+    """Aufträge, wenn ein Weltfonds gehalten wird: der Fonds selbst und direkte Regionenfonds."""
+
+    current: np.ndarray  # direkt gehaltene Anteile je Klasse
+    target: np.ndarray
+    delta: np.ndarray
+    fund: tuple[float, float, float]  # Weltfonds: Ist, Ziel, Änderung
+    cut: bool = False  # ein Teil des Tauschs zwischen Regionen folgt später
+
+
+def world_orders(
+    current: np.ndarray,
+    target: np.ndarray,
+    delta: np.ndarray,
+    mix: np.ndarray,
+    held: float,
+    minimum: float,
+    swap_left: float,
+) -> WorldOrders:
+    """Übersetzt Änderungen je Region in ausführbare Aufträge (E-179).
+
+    Aus einem Weltfonds lässt sich keine einzelne Region verkaufen. Behalten wird so viel vom
+    Fonds, wie in keiner Region zu viel ist; den Rest decken direkte Regionenfonds. Kleine
+    Unterschiede (unter ``minimum``) bleiben im Weltfonds. ``swap_left`` begrenzt, wie viel
+    zusätzlich nur zwischen den Regionen getauscht wird. Die Aktiensumme ändert sich nicht.
+    """
+    regions = mix > 0
+
+    def keep(weights: np.ndarray) -> float:
+        return float(max(0.0, min(held, float(np.min(weights[regions] / mix[regions])))))
+
+    direct = np.where(regions, np.maximum(current - held * mix, 0.0), current)
+    goal = keep(target)
+    wanted = np.where(regions, np.maximum(target - goal * mix, 0.0), target)
+    out, fund, cut = delta.copy(), 0.0, 0.0
+    if (np.abs(delta[regions]) > 5e-5).any():
+        new = current + delta
+        kept = keep(new)
+        out[regions] = (new - kept * mix - direct)[regions]
+        fund = kept - held
+        small = regions & (np.abs(out) < minimum - 1e-12)
+        if held + fund + float(out[small].sum()) < 1e-9:  # der Fonds wird ganz verkauft
+            small[:] = False
+        fund += float(out[small].sum())
+        out[small] = 0.0
+        buys = np.where(regions, np.maximum(out, 0.0), 0.0)
+        net = max(0.0, float(delta[regions].sum()))
+        swap = min(float(buys.sum()) - net, -fund)
+        if swap > swap_left + 1e-12:  # Tausch zwischen Regionen auf mehrere Quartale verteilen
+            cut = swap - max(0.0, swap_left)
+            out = out - buys * cut / buys.sum()
+            fund += cut
+    return WorldOrders(direct, wanted, out, (held, goal, fund), cut > 0)

@@ -111,3 +111,17 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
  .nv-cmp tbody th{border:0;padding:0 0 .3rem;font-size:1.05rem}
  .nv-cmp tbody td{display:flex;justify-content:space-between;gap:1rem;border:0;padding:.18rem 0;font-size:1rem}
  .nv-cmp tbody td::before{content:attr(data-label);color:#566b7f;text-align:left;white-space:normal}}
+
+.nv-orders .nv-row,.nv-orders.nv-money .nv-row{grid-template-columns:minmax(13rem,1fr) 6.2rem 7rem 5rem 5rem 5rem;
+ align-items:baseline;padding:.6rem 0;border-bottom:1px solid #e8edf1}
+.nv-orders:not(.nv-money) .nv-row{grid-template-columns:minmax(13rem,1fr) 6.2rem 5rem 5rem 5rem}
+.nv-orders .nv-cols{border-bottom:1px solid #17324d}
+.nv-orders small{color:#566b7f;font-weight:400;font-size:.85rem}
+.nv-orders .isin{display:block;letter-spacing:.01em}
+.nv-act{font-weight:650}.nv-act.sell{color:#a8480f}.nv-act.buy{color:#1b62b5}
+.nv-orders .slim{display:none}
+@container (max-width:640px){
+ .nv-orders .nv-row,.nv-orders.nv-money .nv-row{grid-template-columns:minmax(8rem,1fr) 5.4rem 5.6rem}
+ .nv-orders:not(.nv-money) .nv-row{grid-template-columns:minmax(8rem,1fr) 5.4rem}
+ .nv-orders .wide{display:none}
+ .nv-orders .slim{display:block;grid-column:1/-1;color:#566b7f;font-size:.88rem}}

@@ -22,7 +22,29 @@ PREMIUM_LOW = 0.5
 """Vorsichtige Annahme: Nur die Hälfte des früheren Vorsprungs vor dem Geldmarkt kommt wieder."""
 
 
-def profile_statistics(returns: pd.Series, cash: pd.Series) -> dict[str, float]:
+REAL = "Rendite nach Inflation"
+
+
+def inflation_rate(prices: pd.Series, index: pd.Index) -> float:
+    """Inflation pro Jahr im Zeitraum ``index`` (Verbraucherpreise je Monatsende).
+
+    ``nan``, wenn die Preisreihe weniger als neun Zehntel des Zeitraums abdeckt.
+    """
+    if prices.empty or not len(index):
+        return float("nan")
+    monthly = prices.resample("ME").last().dropna()
+    part = monthly[
+        (monthly.index >= index[0] - pd.offsets.MonthEnd(1)) & (monthly.index <= index[-1])
+    ]
+    months = 0 if part.empty else round((part.index[-1] - part.index[0]).days / 30.4375)
+    if months < 0.9 * len(index):
+        return float("nan")
+    return float((part.iloc[-1] / part.iloc[0]) ** (12.0 / months) - 1.0)
+
+
+def profile_statistics(
+    returns: pd.Series, cash: pd.Series, prices: pd.Series | None = None
+) -> dict[str, float]:
     """Kennzahlen eines Profils (Monatsrenditen nach Kosten), Anteile als Dezimalzahl."""
     r = returns.dropna()
     years = len(r) / 12.0
@@ -35,6 +57,7 @@ def profile_statistics(returns: pd.Series, cash: pd.Series) -> dict[str, float]:
     for below in under:
         run = run + 1 if below else 0
         longest = max(longest, run)
+    inflation = float("nan") if prices is None else inflation_rate(prices, r.index)
     return {
         "Rendite p. a.": annual,
         "Vorsprung vor Geldmarkt": annual - safe,
@@ -42,6 +65,7 @@ def profile_statistics(returns: pd.Series, cash: pd.Series) -> dict[str, float]:
         "Größter Verlust": float((wealth / peak - 1).min()),
         "Schlechteste 12 M.": float((1 + r).rolling(12).apply(np.prod, raw=True).min() - 1),
         "Längste Durststrecke (Monate)": float(longest),
+        REAL: (1.0 + annual) / (1.0 + inflation) - 1.0,
     }
 
 

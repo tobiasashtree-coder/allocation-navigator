@@ -308,7 +308,11 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     if loans is not None and jst_gdp is not None:
         jst_gap = _gap(loans / jst_gdp * 100.0)
     credit = g("credit_private")
-    gap = _chain(g("credit_gap"), None if credit is None else _gap(credit), jst_gap)
+    # Eine Methode für die ganze Reihe, dieselbe wie im Referenzpanel (E-180). Die Lücke der BIS ist
+    # anders definiert und erscheint später; gemischt entstünden jedes Jahr Sprünge.
+    gap = _chain(None if credit is None else _gap(credit), jst_gap)
+    if gap.empty and g("credit_gap") is not None:
+        gap = data["credit_gap"]
     if not gap.empty:
         out["private_credit_gap"] = gap
 

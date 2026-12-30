@@ -303,6 +303,8 @@ def foreign_share(weights: pd.Series, config: AppConfig) -> float:
 
 def hedge_plan(weights: pd.Series, excess: float, config: AppConfig) -> str:
     """Welche Positionen abzusichern sind, größter Fremdwährungsanteil zuerst (E-168)."""
+    from navigator.allocation.base import WORLD, WORLD_NAME, world_members  # base braucht quotas
+
     open_parts = {}
     for asset, weight in weights.fillna(0.0).items():
         spec = config.universe.assets[str(asset)]
@@ -311,15 +313,21 @@ def hedge_plan(weights: pd.Series, excess: float, config: AppConfig) -> str:
         foreign = sum(v for k, v in spec.fx_exposure.items() if k != config.currency.base)
         if weight * foreign > 5e-4:
             open_parts[str(asset)] = float(weight * foreign)
+    names = {a: config.universe.assets[a].name.split(" (")[0] for a in open_parts}
+    held = weights.fillna(0.0).astype(float).to_dict()
+    members = [a for a in world_members(config) if a in open_parts]
+    if members:  # die Regionen stecken in einem Weltfonds (E-179)
+        open_parts[WORLD] = sum(open_parts.pop(a) for a in members)
+        held[WORLD] = sum(float(held.get(a, 0.0)) for a in world_members(config))
+        names[WORLD] = WORLD_NAME.split(" (")[0]
     texts, missing = [], excess
     for asset, part in sorted(open_parts.items(), key=lambda x: -x[1]):
         if missing <= 5e-4:
             break
         done = min(part, missing)
         missing -= done
-        name = config.universe.assets[asset].name.split(" (")[0]
-        share = done / part * float(weights[asset])
-        texts.append(f"{name} {share * 100:.1f} %".replace(".", ","))
+        share = done / part * float(held[asset])
+        texts.append(f"{names[asset]} {share * 100:.1f} %".replace(".", ","))
     return ", ".join(texts)
 
 

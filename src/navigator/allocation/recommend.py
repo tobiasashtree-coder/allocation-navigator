@@ -42,6 +42,7 @@ from navigator.allocation.engine import (
     james_stein,
     optimizer_check,
 )
+from navigator.allocation.holding import holding_risk
 from navigator.allocation.influence import (
     Level,
     agreed_strength,
@@ -385,9 +386,10 @@ def run_recommendation(
         bl = black_litterman(risky, config, table[list(QUADRANTS)] @ p, chosen.conviction, None)
         check = optimizer_check(bl, risky, config, sims)
     cur_table, cur_risk, exposure = currency_view(returns, effect, chosen.target.weights, config)
-    trades = (
-        None if portfolio is None else trade_plan(portfolio, chosen.target.weights, config, asof)
-    )
+    trades = None
+    if portfolio is not None:
+        risk = holding_risk(portfolio.weights, chosen.target.weights, returns, config)
+        trades = trade_plan(portfolio, chosen.target.weights, config, asof, risk)
     return Recommendation(
         asof=asof,
         base=base,
@@ -418,6 +420,12 @@ def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
     """Umschichtungsliste als Markdown."""
     lines = list(trades.violations)
     lines += [""] if lines else []
+    if trades.risk is not None:
+        lines += [
+            ("**Bestand riskanter als das Ziel.** " if trades.risk.too_high else "")
+            + trades.risk.text,
+            "",
+        ]
     lines += [trades.message, ""]
     if trades.needed:
         t = trades.table[trades.table["Aktion"] != "–"]  # Reihenfolge der Ausführung

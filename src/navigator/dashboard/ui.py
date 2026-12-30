@@ -271,6 +271,34 @@ def _unbroken(name: str) -> str:
     return name.replace("–", "\u2060–\u2060").replace(" J.", "\u00a0J.")
 
 
+def order_table(moves: pd.DataFrame, currency: str) -> str:
+    """Auftragsliste: Klasse mit Beispielfonds, Aktion, Betrag und Gewichte vorher und nachher."""
+    amount = "Betrag" in moves.columns
+    head = f'<span class="num">Betrag {escape(currency)}</span>' if amount else ""
+    out = [
+        '<div class="nv-row nv-cols"><span>Klasse und Beispielfonds (ISIN)</span>'
+        f'<span>Auftrag</span>{head}<span class="num wide">Heute</span>'
+        '<span class="num wide">Danach</span><span class="num wide">Ziel</span></div>'
+    ]
+    for _, row in moves.iterrows():
+        name = escape(_unbroken(str(row["Klasse"]).split(" (")[0]))
+        if "(" in str(row["Klasse"]) and "Aktien" not in name:
+            name += f" <small>({escape(str(row['Klasse']).split(' (', 1)[1])}</small>"
+        money = f'<span class="num">{thousands(abs(row["Betrag"]))}</span>' if amount else ""
+        now, new, goal = (f"{de(row[c] * 100)} %" for c in ("Ist", "Neu", "Ziel"))
+        action = str(row["Aktion"])
+        cls = "sell" if action in ("verkaufen", "anlegen") else "buy"
+        out.append(
+            f'<div class="nv-row"><span class="nv-fund">{name}'
+            f'<small class="isin">{escape(str(row["ISIN"]))}</small></span>'
+            f'<span class="nv-act {cls}">{escape(action)}</span>{money}'
+            f'<span class="num wide">{now}</span><span class="num wide nv-target">{new}</span>'
+            f'<span class="num wide">{goal}</span>'
+            f'<span class="slim">heute {now}, danach {new}, Ziel {goal}</span></div>'
+        )
+    return f'<div class="nv-w nv-orders{" nv-money" if amount else ""}">{"".join(out)}</div>'
+
+
 def weights_table(
     table: pd.DataFrame, groups: Mapping[str, str], currency: str, plain: bool = False
 ) -> str:

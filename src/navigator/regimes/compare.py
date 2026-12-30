@@ -134,8 +134,28 @@ def b_drivers(result: MethodBResult, when: pd.Timestamp, top: int = 2) -> pd.Dat
     return table.head(top) if top else table
 
 
-def a_drivers(scores: Scores, when: pd.Timestamp, region: str, top: int = 2) -> pd.DataFrame:
-    """Indikatoren mit dem größten Beitrag zu den Scores von Methode A."""
+QUADRANT_SIGNS = {
+    "disinflationary_boom": {"growth": 1, "inflation": -1},
+    "reflation": {"growth": 1, "inflation": 1},
+    "stagflation": {"growth": -1, "inflation": 1},
+    "deflationary_bust": {"growth": -1, "inflation": -1},
+}
+"""Richtung von Wachstum und Inflation in jedem Umfeld."""
+
+
+def a_drivers(
+    scores: Scores,
+    when: pd.Timestamp,
+    region: str,
+    regime: str,
+    top: int = 2,
+    against: bool = False,
+) -> pd.DataFrame:
+    """Indikatoren, die ``regime`` am stärksten stützen; mit ``against`` die Gegenargumente (E-177).
+
+    Ein Indikator stützt ein Umfeld, wenn er seine Achse in dessen Richtung zieht.
+    """
+    signs = QUADRANT_SIGNS[regime]
     rows = []
     for axis in ("growth", "inflation"):
         for key, value in scores.contributions(when, region, axis).items():
@@ -143,8 +163,9 @@ def a_drivers(scores: Scores, when: pd.Timestamp, region: str, top: int = 2) -> 
     table = pd.DataFrame(rows)
     if table.empty:
         return table
-    table["Betrag"] = table["Beitrag"].abs()
-    return table.sort_values("Betrag", ascending=False).head(top)
+    support = table["Beitrag"] * table["Achse"].map(signs) * (-1.0 if against else 1.0)
+    table["Betrag"] = support
+    return table[support > 1e-9].sort_values("Betrag", ascending=False).head(top)
 
 
 MONTHS = [
@@ -200,14 +221,21 @@ def explanation(
     if regime_a is None or label_b is None or pd.isna(label_b):
         return ""
     drivers_b = b_drivers(result, when)
-    drivers_a = a_drivers(scores, when, region)
+    supporting = drivers_b[drivers_b["Beitrag"] > 0] if len(drivers_b) else drivers_b
+    drivers_a = a_drivers(scores, when, region, regime_a)
+    contrary = a_drivers(scores, when, region, regime_a, 1, against=True)
     b_text = " und ".join(
-        describe(row.Merkmal, row.Wert, names) for row in drivers_b.itertuples(index=False)
+        describe(row.Merkmal, row.Wert, names) for row in supporting.itertuples(index=False)
     )
+    b_text = b_text or "zurzeit kein einzelnes Merkmal"
     a_text = " und ".join(
         describe_a(row.Merkmal, row.Achse, row.Beitrag, names)
         for row in drivers_a.itertuples(index=False)
     )
+    a_text = a_text or "zurzeit kein einzelner Indikator"
+    if len(contrary):
+        row = contrary.iloc[0]
+        a_text += f". Dagegen spricht: {describe_a(row.Merkmal, row.Achse, row.Beitrag, names)}"
     b_name, a_name = STATE_LABELS[label_b], LABELS[regime_a]
     memory = memory_text(result, when, drivers_b)
     if result.regime.get(when) == regime_a:
@@ -217,7 +245,7 @@ def explanation(
         )
     return (
         f"B sieht „{b_name}“. {memory}Aus den aktuellen Daten spricht dafür: {b_text}. "
-        f"A führt als bestätigtes Umfeld „{a_name}“. Wichtigste Gründe: {a_text}. Ein Wechsel "
+        f"A führt als bestätigtes Umfeld „{a_name}“. Dafür spricht: {a_text}. Ein Wechsel "
         "zählt bei A erst, wenn er anhält; "
         "das zurzeit wahrscheinlichste Umfeld kann deshalb ein anderes sein."
     )

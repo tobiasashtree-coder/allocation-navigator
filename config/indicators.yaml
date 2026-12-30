@@ -174,6 +174,14 @@ indicators:
     note: >-
       Die EZB hat ICP am 04.02.2026 eingestellt (neuer Datensatz HICP); Eurostat veröffentlicht
       seit 2026 unter prc_hicp_minr mit Basis 2025=100 und EA21. ecb#3 (alt) endet 12/2025.
+  ea_hicp:
+    name: Verbraucherpreise Euroraum (HVPI, für Renditen nach Inflation)
+    region: EA
+    axis: market
+    symbols: {fred: CP0000EZCCM086NEST, "fred#2": CP0000EZ19M086NEST, eurostat: "prc_hicp_minr/M.I25.CP00.EA"}
+    optional: true                  # nur Anzeige in der Profiltabelle (E-181)
+    publication_lag: {months: 1}
+    change: pct
   ea_ppi:
     name: Erzeugerpreise Eurozone
     region: EA

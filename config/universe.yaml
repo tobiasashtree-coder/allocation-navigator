@@ -259,28 +259,32 @@ assets:
     fx_exposure: {USD: 1.0}
     example: {name: "iShares USD Corporate Bond ESG SRI UCITS ETF EUR Hedged (Acc)", isin: IE000FZ1S3M3, ter: 0.17, note: "in Euro abgesichert, mit Nachhaltigkeitsfilter"}
     segments:
-      - id: vwesx
+      - id: vficx
         kind: price
         quality: proxy
         currency: USD
-        expected_start: "1973-07"
-        symbols: {yfinance: VWESX, tiingo: VWESX, eodhd: VWESX.US}
-        fallback_symbols: {yfinance: LQD, tiingo: LQD, eodhd: LQD.US}
+        expected_start: "1993-11"
+        symbols: {yfinance: VFICX, tiingo: VFICX, eodhd: VFICX.US}
+        fallback_symbols: {yfinance: VFIDX, tiingo: VFIDX, eodhd: VFIDX.US}
+        note: >-
+          Mittlere Laufzeit (Duration rund 6 Jahre) wie der Beispielfonds. Ersetzt VWESX aus der
+          Spezifikation, der mit rund 12 Jahren etwa doppelt so stark auf Zinsen reagiert (E-176).
       - id: synth_baa_daily
         kind: synthetic_bond
         quality: synthetisch
         backfill: true
         currency: USD
         expected_start: "1986-01"
-        maturity_years: 20.0
+        maturity_years: 8.0
         yield_symbols: {fred: DBAA}
+        note: Moody's-Baa-Rendite, gerechnet mit der Restlaufzeit des Fonds (rund 8 Jahre).
       - id: synth_baa_monthly
         kind: synthetic_bond
         quality: synthetisch
         backfill: true
         currency: USD
         expected_start: "1919-01"
-        maturity_years: 20.0
+        maturity_years: 8.0
         yield_symbols: {fred: BAA}
         note: Monatsdurchschnitte der Moody's-Baa-Rendite; Renditen dadurch geglättet.
 

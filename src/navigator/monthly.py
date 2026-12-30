@@ -22,11 +22,14 @@ from pathlib import Path
 import pandas as pd
 
 from navigator.allocation.base import WORLD_NAME
+from navigator.allocation.holding import holding_risk
 from navigator.allocation.portfolio import example_isins, read_portfolio, trade_plan
 from navigator.allocation.quotas import foreign_share, quota_table
 from navigator.allocation.recommend import (
     BASE_ONLY,
     Precomputed,
+    RecommendInputs,
+    inputs_folder,
     main_variant,
     month_end,
     trades_markdown,
@@ -524,7 +527,18 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                         ),
                         "",
                     ]
-                plan = trade_plan(held, weights, config, stamp)
+                inputs = RecommendInputs.load(inputs_folder(paths))
+                risk = (
+                    None
+                    if inputs is None or inputs.currency != config.currency.base
+                    else holding_risk(
+                        held.weights,
+                        weights,
+                        inputs.returns[inputs.returns.index <= stamp],
+                        config,
+                    )
+                )
+                plan = trade_plan(held, weights, config, stamp, risk)
                 lines += trades_markdown(plan, currency)
             except ValueError as exc:
                 lines += [f"**Portfolio nicht lesbar:** {exc}", ""]

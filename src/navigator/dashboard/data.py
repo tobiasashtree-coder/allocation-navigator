@@ -18,14 +18,16 @@ from navigator.allocation.base import (
     bundle_world,
     position_count,
     profile_base,
-    unbundle_world,
     world_members,
 )
+from navigator.allocation.holding import holding_risk
 from navigator.allocation.portfolio import (
     TradePlan,
+    holdings,
     parse_number,
     partly_executed,
     portfolio_from_values,
+    quarter_key,
     read_portfolio,
     record_trades,
     roll_forward,
@@ -42,6 +44,7 @@ from navigator.settings import (
     EQUITY_SPLITS,
     apply_settings,
     level_variant,
+    save_at_once,
     save_level,
     save_profile,
     with_choice,
@@ -80,12 +83,13 @@ def portfolio_frame(ctx: Context) -> tuple[pd.DataFrame, str | None]:
     """Eingabetabelle „Mein Portfolio“ (alle Klassen) und gegebenenfalls eine Fehlermeldung."""
     assets = ctx.config.universe.enabled_assets()
     values = dict.fromkeys(assets, 0.0)
-    error = None
+    error, held = None, pd.Series(dtype="float64")
     if ctx.paths.portfolio.exists():
         try:
             portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
             scale = portfolio.total or 100.0
             values |= {str(k): float(v) * scale for k, v in portfolio.weights.items()}
+            held = holdings(portfolio, ctx.config) * scale
         except ValueError as exc:
             error = str(exc)
     names = {k: a.name for k, a in ctx.config.universe.assets.items()} | {WORLD: WORLD_NAME}
@@ -93,7 +97,8 @@ def portfolio_frame(ctx: Context) -> tuple[pd.DataFrame, str | None]:
         bundled = bundle_world(pd.Series(values), ctx.config)
         values = {WORLD: float(bundled[WORLD])} | {k: values[k] for k in values if k in bundled}
     else:
-        values = {WORLD: 0.0} | values
+        # Der Weltfonds bleibt eine eigene Zeile; die Regionen zeigen nur direkt gehaltene Fonds
+        values = {WORLD: 0.0} | values | {str(k): float(v) for k, v in held.items()}
     frame = pd.DataFrame(
         {"Klasse": [names[k] for k in values], "Betrag": list(values.values())},
         index=pd.Index(list(values), name="asset"),
@@ -103,8 +108,7 @@ def portfolio_frame(ctx: Context) -> tuple[pd.DataFrame, str | None]:
 
 def save_portfolio(ctx: Context, frame: pd.DataFrame) -> None:
     """Speichert die Eingabetabelle als ``portfolio.csv`` im Projektordner."""
-    split = unbundle_world(frame["Betrag"].fillna(0.0).astype(float), ctx.config)
-    values = {str(k): float(v) for k, v in split.items()}
+    values = {str(k): float(v) for k, v in frame["Betrag"].fillna(0.0).astype(float).items()}
     portfolio_from_values(values)  # prüft, dass etwas eingetragen ist
     write_portfolio(ctx.paths.portfolio, values, ctx.config)
     write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
@@ -175,7 +179,7 @@ def refresh_values(ctx: Context, rec: View, stale: StaleValues, keep: bool = Fal
     from navigator.allocation.recommend import RecommendInputs, inputs_folder
 
     portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
-    values = portfolio.weights * (portfolio.total or 100.0)
+    values = holdings(portfolio, ctx.config) * (portfolio.total or 100.0)
     day = portfolio.stamp.day if portfolio.stamp is not None else today()
     if keep:
         day = today()
@@ -186,7 +190,11 @@ def refresh_values(ctx: Context, rec: View, stale: StaleValues, keep: bool = Fal
         asof = pd.Timestamp(str(rec.values["asof"]))
         if inputs is None:
             raise ValueError("Es fehlen die Renditen des letzten Laufs. Bitte neue Daten laden.")
-        values = roll_forward(values, inputs.returns[inputs.returns.index <= asof], day)
+        returns = inputs.returns[inputs.returns.index <= asof]
+        mix = pd.Series(ctx.config.base.equity_mix, dtype="float64")
+        if set(mix.index) <= set(returns.columns):  # Rendite des Weltfonds aus den Regionen
+            returns = returns.assign(**{WORLD: returns[mix.index].mul(mix / mix.sum()).sum(axis=1)})
+        values = roll_forward(values, returns, day)
         if portfolio.total is None:
             values = values / values.sum() * 100.0
         day = asof
@@ -356,13 +364,26 @@ def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
     """Umschichtungsliste zum gespeicherten Portfolio; ``None`` ohne Portfolio."""
     if not ctx.paths.portfolio.exists():
         return None
+    from navigator.allocation.recommend import RecommendInputs, inputs_folder
+
     asof = pd.Timestamp(str(rec.values["asof"]))
-    return trade_plan(
-        read_portfolio(ctx.paths.portfolio, ctx.config),
-        rec.tables["targets"][variant],
-        ctx.config,
-        asof,
-    )
+    portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+    target = rec.tables["targets"][variant]
+    inputs = RecommendInputs.load(inputs_folder(ctx.paths))
+    risk = None
+    if inputs is not None and inputs.currency == ctx.config.currency.base:
+        past = inputs.returns[inputs.returns.index <= asof]
+        risk = holding_risk(portfolio.weights, target, past, ctx.config)
+    return trade_plan(portfolio, target, ctx.config, asof, risk)
+
+
+def choose_pace(ctx: Context, rec: View, at_once: bool) -> None:
+    """Umstieg in Schritten oder auf einmal; gilt für das laufende Quartal (E-178)."""
+    quarter = quarter_key(pd.Timestamp(str(rec.values["asof"]))) if at_once else ""
+    save_at_once(ctx.paths, quarter)
+    ctx.config = ctx.config.model_copy(deep=True)
+    ctx.config.base.outputs["at_once"] = quarter
+    refresh_report(ctx)
 
 
 def confirm_plan(ctx: Context, rec: View, plan: TradePlan, done: list[str] | None = None) -> None:
@@ -374,9 +395,11 @@ def confirm_plan(ctx: Context, rec: View, plan: TradePlan, done: list[str] | Non
     held, sold = plan.table["Neu"].astype(float), plan.turnover
     if done is not None:
         held, sold = partly_executed(plan, done)
-    new = unbundle_world(held, ctx.config) * (portfolio.total or 100.0)
+    new = held.clip(lower=0.0) * (portfolio.total or 100.0)
     write_portfolio(ctx.paths.portfolio, {str(k): float(v) for k, v in new.items()}, ctx.config)
     write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
+    if plan.at_once and done is None:  # der einmalige Umstieg ist erledigt
+        save_at_once(ctx.paths, "")
     record_trades(ctx.paths.trades, pd.Timestamp(str(rec.values["asof"])), sold)
     refresh_report(ctx)
 

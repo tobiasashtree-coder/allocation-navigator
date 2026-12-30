@@ -129,7 +129,7 @@ REFERENCE_BACKTEST = {
     "60/40 (EUR)": (0.070, -0.231, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
-CHAIN_VERSION = 8
+CHAIN_VERSION = 9
 """Version von Kette und Signalen; ältere Schnappschüsse sind nicht vergleichbar (E-90, E-123)."""
 
 
@@ -259,7 +259,8 @@ def recommendation_view(rec: Recommendation, config: AppConfig, scenario: str = 
             for k, v in variants.items()
         },
         "profile_text": profile_text(config),
-        "profile_mix": config.base.chosen_profile.text,
+        "profile_mix": config.base.chosen_profile.text
+        + (", danach an deine Quoten angepasst" if config.base.quotas else ""),
         "profile": config.base.profile,
         "exclude": sorted(config.base.exclude),
         "equity_split": config.base.equity_split,

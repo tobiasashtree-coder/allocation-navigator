@@ -306,6 +306,8 @@ def build_target(
     if config.base.quotas and wanted > 1e-9:
         result.quota_share = 0.5 * float(np.abs(tilt).sum()) / wanted
         result.quota_cut = pd.Series(np.abs(free) - np.abs(tilt), index=assets)
+    if text := quota_risk_text(base):
+        result.notes.append(text)
     foreign_max = config.base.quotas.get(CURRENCY, (0.0, 1.0))[1]
     if (over := foreign_share(series, config) - foreign_max) > 1e-6:
         result.notes.append(
@@ -321,9 +323,26 @@ def build_target(
         if excess > 1e-6:
             result.notes.append(
                 f"USD-Anteil {pct(result.usd_exposure)} liegt über der Obergrenze des Overlays "
-                f"({pct(overlay.usd_cap)}): {pct(excess)} des Portfolios gegen USD absichern."
+                f"({pct(overlay.usd_cap)}): bei {pct(excess)} des Portfolios das USD-Risiko gegen "
+                f"{config.currency.base} absichern."
             )
     return result
+
+
+def quota_risk_text(base: BaseAllocation) -> str:
+    """Hinweis, wenn die Quoten das Risiko des Profils spürbar ändern (E-182)."""
+    if base.stages is None or "Quoten" not in base.stages:
+        return ""
+    w = base.stages["Umsetzung"].reindex(base.cov.index).fillna(0.0).to_numpy(dtype=float)
+    before, now = float(np.sqrt(w @ base.cov.to_numpy() @ w)), base.volatility()
+    if abs(now - before) < 0.002:
+        return ""
+    more = "mehr" if now > before else "weniger"
+    return (
+        f"Deine Quoten verändern das Profil: Die geschätzte Schwankung der Basis liegt bei "
+        f"{pct(now)} statt {pct(before)} pro Jahr, also {more} Risiko, als das Profil ohne Quoten "
+        "hätte."
+    )
 
 
 # --------------------------------------------------------------------- Ampel und Begründung
@@ -352,7 +371,7 @@ def base_reason(asset: str, base: BaseAllocation, config: AppConfig) -> str:
     name = {k: a.name.split(" (")[0] for k, a in config.universe.assets.items()}
     if asset == "cash":
         text = f"Fester Anteil deines Profils {profile.label}" if profile.cash else "Geldmarkt"
-        return text + (", angehoben auf deine Mindestquote." if _moved(base, asset) else ".")
+        return text + (", an deine Quoten angepasst." if _moved(base, asset) else ".")
     region = asset in spec.equity_mix
     roles = [QUADRANT_LABELS[q] for q, members in spec.baskets.items() if asset in members]
     parts = []
@@ -394,9 +413,11 @@ def _moved(base: BaseAllocation, asset: str) -> bool:
     return abs(float(row["Quoten"] - row["Umsetzung"])) >= 5e-4
 
 
-def quiet_reason(signal: float, conviction: float, limit: float) -> str:
+def quiet_reason(signal: float, conviction: float, limit: float, quotas: bool = False) -> str:
     """Warum eine Klasse fast an der Basis bleibt: kein Signal oder gebremstes Signal (E-161)."""
     if limit <= 0:
+        if quotas:
+            return "Dieser Anteil folgt aus Profil und Quoten, nicht aus dem Umfeld"
         return "Dieser Anteil gehört zum Profil und bleibt fest"
     if abs(signal) / 2.0 * limit < 0.005:  # auch mit voller Stärke unter einem halben Punkt
         return "Das Umfeld gibt für diese Klasse keine klare Richtung vor"
@@ -469,7 +490,12 @@ def explain(
             reasons.append(text_quota)
         if not reasons:
             reasons.append(
-                quiet_reason(float(target.signal[asset]), conviction, float(limits[asset]))
+                quiet_reason(
+                    float(target.signal[asset]),
+                    conviction,
+                    float(limits[asset]),
+                    bool(config.base.quotas),
+                )
             )
         out[str(asset)] = f"{text}. " + ". ".join(reasons) + "."
     return pd.Series(out, dtype=object)
