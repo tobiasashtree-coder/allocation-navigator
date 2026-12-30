@@ -20,6 +20,7 @@ from navigator.allocation.base import (
     profile_base,
     world_members,
 )
+from navigator.allocation.flows import flow_orders
 from navigator.allocation.holding import holding_risk
 from navigator.allocation.portfolio import (
     TradePlan,
@@ -38,6 +39,7 @@ from navigator.allocation.portfolio import (
 from navigator.allocation.quotas import CURRENCY, group_names
 from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.formatting import de, pct
+from navigator.orders import outdated_values, result_matches
 from navigator.paths import ProjectPaths, project_paths
 from navigator.reporting.views import View, load_view, recommendation_view, snapshot_path
 from navigator.settings import (
@@ -138,26 +140,16 @@ def stale_values(ctx: Context, rec: View) -> StaleValues | None:
         portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
     except ValueError:
         return None  # die Meldung dazu steht schon beim Portfolio
-    stamp, base = portfolio.stamp, ctx.config.currency.base
-    if stamp is None:
+    stamp, asof = portfolio.stamp, pd.Timestamp(str(rec.values["asof"]))
+    text = outdated_values(portfolio, ctx.config, asof)
+    if stamp is None or not text:
         return None
+    base = ctx.config.currency.base
     if portfolio.total is not None and stamp.currency and stamp.currency != base:
         rate = exchange_rate(ctx, stamp.currency, base)
-        return StaleValues(
-            f"Dein Portfolio ist in {stamp.currency} eingetragen, gerechnet wird jetzt in {base}.",
-            rate,
-            currency_ok=False,
-        )
-    asof = pd.Timestamp(str(rec.values["asof"]))
-    if stamp.day >= asof:
-        return None
+        return StaleValues(text, rate, currency_ok=False)
     months = (asof.year - stamp.day.year) * 12 + asof.month - stamp.day.month
-    return StaleValues(
-        f"Deine Portfoliowerte sind vom {stamp.day:%d.%m.%Y}, der Stichtag ist der "
-        f"{asof:%d.%m.%Y}. Seither haben sich die Kurse bewegt.",
-        None,
-        months,
-    )
+    return StaleValues(text, None, months)
 
 
 def exchange_rate(ctx: Context, old: str, new: str) -> float | None:
@@ -213,16 +205,7 @@ def refresh_report(ctx: Context) -> None:
 
 def needs_recompute(ctx: Context, rec: View) -> bool:
     """Gehört das Ergebnis zu einem anderen Anlegerprofil als dem eingestellten?"""
-    base = ctx.config.base
-    keys = ("profile", "exclude", "equity_split", "base_currency", "quotas")
-    stored = tuple(rec.values.get(k) for k in keys)
-    return stored != (
-        base.profile,
-        sorted(base.exclude),
-        base.equity_split,
-        ctx.config.currency.base,
-        {k: list(v) for k, v in base.quotas.items()},
-    )
+    return not result_matches(rec.values, ctx.config)
 
 
 def recompute(ctx: Context, config: AppConfig | None = None) -> None:
@@ -243,19 +226,16 @@ def recompute(ctx: Context, config: AppConfig | None = None) -> None:
     path = snapshot_path(ctx.paths.reports, "recommend")
     old = load_view(path)
     asof = None if old is None else pd.Timestamp(str(old.values["asof"]))
-    portfolio = None
-    if ctx.paths.portfolio.exists():
-        portfolio = read_portfolio(ctx.paths.portfolio, config)
     inputs = RecommendInputs.load(inputs_folder(ctx.paths))
     if inputs is not None and asof is not None:
         changed = inputs.currency != config.currency.base
         if changed:
             inputs = in_currency(inputs, config, ctx.paths, asof)
-        rec = recommend_from(inputs, config, asof, True, portfolio)
+        rec = recommend_from(inputs, config, asof, True)
         if changed:
             inputs.save(inputs_folder(ctx.paths))
     else:
-        rec = load_and_recommend(config, ctx.paths, asof, True, portfolio, keep=True)
+        rec = load_and_recommend(config, ctx.paths, asof, True, keep=True)
     view = recommendation_view(rec, config)
     write_report(config, ctx.paths, rec)
     view.save(path)
@@ -375,6 +355,22 @@ def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
         past = inputs.returns[inputs.returns.index <= asof]
         risk = holding_risk(portfolio.weights, target, past, ctx.config)
     return trade_plan(portfolio, target, ctx.config, asof, risk)
+
+
+def plan_flow(ctx: Context, rec: View, variant: str, amount: float) -> pd.DataFrame:
+    """Aufträge für eine geplante Ein- oder Auszahlung (E-185)."""
+    portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+    return flow_orders(portfolio, rec.tables["targets"][variant], amount, ctx.config)
+
+
+def confirm_flow(ctx: Context, orders: pd.DataFrame, amount: float) -> None:
+    """Trägt das Portfolio nach der Ein- oder Auszahlung ein."""
+    portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
+    total = (portfolio.total or 0.0) + amount
+    values = (orders["Neu"].astype(float) * total).clip(lower=0.0)
+    write_portfolio(ctx.paths.portfolio, {str(k): float(v) for k, v in values.items()}, ctx.config)
+    write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
+    refresh_report(ctx)
 
 
 def choose_pace(ctx: Context, rec: View, at_once: bool) -> None:

@@ -61,6 +61,7 @@ from navigator.dashboard.data import (
     choose_level,
     choose_pace,
     choose_profile,
+    confirm_flow,
     confirm_plan,
     context_from_env,
     funds_table,
@@ -68,6 +69,7 @@ from navigator.dashboard.data import (
     needs_recompute,
     parse_amounts,
     parse_quotas,
+    plan_flow,
     portfolio_frame,
     quota_frame,
     recompute,
@@ -91,7 +93,12 @@ from navigator.data.own import (
     template,
 )
 from navigator.formatting import de, pct, pp
-from navigator.monthly import open_suspicious, suspicious_unreadable
+from navigator.orders import (
+    choices_made,
+    open_suspicious,
+    orders_blocked,
+    suspicious_unreadable,
+)
 from navigator.reporting.views import (
     REFERENCE_BACKTEST,
     REFERENCE_BITCOIN,
@@ -117,7 +124,6 @@ from navigator.settings import (
     check_exclusions,
     confirm_price,
     implementation_chosen,
-    level_chosen,
     level_labels,
     level_variant,
     profile_chosen,
@@ -322,11 +328,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
             f"{month_end(None):%d.%m.%Y} bitte links auf „{START}“ klicken."
         )
     first_step = not ctx.paths.portfolio.exists()  # ohne Portfolio steht die Gewichtung vorn
-    chosen_all = (
-        profile_chosen(ctx.paths)
-        and implementation_chosen(ctx.paths)
-        and level_chosen(ctx.config, ctx.paths)
-    )
+    chosen_all = choices_made(ctx.config, ctx.paths)
     broken = [k for k, ok in v["checks"][variant].items() if not ok]
     if broken:
         st.error(
@@ -335,7 +337,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         )
     if not v.get("scenario") and not chosen_all:
         ask_choices(ctx, rec)
-    stop = blocked_orders(ctx, chosen_all, bool(broken))
+    stop = orders_blocked(ctx.config, ctx.paths, v["checks"][variant], v)
     if not v.get("scenario") and not first_step:
         section_portfolio(ctx, rec, variant, currency, stop)
     left, right = st.columns([1.35, 1], gap="large")
@@ -444,22 +446,6 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         st.info(note)
     if not v.get("scenario") and first_step:
         section_portfolio(ctx, rec, variant, currency, stop)
-
-
-def blocked_orders(ctx: Context, chosen: bool, broken: bool) -> str:
-    """Warum es gerade keine Auftragsliste gibt; leer, wenn nichts dagegen spricht (E-166)."""
-    if broken:
-        return "Keine Auftragsliste, solange eine Prüfung verletzt ist."
-    if settings_problem(ctx.paths):
-        return "Keine Auftragsliste, bis dein Profil unter „Mein Profil“ neu festgelegt ist."
-    if any(x.blocking for x in open_suspicious(ctx.config, ctx.paths)):
-        return "Keine Auftragsliste, solange ein auffälliger Kurs nicht geklärt ist."
-    if not chosen:
-        return "Triff zuerst oben die drei Entscheidungen. Danach steht hier deine Auftragsliste."
-    rec = ctx.view("recommend")
-    if rec is not None and needs_recompute(ctx, rec):
-        return "Keine Auftragsliste, bis mit deinem Profil neu gerechnet ist (Knopf oben)."
-    return ""
 
 
 IMPLEMENTATION_TEXT = {
@@ -861,6 +847,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
         else:
             with st.expander("Vergleich Ist und Ziel"):
                 show(trades, {f"Betrag {currency}": 0}, key="trades_table")
+        section_flow(ctx, rec, variant, currency)
     # Eigener Zustand: Sonst klappt das Feld nach jeder Eingabe wieder zu.
     with st.expander(
         "Mein Portfolio", expanded=error is not None, key="portfolio_box", on_change="rerun"
@@ -908,6 +895,45 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             else:
                 fresh_editor()
                 st.rerun()
+
+
+def section_flow(ctx: Context, rec: View, variant: str, currency: str) -> None:
+    """Geplante Ein- oder Auszahlung: Was dafür kaufen oder verkaufen? (E-185)"""
+    with st.expander("Ein- oder Auszahlung planen", key="flow_box", on_change="rerun"):
+        st.caption(
+            "Für neues Geld, eine Entnahme oder die Ausschüttung einer Stiftung. Eine Auszahlung "
+            "kommt aus dem, was über dem Ziel liegt, eine Einzahlung geht in das, was darunter "
+            "liegt. So brauchst du weniger Umschichtungen."
+        )
+        left, right = st.columns([1, 1.4], vertical_alignment="bottom")
+        kind = left.segmented_control(
+            "Richtung", ["Auszahlung", "Einzahlung"], default="Auszahlung", key="flow_kind"
+        )
+        typed = right.text_input(
+            f"Betrag in {currency}",
+            placeholder="zum Beispiel 10.000",
+            key=f"flow_amount_{st.session_state.get('portfolio_round', 0)}",
+        )
+        if not typed.strip() or kind is None:
+            return
+        try:
+            amount = float(parse_amounts(pd.Series([typed])).iloc[0])
+            if amount <= 0:
+                raise ValueError("Bitte einen Betrag über null eingeben.")
+            amount = amount if kind == "Einzahlung" else -amount
+            orders = plan_flow(ctx, rec, variant, amount)
+        except ValueError as exc:
+            st.error(str(exc))
+            return
+        st.html(ui.order_table(orders[orders["Aktion"] != "–"], currency))
+        st.caption(
+            "„Danach“ und „Ziel“ beziehen sich auf das Vermögen nach der Zahlung. Bei Verkäufen "
+            "können Steuern anfallen."
+        )
+        if st.button("Zahlung ausgeführt: Portfolio aktualisieren", key="flow_done"):
+            confirm_flow(ctx, orders, amount)
+            fresh_editor()
+            st.rerun()
 
 
 def probability_chart(probs: pd.DataFrame) -> go.Figure:

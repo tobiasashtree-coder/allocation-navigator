@@ -535,6 +535,8 @@ def write_report(config: AppConfig, paths: ProjectPaths, rec: Recommendation) ->
     if rec.trades is not None:
         lines += ["## Umschichtung vom aktuellen Portfolio", ""]
         lines += trades_markdown(rec.trades, config.currency.base)
+    else:
+        lines += ["Aufträge zu deinem Portfolio stehen in der Übersicht und im Monatsbericht.", ""]
     parts = (target.parts.loc[order] * 100).rename(columns=QUADRANT_LABELS)
     parts.index = pd.Index([names.get(a, a) for a in order], name="Klasse")
     probs = pd.DataFrame(rec.probs).rename(

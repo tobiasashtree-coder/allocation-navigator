@@ -74,6 +74,7 @@ class BacktestResult:
     influence: pd.DataFrame = field(default_factory=pd.DataFrame)  # Verlust je Rechenschritt
     level_tests: pd.DataFrame = field(default_factory=pd.DataFrame)  # Stufen mit Placebo
     dispersion: dict[str, float] = field(default_factory=dict)
+    synthetic: dict[str, int] = field(default_factory=dict)  # Klasse: letztes berechnetes Jahr
     profiles: pd.DataFrame = field(default_factory=pd.DataFrame)  # Anlegerprofile (E-116)
 
     def p_value(self, column: str) -> float:
@@ -195,7 +196,12 @@ def run_backtest(
         )
     cash = returns["cash"] if "cash" in returns.columns else pd.Series(0.0, index=returns.index)
     result = BacktestResult(
-        strategies, cash, start, regimes=inputs.regimes, dispersion=inputs.dispersion
+        strategies,
+        cash,
+        dates[0],
+        regimes=inputs.regimes,
+        dispersion=inputs.dispersion,
+        synthetic=inputs.synthetic,
     )
     base_returns = strategies[BASE].returns
     test_start = pd.Timestamp(str(bt.periods.get("test_start", "2008-01")))
@@ -427,6 +433,13 @@ def profiles_display(profiles: pd.DataFrame, period: str, strategy: str = BASE) 
     return out
 
 
+def _synthetic_text(config: AppConfig, result: BacktestResult) -> str:
+    """Welche Klassen bis wann auf berechneten Renditen beruhen, aus den Daten des Laufs."""
+    names = {k: a.name.split(" (")[0] for k, a in config.universe.assets.items()}
+    parts = [f"{names.get(k, k)} bis {year}" for k, year in result.synthetic.items()]
+    return ", ".join(parts) or "keine im Zeitraum"
+
+
 def _profile_lines(config: AppConfig, result: BacktestResult) -> list[str]:
     if result.profiles.empty:
         return []
@@ -563,7 +576,7 @@ def write_report(
         "Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im heutigen, "
         "nachträglich revidierten Stand; sie gelten erst nach ihrer Veröffentlichungsfrist als "
         "bekannt. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, "
-        "lange EUR-Staatsanleihen bis 2009 auf berechneten Renditen, Bitcoin gibt es ab 2010; "
+        "Bitcoin gibt es ab 2010; "
         "dass es heute dazugehört, ist Wissen im Nachhinein (Vergleich: Basis ohne "
         "Bitcoin). Wo Aktien nach Marktgröße verteilt sind (60/40, Weltmarkt, Einfach, Kompakt, "
         "Wachstum, Offensiv), gelten die damaligen Marktgewichte, geschätzt aus sieben "
@@ -572,8 +585,8 @@ def write_report(
         "Schwankung und kann sein Gewicht erhöhen. "
         "Rückgänge sind aus Monatsendwerten gerechnet, innerhalb eines Monats waren sie höher. Wo "
         "Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach "
-        "der Naht. Berechnete Anleiherenditen (EUR-Staatsanleihen bis 2008/2009, "
-        "Unternehmensanleihen bis 1980) laufen den späteren Fonds nur grob gleich: Die Korrelation "
+        f"der Naht. Berechnete Anleiherenditen ({_synthetic_text(config, result)}) laufen den "
+        "späteren Fonds nur grob gleich: Die Korrelation "
         "liegt bei 0,6 bis 0,9 statt der angestrebten 0,95 (Prüfbericht der Daten, „Synthetische "
         "Reihen gegen Fonds“). Die Zeit davor ist deshalb eine Näherung. Der Prüfzeitraum ist "
         "nicht unberührt (Regeln wurden im November 2026 "
@@ -624,7 +637,8 @@ def write_report(
                 & (s.returns.index <= pd.Timestamp(b) + pd.offsets.MonthEnd(0))
             ]
             row[name] = float((1 + r).prod() - 1) * 100 if len(r) else np.nan
-        stress_rows[f"{label} ({a} bis {b})"] = row
+        first = max(pd.Timestamp(a), result.start + pd.offsets.MonthBegin(1))
+        stress_rows[f"{label} ({first:%Y-%m} bis {b})"] = row
     lines += [
         markdown_table(
             pd.DataFrame.from_dict(stress_rows, orient="index").rename_axis("Phase"), "{:+.1f}"
@@ -725,8 +739,20 @@ def load_inputs(config: AppConfig, paths: ProjectPaths, end: pd.Timestamp) -> In
         debt_scores=scores,
         scores=table[["growth", "inflation"]],
         dispersion=dispersion,
+        synthetic=synthetic_years(universe.segment),
         prices=consumer_prices(config, store),
     )
+
+
+def synthetic_years(segment: pd.DataFrame) -> dict[str, int]:
+    """Letztes Jahr je Klasse, dessen Rendite aus Zinsen berechnet ist."""
+    out = {}
+    for asset in segment.columns:
+        used = segment[asset].dropna().astype(str)
+        computed = used[used.str.startswith("synth")]
+        if len(computed):
+            out[str(asset)] = int(computed.index[-1].year)
+    return out
 
 
 PRICE_INDEX = {"EUR": "ea_hicp", "USD": "us_cpi_nsa"}

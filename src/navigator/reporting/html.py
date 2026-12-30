@@ -15,6 +15,10 @@ th{background:#f6f8fa}td.num,th.num{text-align:right;white-space:nowrap}
 blockquote{border-left:4px solid #c9510c;margin:1rem 0;padding:.4rem 1rem;background:#fff6ee}
 .gruen{color:#1a7f37;font-weight:600}.rot{color:#b42318;font-weight:600}.gelb{color:#8a6100}
 code{background:#f3f4f6;padding:0 .25rem}
+@media print{@page{size:A4;margin:15mm}body{max-width:none;margin:0;padding:0;font-size:9.5pt}
+table{display:table;width:100%;font-size:8pt;overflow:visible}thead{display:table-header-group}
+tr,blockquote{break-inside:avoid}h2{break-after:avoid;margin-top:1.2rem}
+th,.gruen,.rot,.gelb{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 """
 _NUMBER = re.compile(r"^[−+-]?[\d.]*\d(,\d+)?( %)?$")
 

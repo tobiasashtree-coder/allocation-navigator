@@ -140,15 +140,20 @@ def _column(path: Path, name: str, known: dict[str, str]) -> list[list[str]] | N
         if len(currencies) != 1:
             raise OwnFileError(f"{path.name}: {name} steht in mehreren Währungen in der Datei")
         return [["Datum", currencies.pop()], *([r[day], r[price]] for r in picked)]
-    for index, cell in enumerate(rows[0]):
-        if not index or not cell.strip():
-            continue
-        title, code = _heading(cell)
-        if name not in (
-            known.get(title.casefold(), ""),
-            known.get(cell.strip().casefold(), ""),
-        ):
-            continue
+    matching = [
+        (index, cell)
+        for index, cell in enumerate(rows[0])
+        if index
+        and cell.strip()
+        and name in (known.get(_heading(cell)[0].casefold()), known.get(cell.strip().casefold()))
+    ]
+    if len(matching) > 1:
+        shown = " und ".join(f"„{cell.strip()}“" for _, cell in matching)
+        raise OwnFileError(
+            f"{path.name}: Zwei Spalten für dieselbe Klasse ({shown}). Bitte eine löschen."
+        )
+    for index, cell in matching:
+        code = _heading(cell)[1]
         if not code:
             raise OwnFileError(
                 f"{path.name}: Die Überschrift „{cell.strip()}“ braucht Klasse und Währung, zum "
@@ -267,6 +272,27 @@ def template(config: AppConfig, last: pd.Timestamp) -> str:
     return "\n".join([head, *(f"{d:%d.%m.%Y}" + ";" * len(names) for d in days)]) + "\n"
 
 
+def parse_day(text: str) -> pd.Timestamp:
+    """Datum in deutscher oder internationaler Schreibweise, auch mit Uhrzeit.
+
+    Schrägstriche gelten nur, wenn die Reihenfolge eindeutig ist (Tag über 12); sonst könnten Tag
+    und Monat unbemerkt vertauscht werden.
+    """
+    cell = re.split(r"[ T]", text.strip())[0]
+    if found := re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", cell):
+        first, second = int(found[1]), int(found[2])
+        if first > 12 >= second:
+            return pd.Timestamp(int(found[3]), second, first)
+        if second > 12 >= first:
+            return pd.Timestamp(int(found[3]), first, second)
+        raise ValueError(f"mehrdeutiges Datum: {text}")
+    if re.fullmatch(r"\d{1,2}\.\d{1,2}\.\d{2}", cell):
+        return pd.Timestamp(pd.to_datetime(cell, format="%d.%m.%y"))
+    if not cell:
+        raise ValueError("leeres Datum")
+    return pd.Timestamp(pd.to_datetime(cell, format="%d.%m.%Y" if "." in cell else "%Y-%m-%d"))
+
+
 def read_own(
     folder: Path, name: str, known: dict[str, str] | None = None
 ) -> tuple[pd.Series, str] | None:
@@ -298,11 +324,20 @@ def read_own(
         if not any(cell.strip() for cell in row):
             continue
         try:
-            cell = row[0].strip()
-            day = pd.to_datetime(cell, format="%d.%m.%Y" if "." in cell else "%Y-%m-%d")
+            day = parse_day(row[0])
+        except ValueError as exc:
+            raise OwnFileError(
+                f"{path.name}, Zeile {number}: „{row[0].strip()}“ ist kein lesbares Datum. "
+                "Erwartet wird Tag.Monat.Jahr, zum Beispiel 30.11.2026, oder 2026-11-30."
+            ) from exc
+        try:
             value = parse_number(row[1])
         except (ValueError, IndexError) as exc:
-            raise OwnFileError(f"{path.name}, Zeile {number}: nicht lesbar") from exc
+            shown = row[1].strip() if len(row) > 1 else ""
+            raise OwnFileError(
+                f"{path.name}, Zeile {number}: „{shown}“ ist kein lesbarer Kurs. Erwartet wird "
+                "eine Zahl, zum Beispiel 101,25."
+            ) from exc
         if value <= 0:
             raise OwnFileError(f"{path.name}, Zeile {number}: Kurse müssen über null liegen")
         values[day] = value

@@ -23,7 +23,7 @@ from navigator.allocation.portfolio import (
 from navigator.allocation.quotas import TOLERANCE, group_bounds, group_totals, quota_problem
 from navigator.config import QUADRANTS, AppConfig
 from navigator.dashboard.data import parse_quotas
-from navigator.monthly import suspicious_file, suspicious_unreadable
+from navigator.orders import suspicious_file, suspicious_unreadable
 from navigator.paths import ProjectPaths
 from navigator.reporting.views import (
     REFERENCE_BACKTEST,

@@ -59,6 +59,7 @@ class Inputs:
     debt_scores: pd.DataFrame = field(default_factory=pd.DataFrame)  # Länder je Monatsende
     scores: pd.DataFrame = field(default_factory=pd.DataFrame)  # A weltweit: growth, inflation
     dispersion: dict[str, float] = field(default_factory=dict)  # üblicher Ausschlag je Ebene
+    synthetic: dict[str, int] = field(default_factory=dict)  # letztes Jahr mit berechneten Renditen
     prices: pd.Series = field(default_factory=pd.Series)  # Verbraucherpreise, nur für den Bericht
 
 

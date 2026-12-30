@@ -287,7 +287,7 @@ def order_table(moves: pd.DataFrame, currency: str) -> str:
         money = f'<span class="num">{thousands(abs(row["Betrag"]))}</span>' if amount else ""
         now, new, goal = (f"{de(row[c] * 100)} %" for c in ("Ist", "Neu", "Ziel"))
         action = str(row["Aktion"])
-        cls = "sell" if action in ("verkaufen", "anlegen") else "buy"
+        cls = "sell" if action in ("verkaufen", "abbauen") else "buy"
         out.append(
             f'<div class="nv-row"><span class="nv-fund">{name}'
             f'<small class="isin">{escape(str(row["ISIN"]))}</small></span>'

@@ -38,8 +38,9 @@ from navigator.allocation.recommend import (
 from navigator.config import AppConfig
 from navigator.data.own import OwnFileError, missing_own, own_or_excluded
 from navigator.data.pipeline import FetchResult, NoConnectionError
-from navigator.data.validate import Suspicious, markdown_table
+from navigator.data.validate import markdown_table
 from navigator.formatting import de, pct
+from navigator.orders import orders_blocked, outdated_values, write_suspicious
 from navigator.paths import ProjectPaths, write_atomic
 from navigator.reporting.html import render_html
 from navigator.reporting.views import (
@@ -57,9 +58,6 @@ from navigator.reporting.views import (
 )
 from navigator.runlog import utc_now, write_run
 from navigator.settings import (
-    implementation_chosen,
-    level_chosen,
-    profile_chosen,
     profile_text,
     read_commercial,
     read_confirmed_prices,
@@ -250,9 +248,8 @@ def run_monthly(
         return "ok"
 
     def step_recommend() -> str:
-        portfolio = read_portfolio(paths.portfolio, config) if paths.portfolio.exists() else None
         rec = load_and_recommend(
-            config, paths, asof, True, portfolio, simulations, ready=ready, keep=True
+            config, paths, asof, True, None, simulations, ready=ready, keep=True
         )
         write_recommend(config, paths, rec)
         view = recommendation_view(rec, config)
@@ -301,41 +298,19 @@ def run_monthly(
     return run
 
 
+COUNTRIES = {
+    "US": "USA",
+    "DE": "Deutschland",
+    "FR": "Frankreich",
+    "IT": "Italien",
+    "JP": "Japan",
+    "GB": "Großbritannien",
+    "CN": "China",
+}
+
+
 class SuspiciousPriceError(RuntimeError):
     """Ein Kurs ist so auffällig, dass ihn erst der Nutzer bestätigen muss (E-163)."""
-
-
-def suspicious_file(paths: ProjectPaths) -> Path:
-    """Auffällige Kurse des letzten Laufs, für die Oberfläche."""
-    return paths.reports / "auffaellige_kurse.json"
-
-
-def write_suspicious(paths: ProjectPaths, found: list[Suspicious]) -> None:
-    """Speichert die auffälligen Kurse des Laufs (auch eine leere Liste)."""
-    paths.reports.mkdir(parents=True, exist_ok=True)
-    write_atomic(suspicious_file(paths), json.dumps([asdict(x) for x in found]))
-
-
-def suspicious_unreadable(paths: ProjectPaths) -> bool:
-    """Ist die Liste der auffälligen Kurse vorhanden, aber beschädigt?"""
-    path = suspicious_file(paths)
-    if not path.exists():
-        return False
-    try:
-        return not all(Suspicious(**x) for x in json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, ValueError, TypeError):
-        return True
-
-
-def open_suspicious(config: AppConfig, paths: ProjectPaths) -> list[Suspicious]:
-    """Auffällige Kurse, die noch niemand bestätigt hat; ausgeschlossene Klassen zählen nicht."""
-    try:
-        rows = json.loads(suspicious_file(paths).read_text(encoding="utf-8"))
-        found = [Suspicious(**x) for x in rows]
-    except (OSError, ValueError, TypeError):
-        return []
-    done = read_confirmed_prices(paths)
-    return [x for x in found if x.key not in done and x.asset not in config.base.exclude]
 
 
 def data_notes(failed: list[FetchResult], stale: list[FetchResult]) -> str:
@@ -430,7 +405,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             "## Empfehlung",
             "",
             "Keine aktuelle Empfehlung vorhanden. Bitte den Lauf wiederholen "
-            "(`navigator monthly`).",
+            "(Knopf „Neue Daten laden“).",
             "",
         ]
     else:
@@ -493,40 +468,16 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         lines += [f"- {n}" for n in view.values["target_notes"][variant]]
         lines += governance_section(view, config, variant)
         lines += ["## Umschichtung", ""]
-        if paths.portfolio.exists() and failed:
-            lines += [
-                f"**Keine Auftragsliste:** Prüfung verletzt ({', '.join(failed)}). Bitte Profil "
-                "und "
-                "Quoten ändern oder den Lauf wiederholen.",
-                "",
-            ]
-        elif paths.portfolio.exists():
+        if paths.portfolio.exists():
             weights = view.tables["targets"][variant]
-            if not (
-                profile_chosen(paths)
-                and implementation_chosen(paths)
-                and level_chosen(config, paths)
-            ):
-                lines += [
-                    "Profil, Umsetzung oder Makro-Einfluss sind noch nicht gewählt; gerechnet "
-                    "ist mit der "
-                    "Voreinstellung. Bitte vor dem Handeln in der Übersicht festlegen.",
-                    "",
-                ]
             try:
                 held = read_portfolio(paths.portfolio, config)
-                if held.stamp is not None:
-                    old = held.stamp.day < stamp
-                    lines += [
-                        f"Stand der Portfoliowerte: {held.stamp.day:%d.%m.%Y}."
-                        + (
-                            " **Älter als der Stichtag:** Bitte vor dem Handeln aktuelle Werte "
-                            "eintragen; die Aufträge unten können falsch sein."
-                            if old
-                            else ""
-                        ),
-                        "",
-                    ]
+                stop = orders_blocked(config, paths, view.values["checks"][variant], view.values)
+                if not stop and (old := outdated_values(held, config, stamp)):
+                    stop = (
+                        f"Keine Auftragsliste: {old} Bitte in der Übersicht unter „Mein Portfolio“ "
+                        "die heutigen Werte eintragen."
+                    )
                 inputs = RecommendInputs.load(inputs_folder(paths))
                 risk = (
                     None
@@ -538,8 +489,13 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                         config,
                     )
                 )
-                plan = trade_plan(held, weights, config, stamp, risk)
-                lines += trades_markdown(plan, currency)
+                if held.stamp is not None:
+                    lines += [f"Stand der Portfoliowerte: {held.stamp.day:%d.%m.%Y}.", ""]
+                if stop:
+                    lines += [f"**{stop}**", ""]
+                else:
+                    plan = trade_plan(held, weights, config, stamp, risk)
+                    lines += trades_markdown(plan, currency)
             except ValueError as exc:
                 lines += [f"**Portfolio nicht lesbar:** {exc}", ""]
         else:
@@ -571,6 +527,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         last = last.rename(
             columns={"score": "Score", "components": "Bestandteile", "phase": "gemessen"}
         )
+        last.index = pd.Index([COUNTRIES.get(str(c), str(c)) for c in last.index])
         lines += ["## Schuldenzyklus", "", markdown_table(last.rename_axis("Land"), "{:.1f}")]
     if run is not None and run.notes.get("debt_warnings"):
         lines += [f"- {w}" for w in run.notes["debt_warnings"].splitlines()] + [""]
@@ -588,8 +545,8 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         ]
         lines += ["## Ablauf", "", markdown_table(pd.DataFrame(rows).set_index("Schritt"))]
     lines += [
-        "Details: `validation_latest.md`, `regime_a_latest.md`, `regime_b_latest.md`, "
-        "`debt_latest.md`, `recommend_latest.md`; interaktiv: `navigator dashboard`.",
+        "Einzelheiten zu Daten, Umfeld, Schuldenzyklus und Rechenweg stehen in der Anwendung auf "
+        "den gleichnamigen Seiten. Drucken oder als PDF speichern: im Browser Strg + P.",
         "",
     ]
     text = "\n".join(lines)

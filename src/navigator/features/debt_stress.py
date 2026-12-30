@@ -183,6 +183,17 @@ def _chain(*parts: pd.Series | None) -> pd.Series:
     return out.sort_index()
 
 
+def _before(recent: pd.Series, history: pd.Series | None) -> pd.Series:
+    """Setzt ``history`` nur vor den Beginn von ``recent`` (E-180).
+
+    Die Referenzdaten (JST) werden im Jahr früher bekannt als die laufenden Reihen. Ohne diese Regel
+    füllten sie jedes Frühjahr kurz das jüngste Jahr und erzeugten einen Sprung.
+    """
+    if history is None or history.empty:
+        return recent
+    return history if recent.empty else _chain(recent, history[history.index < recent.index[0]])
+
+
 def _years(series: pd.Series) -> pd.Series:
     """Lückenloser Jahresindex, damit ``shift`` Jahre zählt."""
     if series.empty:
@@ -236,7 +247,8 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     g = lambda name: _get(data, name)  # noqa: E731
     out: dict[str, pd.Series] = {}
 
-    debt = _chain(g("debt_fm"), g("debt_weo"), g("debt_fred"), g("debt_fpp"), g("jst_debtgdp"))
+    debt = _chain(g("debt_fm"), g("debt_weo"), g("debt_fred"), g("debt_fpp"))
+    debt = _before(debt, g("jst_debtgdp"))
     out["debt_gdp"] = debt
     out["debt_change_5y"] = _change(debt, 5) if not debt.empty else debt
 
@@ -278,8 +290,8 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
         _add(g("net_lending_us"), g("interest_us")),
         _add(g("net_lending_gov"), g("interest_gov")),
         g("primary_balance_fpp"),
-        jst_balance,
     )
+    balance = _before(balance, jst_balance)
     if not balance.empty:
         out["primary_deficit"] = -balance
 
@@ -310,7 +322,7 @@ def component_history(data: dict[str, pd.Series]) -> pd.DataFrame:
     credit = g("credit_private")
     # Eine Methode für die ganze Reihe, dieselbe wie im Referenzpanel (E-180). Die Lücke der BIS ist
     # anders definiert und erscheint später; gemischt entstünden jedes Jahr Sprünge.
-    gap = _chain(None if credit is None else _gap(credit), jst_gap)
+    gap = _before(_chain(None if credit is None else _gap(credit)), jst_gap)
     if gap.empty and g("credit_gap") is not None:
         gap = data["credit_gap"]
     if not gap.empty:

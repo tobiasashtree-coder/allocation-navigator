@@ -15,6 +15,7 @@ from navigator.data.pipeline import FetchResult
 from navigator.monthly import MonthlyRun, Step, data_notes, previous_snapshot, write_monthly_report
 from navigator.paths import ProjectPaths
 from navigator.reporting.views import latest_debt
+from navigator.settings import save_level, save_profile
 
 runner = CliRunner()
 
@@ -67,6 +68,8 @@ def _check_stale_and_portfolio(root: Path, reports: Path) -> None:
     failed = MonthlyRun()
     failed.steps.append(Step("Empfehlung", "Fehler", 0.0, "kaputt"))
     write_portfolio(paths.portfolio, {"cash": 1000.0}, config)
+    save_profile(config, paths, config.base.profile, [], config.base.equity_split)
+    save_level(config, paths, "zurueckhaltend")
     text = write_monthly_report(config, paths, failed).read_text(encoding="utf-8")
     assert "VERALTET" in text and "Handlungsbedarf" in text
     assert archive.read_text(encoding="utf-8") == before

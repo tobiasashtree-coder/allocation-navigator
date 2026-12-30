@@ -110,17 +110,32 @@ def world_orders(
     held: float,
     minimum: float,
     swap_left: float,
+    banned: np.ndarray | None = None,
 ) -> WorldOrders:
     """Übersetzt Änderungen je Region in ausführbare Aufträge (E-179).
 
     Aus einem Weltfonds lässt sich keine einzelne Region verkaufen. Behalten wird so viel vom
     Fonds, wie in keiner Region zu viel ist; den Rest decken direkte Regionenfonds. Kleine
     Unterschiede (unter ``minimum``) bleiben im Weltfonds. ``swap_left`` begrenzt, wie viel
-    zusätzlich nur zwischen den Regionen getauscht wird. Die Aktiensumme ändert sich nicht.
+    zusätzlich nur zwischen den Regionen getauscht wird. Die Aktiensumme ändert sich nicht. Ist eine
+    Region ausgeschlossen (``banned``), wird der Fonds ganz verkauft: Er enthält sie immer.
     """
     regions = mix > 0
+    out_of_fund = banned is not None and bool((banned & regions).any())
+    if banned is not None and out_of_fund:
+        new, open_regions = current + delta, regions & ~banned
+        rest = float(new[banned & regions].sum())
+        if rest > 0:  # was von der ausgeschlossenen Region bliebe, geht in die übrigen
+            share = new[open_regions].sum()
+            weights = new[open_regions] / share if share > 0 else 1.0 / max(1, open_regions.sum())
+            new[banned & regions] = 0.0
+            new[open_regions] += rest * weights
+            delta = new - current
+        swap_left = float("inf")
 
     def keep(weights: np.ndarray) -> float:
+        if out_of_fund:
+            return 0.0
         return float(max(0.0, min(held, float(np.min(weights[regions] / mix[regions])))))
 
     direct = np.where(regions, np.maximum(current - held * mix, 0.0), current)
@@ -133,7 +148,9 @@ def world_orders(
         out[regions] = (new - kept * mix - direct)[regions]
         fund = kept - held
         small = regions & (np.abs(out) < minimum - 1e-12)
-        if held + fund + float(out[small].sum()) < 1e-9:  # der Fonds wird ganz verkauft
+        if (
+            out_of_fund or held + fund + float(out[small].sum()) < 1e-9
+        ):  # der Fonds wird ganz verkauft
             small[:] = False
         fund += float(out[small].sum())
         out[small] = 0.0

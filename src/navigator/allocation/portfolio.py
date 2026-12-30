@@ -428,9 +428,11 @@ def trade_plan(
     # Umschlaggrenze aktiv? Vergleich mit dem unbeschränkten Schritt.
     full = rebalance_core(cur, tgt, caps, band, 0.0, is_cash)
     names = {k: a.name for k, a in config.universe.assets.items()} | {WORLD: WORLD_NAME}
-    up = np.where(is_cash, "aufbauen", "kaufen")
-    down = np.where(is_cash, "anlegen", "verkaufen")
-    capped = not np.allclose(full, unbounded, atol=1e-9)
+    up = np.where(is_cash, "aufstocken", "kaufen")
+    down = np.where(is_cash, "abbauen", "verkaufen")
+    # Nur wenn danach noch etwas zu handeln bleibt, bremst die Grenze wirklich
+    remaining = float(np.abs(tgt - new).max())
+    capped = not np.allclose(full, unbounded, atol=1e-9) and remaining >= band - 1e-9
     region_names, region_cur = list(assets), cur
     largest = float(np.abs(tgt - cur).max())
     split_world = portfolio.world > 5e-5 and WORLD not in assets
@@ -446,6 +448,7 @@ def trade_plan(
             portfolio.world,
             minimum,
             free,
+            banned,
         )
         assets = [WORLD, *assets]
         cur = np.append(orders.fund[0], orders.current)

@@ -360,7 +360,7 @@ def recommend(
         Path | None,
         typer.Option(
             "--portfolio",
-            help="CSV mit Klasse und Betrag oder Gewicht (Standard: portfolio.csv, falls da)",
+            help="CSV mit Klasse und Betrag oder Gewicht; ohne Angabe keine Aufträge",
         ),
     ] = None,
     simulations: Annotated[
@@ -374,19 +374,26 @@ def recommend(
     from navigator.allocation.portfolio import read_portfolio
     from navigator.allocation.recommend import load_and_recommend, variant_label, write_report
     from navigator.formatting import pct, pp
+    from navigator.orders import orders_blocked, outdated_values
     from navigator.reporting.views import recommendation_view, snapshot_path
 
     config, paths = _setup(root, demo)
     stamp = parse_date(asof)
-    source = portfolio or (paths.portfolio if paths.portfolio.exists() else None)
     try:
-        current = None if source is None else read_portfolio(source, config)
+        current = None if portfolio is None else read_portfolio(portfolio, config)
     except ValueError as exc:
         _fail(str(exc))
     try:
         rec = load_and_recommend(config, paths, stamp, overlay, current, simulations, keep=True)
     except ValueError as exc:
         _fail(str(exc))
+    stop = ""
+    if current is not None:
+        checks = rec.variants[rec.main].target.checks
+        stop = orders_blocked(config, paths, checks, need_choice=False)
+        stop = stop or outdated_values(current, config, rec.asof)
+        if stop:
+            rec.trades = None
     md, csv = write_report(config, paths, rec)
     recommendation_view(rec, config).save(snapshot_path(paths.reports, "recommend"))
     variant = rec.variants[rec.main]
@@ -406,6 +413,8 @@ def recommend(
     )
     for note in variant.target.notes:
         typer.echo(f"Hinweis: {note}")
+    if stop:
+        typer.echo(stop)
     if rec.trades is not None:
         typer.echo(rec.trades.message)
     typer.echo(f"Bericht: {md}; Zielgewichte: {csv}")
