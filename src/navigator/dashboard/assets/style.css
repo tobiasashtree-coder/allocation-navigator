@@ -133,3 +133,4 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
  .nv-cmp.nv-text tbody td::before{flex:0 0 6.5rem}}
 .nv-fund,.nv-name{overflow-wrap:break-word;hyphens:auto;min-width:0}
 [data-testid="stButtonGroup"]>div{flex-wrap:wrap}
+[data-testid="stTabs"] [role="tab"] p{font-size:1.04rem;font-weight:600}

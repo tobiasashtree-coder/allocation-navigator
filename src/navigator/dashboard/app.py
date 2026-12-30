@@ -91,7 +91,6 @@ from navigator.dashboard.data import (
     save_portfolio,
     scenario,
     stale_values,
-    target_loss,
     todays_losses,
 )
 from navigator.dashboard.ui import AQUA, BLUE, GREY, INK, ORANGE, QUADRANT_COLORS, YELLOW
@@ -149,6 +148,7 @@ from navigator.reporting.views import (
     macro_advice,
     profile_statistics_table,
     shown_phases,
+    snapshot_path,
     split_returns,
     strength_text,
     tested_with,
@@ -436,123 +436,131 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     if not v.get("scenario") and not chosen_all:
         ask_choices(ctx, rec)
     stop = orders_blocked(ctx.config, ctx.paths, v["checks"][variant], v)
-    if (
-        chosen_all
-        and not v.get("scenario")
-        and (
-            text := fit_warning(
-                ctx, ctx.config.base.profile, own_loss=target_loss(ctx, rec, variant)
-            )
-        )
-    ):
+    if chosen_all and not v.get("scenario") and (text := fit_warning(ctx, ctx.config.base.profile)):
         st.warning(f"{text} Unter „Mein Profil“ kannst du Profil oder Angaben ändern.")
-    if not v.get("scenario"):
-        section_portfolio(ctx, rec, variant, currency, stop)
-    left, right = st.columns([1.35, 1], gap="large")
-    with left:
-        ui.hero(
-            (f"{mandate}: " if (mandate := active_name(ctx.paths)) else "")
-            + f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {v['profile_text']}",
-            headline(rec, variant, ctx.config),
-            str(v["situations"][variant]),
-            evidence_text(ctx.view("backtest"), ctx.config, variant)
-            + (
-                ""
-                if currency == ctx.config.currency.base
-                else f" Der Backtest wurde in {ctx.config.currency.base} gerechnet."
-            ),
-        )
-        chosen = level_choice(ctx, rec, variant)
-    with right:
-        points = {"a": variant_probabilities(rec, variant if "@" in variant else "ab")}
-        if "b" in rec.tables["probs"].columns:
-            points["b"] = rec.tables["probs"]["b"]
-        st.html(ui.quadrant_map(points, METHOD_NAMES))
-    if variant.endswith("+overlay") and not debt_measured(ctx):
-        st.warning(
-            "Für den Schuldenzyklus liegen zurzeit keine aktuellen Messwerte vor. Die Verschiebung "
-            "beruht allein auf der manuellen Einschätzung in config/debt_cycle.yaml."
-        )
-    if not chosen:
+    name = f"{mandate}: " if (mandate := active_name(ctx.paths)) else ""
+    if v["notes"]:
+        st.warning("**Daten nicht vollständig aktuell.** " + " ".join(v["notes"]))
+    st.html(
+        f'<p class="nv-date">{escape(name)}Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil '
+        f"{escape(str(v['profile_text']))}: <strong>"
+        f"{escape(headline(rec, variant, ctx.config))}</strong></p>"
+    )
+    if variant != str(ctx.config.base.outputs["main_variant"]):
         st.info(
             f"Angezeigt wird die Variante „{variant_label(variant)}“ aus den "
             "Experteneinstellungen, nicht die Hauptempfehlung."
         )
-    if v["notes"]:
-        st.warning("**Daten nicht vollständig aktuell.** " + " ".join(v["notes"]))
-    failed = [k for k, ok in v["checks"][variant].items() if not ok]
-    ui.facts(
-        {
-            "Aktienanteil": pct(group_share(ctx, rec, variant, "Aktien")),
-            **(
-                {}
-                if variant == BASE_ONLY
-                else {"Anders verteilt als die Basis": pct(v["active_share"][variant])}
-            ),
-            **(
-                {}
-                if variant.partition("+")[0] in (BASE_ONLY, "a", "b")
-                else {
-                    "Stärke der Anpassung" if "@" in variant else "Einigkeit der Methoden": pct(
-                        v["strength"][variant], 0
-                    )
-                }
-            ),
-            "Geschätzte Schwankung pro Jahr": pct(v["volatility"][variant]),
-            "Prüfungen": "eingehalten" if not failed else "VERLETZT: " + ", ".join(failed),
-        }
+    todo, target, reason = st.tabs(
+        ["Was ist zu tun?", "Empfohlene Gewichtung", "Lage und Backtest"],
+        key="overview_tab",
+        on_change="rerun",  # die Auswahl bleibt, wenn sich darüber etwas ändert
     )
+    with todo:
+        if v.get("scenario"):
+            st.info("Zu einem Szenario gibt es keine Aufträge.")
+        else:
+            section_portfolio(ctx, rec, variant, currency, stop)
+    with target:
+        failed = [k for k, ok in v["checks"][variant].items() if not ok]
+        ui.facts(
+            {
+                "Aktienanteil": pct(group_share(ctx, rec, variant, "Aktien")),
+                **(
+                    {}
+                    if variant == BASE_ONLY
+                    else {"Anders verteilt als die Basis": pct(v["active_share"][variant])}
+                ),
+                **(
+                    {}
+                    if variant.partition("+")[0] in (BASE_ONLY, "a", "b")
+                    else {
+                        "Stärke der Anpassung" if "@" in variant else "Einigkeit der Methoden": pct(
+                            v["strength"][variant], 0
+                        )
+                    }
+                ),
+                "Geschätzte Schwankung pro Jahr": pct(v["volatility"][variant]),
+                "Prüfungen": "eingehalten" if not failed else "VERLETZT: " + ", ".join(failed),
+            }
+        )
 
-    st.markdown("### Empfohlene Gewichtung")
-    typed = st.text_input(
-        f"Anlagebetrag in {currency} (optional)",
-        placeholder="zum Beispiel 250.000",
-        width=340,
-    )
-    amount = None
-    try:
-        amount = float(parse_amounts(pd.Series([typed])).iloc[0]) or None
-    except ValueError as exc:
-        st.error(str(exc))
-    if amount:
-        st.caption(f"Gerechnet mit {ui.thousands(amount, 2)} {currency}.")
-    funds, cost = funds_table(ctx, rec, variant)
-    groups = {k: a.group for k, a in ctx.config.universe.assets.items()}
-    weights = bundle_table(allocation_table(rec, variant, amount), ctx.config)
-    plain = variant == BASE_ONLY
-    st.html(ui.weights_table(weights, groups | {WORLD: "Aktien"}, currency, plain))
-    st.caption(
-        (
-            ""
-            if plain
-            else "Ampel: grün = mindestens 1 Prozentpunkt über der Basis, rot = mindestens 1 "
-            "darunter, "
-            "Pfeil = Veränderung zum Vormonat. "
+        typed = st.text_input(
+            f"Anlagebetrag in {currency} (optional)",
+            placeholder="zum Beispiel 250.000",
+            width=340,
         )
-        + "Summen und Abweichungen sind einzeln gerundet und "
-        "können "
-        "deshalb um 0,1 abweichen. Das Tool setzt eine Methode um; es ist keine "
-        "Anlageberatung."
-    )
-    with st.expander("Womit umsetzen? Ein Beispiel je Klasse"):
-        st.write(
-            "Ein in Deutschland handelbares Produkt je Klasse, wo möglich thesaurierend. Beispiele "
-            "und keine Empfehlung: Kosten, Handelbarkeit und Steuern vor dem Kauf selbst prüfen."
+        amount = None
+        try:
+            amount = float(parse_amounts(pd.Series([typed])).iloc[0]) or None
+        except ValueError as exc:
+            st.error(str(exc))
+        if amount:
+            st.caption(f"Gerechnet mit {ui.thousands(amount, 2)} {currency}.")
+        funds, cost = funds_table(ctx, rec, variant)
+        groups = {k: a.group for k, a in ctx.config.universe.assets.items()}
+        weights = bundle_table(allocation_table(rec, variant, amount), ctx.config)
+        plain = variant == BASE_ONLY
+        st.html(ui.weights_table(weights, groups | {WORLD: "Aktien"}, currency, plain))
+        st.caption(
+            (
+                ""
+                if plain
+                else "Ampel: grün = mindestens 1 Prozentpunkt über der Basis, rot = mindestens 1 "
+                "darunter, "
+                "Pfeil = Veränderung zum Vormonat. "
+            )
+            + "Summen und Abweichungen sind einzeln gerundet und "
+            "können "
+            "deshalb um 0,1 abweichen. Das Tool setzt eine Methode um; es ist keine "
+            "Anlageberatung."
         )
-        show(funds, {"Ziel %": 1}, wrap=True)
-        if currency != "EUR":
+        with st.expander("Womit umsetzen? Ein Beispiel je Klasse"):
+            st.write(
+                "Ein in Deutschland handelbares Produkt je Klasse, wo möglich thesaurierend. "
+                "Beispiele und keine Empfehlung: Kosten, Handelbarkeit und Steuern vor dem Kauf "
+                "selbst prüfen."
+            )
+            show(funds, {"Ziel %": 1}, wrap=True)
+            if currency != "EUR":
+                st.warning(
+                    f"Die Beispiele passen zu EUR als Basiswährung. Für {currency} brauchst du bei "
+                    f"abgesicherten Anleihen eine Anteilsklasse, die gegen {currency} absichert."
+                )
+            if cost is not None:
+                st.caption(
+                    f"Laufende Kosten dieser Mischung grob {de(cost, 2)} % pro Jahr (Angaben vom "
+                    "29.12.2026). Im Backtest sind Fondskosten nur enthalten, wo echte Fonds als "
+                    "Datenreihe dienen."
+                )
+        for note in v["target_notes"][variant]:
+            st.info(note)
+    with reason:
+        left, right = st.columns([1.35, 1], gap="large")
+        with left:
+            ui.hero(
+                "",
+                headline(rec, variant, ctx.config),
+                str(v["situations"][variant]),
+                evidence_text(ctx.view("backtest"), ctx.config, variant)
+                + (
+                    ""
+                    if currency == ctx.config.currency.base
+                    else f" Der Backtest wurde in {ctx.config.currency.base} gerechnet."
+                ),
+            )
+            level_choice(ctx, rec, variant)
+        with right:
+            points = {"a": variant_probabilities(rec, variant if "@" in variant else "ab")}
+            if "b" in rec.tables["probs"].columns:
+                points["b"] = rec.tables["probs"]["b"]
+            st.html(ui.quadrant_map(points, METHOD_NAMES))
+        if variant.endswith("+overlay") and not debt_measured(ctx):
             st.warning(
-                f"Die Beispiele passen zu EUR als Basiswährung. Für {currency} brauchst du bei "
-                f"abgesicherten Anleihen eine Anteilsklasse, die gegen {currency} absichert."
+                "Für den Schuldenzyklus liegen zurzeit keine aktuellen Messwerte vor. Die "
+                "Verschiebung beruht allein auf der manuellen Einschätzung in "
+                "config/debt_cycle.yaml."
             )
-        if cost is not None:
-            st.caption(
-                f"Laufende Kosten dieser Mischung grob {de(cost, 2)} % pro Jahr (Angaben vom "
-                "29.12.2026). Im Backtest sind Fondskosten nur enthalten, wo echte Fonds als "
-                "Datenreihe dienen."
-            )
-    for note in v["target_notes"][variant]:
-        st.info(note)
 
 
 IMPLEMENTATION_TEXT = {
@@ -679,14 +687,12 @@ def fit_warning(
     profile: str,
     split: str | None = None,
     exclude: list[str] | None = None,
-    own_loss: float = 0.0,
 ) -> str:
     """Warnung, wenn ein Profil die eigenen Angaben zu Rückgang oder Dauer überschreitet (E-208)."""
     history = profile_statistics_table(ctx.view("backtest"))
     if history.empty:
         return ""
     today = todays_losses(ctx, split, exclude)
-    today[profile] = max(own_loss, today.get(profile, 0.0))
     return ui.nbsp(over_limit(ctx.config, history, profile, read_answers(ctx.paths), today))
 
 
@@ -776,11 +782,11 @@ LEVEL_TEXT = {
 }
 
 
-def level_choice(ctx: Context, rec: View, variant: str) -> bool:
-    """Auswahl des Makro-Einflusses; ``False``, wenn eine andere Variante angezeigt wird."""
+def level_choice(ctx: Context, rec: View, variant: str) -> None:
+    """Auswahl des Makro-Einflusses; entfällt, wenn eine andere Variante angezeigt wird."""
     main = str(ctx.config.base.outputs["main_variant"])
     if variant != main:
-        return False
+        return
     known = level_labels(ctx.config)
     current = next(k for k in known if level_variant(ctx.config, k) == main)
     st.html("<div style='height:.6rem'></div>")
@@ -804,7 +810,6 @@ def level_choice(ctx: Context, rec: View, variant: str) -> bool:
     if choice is not None and choice != current:
         choose_level(ctx, str(choice))
         st.rerun()
-    return True
 
 
 def ask_fresh_values(ctx: Context, rec: View, stale: StaleValues) -> None:
@@ -906,7 +911,6 @@ def fresh_editor() -> None:
 
 def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop: str = "") -> None:
     """Handlungsbedarf zum eigenen Portfolio und Eingabe des Portfolios."""
-    st.markdown("### Was ist zu tun?")
     frame, error = portfolio_frame(ctx)
     exists = ctx.paths.portfolio.exists()
     if error:
@@ -933,12 +937,12 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
                     else " Die Käufe dafür stehen in der Liste."
                 )
             )
-        if plan.risk is not None and plan.risk.too_high:
-            st.error(f"**Dein Bestand ist deutlich riskanter als dein Ziel.** {plan.risk.text}")
+        if plan.risk is not None and plan.risky:
+            st.error(f"**{plan.risk.headline}.** {plan.risk.text}")
         choose_transition(ctx, rec, plan)
         box = st.warning if plan.urgent else st.info if plan.needed else st.success
         box(ui.nbsp(plan.message))
-        if plan.risk is not None and not plan.risk.too_high:
+        if plan.risk is not None and not plan.risky:
             st.caption(plan.risk.text)
         for note in plan.notes:
             if not note.startswith("In Schritten"):  # steht schon bei der Auswahl darüber
@@ -1010,7 +1014,10 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
         section_flow(ctx, rec, variant, currency, plan.needed)
     # Eigener Zustand: Sonst klappt das Feld nach jeder Eingabe wieder zu.
     with st.expander(
-        "Mein Portfolio", expanded=error is not None, key="portfolio_box", on_change="rerun"
+        "Mein Portfolio",
+        expanded=error is not None or not exists,
+        key="portfolio_box",
+        on_change="rerun",
     ):
         st.caption(
             stand_text(ctx)
@@ -1331,7 +1338,8 @@ def base_steps(ctx: Context, rec: View, asset: str) -> str:
     if stages["Profil"].sub(stages["Risikoparität"]).abs().max() >= 5e-5:
         reasons = []
         if base.equity_split != "risiko":
-            reasons.append("Aktien nach Marktgröße")
+            stock = ctx.config.universe.assets[asset].group == "Aktien"
+            reasons.append("Aktien nach Marktgröße" if stock else "ohne Änderung")
         if profile.equity or profile.cash:
             reasons.append(f"Profil {profile.label}: {profile.text}")
         parts.append(f"dann {' und '.join(reasons)}: {pct(float(row['Profil']))}")
@@ -1339,7 +1347,7 @@ def base_steps(ctx: Context, rec: View, asset: str) -> str:
         parts.append(f"nach dem Zusammenlegen: {pct(float(row['Umsetzung']))}")
     if stages["Quoten"].sub(stages["Umsetzung"]).abs().max() >= 5e-5:
         parts.append(f"nach deinen Quoten: {pct(float(row['Quoten']))}")
-    return "; ".join(parts) + "."
+    return "; ".join(p for p in parts if not p.startswith("dann ohne Änderung:")) + "."
 
 
 def derivation_steps(
@@ -1423,7 +1431,8 @@ def base_notes(ctx: Context, rec: View) -> None:
         )
         st.markdown(
             "- **Doppelt eingeplant:** Diese Anlagen helfen in zwei Umfeldern und bekommen deshalb "
-            "mehr: "
+            "zwei Risikoanteile, nach demselben Grundsatz wie im Vorbild von Bridgewater, das zum "
+            "Beispiel Rohstoffe zwei Umfeldern zuordnet: "
             + ", ".join(f"{names[a]} ({pct(float(base[a]))})" for a in top)
             + "."
             + doubles
@@ -2061,7 +2070,8 @@ def page_profile(ctx: Context, rec: View | None) -> None:
             f"{de(FUND_COSTS * 100, 2)} % Fondskosten. „Möglicher Rückgang“ ist der größere von "
             "zwei Werten: der größte Rückgang im Rückblick, in dem sich die Gewichte mit der Zeit "
             "änderten, erhöht um ein Viertel; oder der größte Rückgang, den die heutigen Gewichte "
-            "deiner Umsetzung über die ganze Zeit gehabt hätten. Mit ihm vergleicht das Tool deine "
+            "deiner Umsetzung über die ganze Zeit gehabt hätten, bei deinem Profil samt der Fonds, "
+            "die du behalten darfst. Mit ihm vergleicht das Tool deine "
             "Grenze. Alle Rückgänge sind aus "
             "Monatsendwerten gerechnet; innerhalb eines Monats kann es tiefer gehen. Das ist "
             "keine Prüfung, ob eine Anlage für dich geeignet ist."
@@ -2185,7 +2195,8 @@ def page_track(ctx: Context) -> None:
         figure.update_layout(
             height=300, margin={"l": 10, "r": 10, "t": 30, "b": 10}, title="Wert von 100 am Anfang"
         )
-        figure.update_xaxes(tickformat="%m/%Y")
+        months = (result.end - result.start).days / 30.4
+        figure.update_xaxes(tickformat="%m/%Y", dtick=f"M{max(1, round(months / 10))}")
         st.plotly_chart(figure, width="stretch", config={"displayModeBar": False})
         st.caption(HOW)
     entries = [] if problem else read_track(ctx.paths.track)
@@ -2439,6 +2450,16 @@ def main() -> None:
 
 def empty_state(ctx: Context) -> None:
     """Noch kein Ergebnis: sagt, was als Nächstes zu tun ist."""
+    if snapshot_path(ctx.paths.reports, "recommend").exists():
+        ui.hero(
+            "Ergebnis nicht lesbar",
+            "Bitte die Daten neu laden",
+            "Die Datei mit deiner letzten Empfehlung ist beschädigt. Portfolio, Profil und Verlauf "
+            "sind nicht betroffen. Ein neuer Lauf stellt das Ergebnis wieder her.",
+            "",
+        )
+        start_button(ctx, "monthly", START, "run_monthly_broken", primary=True)
+        return
     ui.hero(
         "Noch keine Empfehlung",
         "Lade die Daten für deine erste Empfehlung",

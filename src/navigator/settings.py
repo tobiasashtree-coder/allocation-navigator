@@ -273,6 +273,12 @@ def read_answers(paths: ProjectPaths) -> Answers | None:
     return out if sensible and re.fullmatch(r"\d{4}-\d{2}-\d{2}", out.day) else None
 
 
+def loss_limit(paths: ProjectPaths) -> float | None:
+    """Rückgang, den der Anleger aushält (Anteil), oder ``None`` ohne Angabe."""
+    answers = read_answers(paths)
+    return None if answers is None else answers.loss / 100.0
+
+
 def save_answers(paths: ProjectPaths, answers: Answers) -> None:
     """Speichert die Antworten auf die Profilfragen."""
     _write(

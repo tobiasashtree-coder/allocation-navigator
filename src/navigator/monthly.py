@@ -64,6 +64,7 @@ from navigator.reporting.views import (
 from navigator.runlog import utc_now, write_run
 from navigator.settings import (
     apply_settings,
+    loss_limit,
     profile_text,
     read_answers,
     read_commercial,
@@ -321,6 +322,10 @@ def run_monthly(
         backtest_view(result, config).save(snapshot_path(paths.reports, "backtest"))
         return f"Placebo-p-Wert {de(result.placebo_p, 3)}"
 
+    def write_report() -> str:
+        write_monthly_report(config, paths, run)
+        return "geschrieben"
+
     if not run.run("Datenabruf", step_update):
         # ohne frische Daten keine Aussage: übrige Schritte entfallen (Regel 10)
         for name in ("Validierung", "Regime", "Schuldenzyklus", "Empfehlung"):
@@ -332,7 +337,7 @@ def run_monthly(
         run.run("Empfehlung", step_recommend, needs=["Regime"])
         if with_backtest:
             run.run("Backtest", step_backtest, needs=["Regime"])
-    run.run("Monatsbericht", lambda: str(write_monthly_report(config, paths, run)))
+    run.run("Monatsbericht", lambda: write_report())
     if others:
         run.run("Weitere Mandate", step_others, needs=["Empfehlung"])
     write_run(
@@ -607,6 +612,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                         weights,
                         inputs.returns[inputs.returns.index <= stamp],
                         config,
+                        loss_limit(paths),
                     )
                 )
                 own_loss = 0.0 if risk is None else risk.target_loss

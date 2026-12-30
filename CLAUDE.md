@@ -63,6 +63,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Quoten, gemeinsame Auftragsliste, Notreserve, Vergleich zum Zuschnitt der Körbe.
 - Fertig: **Befunde der siebzehnten Prüfung** (30.12.2026, E-207 bis E-212): Lücken in Makroreihen,
   eigene Verlustgrenze, „Kompakt“ behält Verwandtes, „Mein Verlauf“ und Gesamtsicht der Mandate.
+- Fertig: **Befunde der achtzehnten Prüfung** (30.12.2026, E-213 bis E-217): wenige Aufträge je
+  Zahlung, Bestand gegen eigene Verlustgrenze, Übersicht in Reitern, Begründung der Körbe.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.

@@ -94,7 +94,7 @@ def test_rebalance_never_moves_away_from_target_and_keeps_turnover_limit() -> No
 def test_trade_plan_amounts_and_action(config: AppConfig) -> None:
     target = pd.Series({"equity_us": 0.5, "gold": 0.5})
     plan = trade_plan(portfolio_from_values({"cash": 10_000.0}), target, config, ASOF)
-    assert plan.needed and "Handlungsbedarf" in plan.message and "31.12.2026" in plan.message
+    assert plan.needed and "Handlungsbedarf" in plan.message and "Verkäufe" not in plan.message
     assert plan.table.loc["gold", "Betrag"] == pytest.approx(5_000)  # Cash zählt nicht als Umschlag
     assert plan.table["Betrag"].sum() == pytest.approx(0.0)
     close = portfolio_from_values({"equity_us": 5_050.0, "gold": 4_950.0})

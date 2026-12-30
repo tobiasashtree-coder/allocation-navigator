@@ -365,6 +365,16 @@ E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`pri
 | E-211 | Gesamtsicht über alle Mandate: Summe, Anteile, Rendite, gemeinsame Aufteilung, druckbarer Gesamtbericht. Mandate in anderer Währung zählen nicht zur Summe und werden genannt. | Umrechnen. | Ohne Umrechnung bleibt die Summe nachprüfbar. |
 | E-212 | Gespeicherte Vorgaben, die das Programm nicht anwenden kann (Quoten, Ausschlüsse, Profil, Umsetzung), werden gemeldet und sperren Aufträge. Ohne Portfolio steht „Was ist zu tun?“ auch oben. Hinweise zu später korrigierten US-Daten, zur 2-Punkte-Regel und zu offenen Startfragen ergänzt. | – | Kleinere Befunde. |
 
+### 30.12.2026: Befunde einer achtzehnten unabhängigen Prüfung
+
+| Nr. | Entscheidung | Alternative | Grund |
+| --- | --- | --- | --- |
+| E-213 | Zahlungen ergeben keine Aufträge unter der Mindestgröße (`min_trade_pp`, 0,5 % des Vermögens), außer es bleibt nur einer. Der Betrag geht an die übrigen Positionen; sie dürfen ihr Ziel dafür um höchstens einen Mindestauftrag überschreiten. Quoten und Ausschlüsse haben Vorrang. | Anteilig auf alle (E-185). | 200 € ergaben sieben Käufe ab 2,56 €. |
+| E-214 | Die Warnung zum Bestand prüft auch den größten Rückgang (ein Viertel und mindestens drei Punkte über dem Ziel) und die eigene Verlustgrenze. Nahe am Ziel warnt nur das Profil. „Mein Profil“ und Übersicht rechnen mit demselben möglichen Rückgang samt behaltener Fonds. | Nur Schwankung (E-178). | Ein Bestand mit 30 % Rückgang blieb nach einem Teilschritt ohne Warnung. |
+| E-215 | **Klassen in zwei Körben bleiben, wie die Spezifikation es vorgibt.** Eine Anlage, die in zwei Umfeldern hilft, trägt in beiden Risiko. Das folgt dem Grundsatz des Vorbilds: Bridgewaters All Weather ordnet Rohstoffe, Schwellenländeranleihen und inflationsindexierte Anleihen ebenfalls je zwei Umfeldern zu (nach Sekundärquellen). Aktien Schwellenländer, High Yield, Gold und Infrastruktur sind die Auswahl der Spezifikation. Der Vergleich mit hälftigem Budget steht in jedem Backtest (E-202). Eine Änderung entscheidet Tobias; er wurde am 30.12.2026 gefragt. | Hälftiges Budget je Korb. | Der Rückblick unterscheidet beide Fassungen kaum (Sharpe 0,90 und 0,88) und taugt nicht als Grund; nach Rendite zu wählen wäre Anpassung an die Historie. |
+| E-216 | Übersicht in drei Reitern: „Was ist zu tun?“, „Empfohlene Gewichtung“, „Lage und Backtest“. | Alles untereinander. | Die Seite war mit Portfolio über 4.000 Pixel lang. |
+| E-217 | Kleineres: beschädigte Renditen sperren Aufträge, ein beschädigtes Ergebnis wird so genannt, keine Pfade im Monatsbericht, passende Sätze ohne Verkäufe und zur Herkunft der Basis, Monatsachse im Verlauf, Video zeigt Ausschlüsse, Zahlungen und Verlauf. | – | Kleinere Befunde. |
+
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
 (0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt

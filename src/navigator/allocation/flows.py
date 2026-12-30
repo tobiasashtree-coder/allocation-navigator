@@ -2,9 +2,10 @@
 
 Eine Auszahlung (zum Beispiel die Ausschüttung einer Stiftung) wird aus dem finanziert, was nach
 der Auszahlung über dem Ziel läge; eine Einzahlung fließt in das, was darunter läge. Dadurch nähert
-sich jede Position ihrem Ziel oder bleibt stehen. Weil nichts zusätzlich getauscht wird, zählt die
-Umschlaggrenze hier nicht. Ausschlüsse und verletzte Quoten kommen zuerst, und keine Zahlung
-verschlimmert eine Quote, solange sich das vermeiden lässt (E-200).
+sich jede Position ihrem Ziel oder bleibt stehen; nur um Kleinstaufträge zu vermeiden, darf sie es
+um höchstens einen Mindestauftrag überschreiten (E-213). Weil nichts zusätzlich getauscht wird,
+zählt die Umschlaggrenze hier nicht. Ausschlüsse und verletzte Quoten kommen zuerst, und keine
+Zahlung verschlimmert eine Quote, solange sich das vermeiden lässt (E-200).
 """
 
 from __future__ import annotations
@@ -82,8 +83,72 @@ def flow_orders(
     goal = goal.reindex(index).fillna(0.0)
     gap = goal / goal.sum() * after - held  # positiv: danach unter dem Ziel
     room = (gap if amount > 0 else -gap).clip(lower=0.0).to_numpy(dtype=float)
-    change = pd.Series(_distribute(held, room, amount, portfolio.total, config), index=index)
+    values = _fewer_orders(held, room, amount, portfolio.total, config)
+    change = pd.Series(values, index=index)
     return _table(change, held, goal, portfolio.total, after, config)
+
+
+def _quota_gap(weights: np.ndarray, groups: np.ndarray, config: AppConfig) -> float:
+    """Summe aller Abstände zu verletzten Quoten."""
+    gap = 0.0
+    for name, (low, high) in group_bounds(config).items():
+        now = float(weights[groups == name].sum())
+        gap += max(0.0, now - high) + max(0.0, low - now)
+    return gap
+
+
+def _fewer_orders(
+    held: pd.Series, room: np.ndarray, amount: float, total: float, config: AppConfig
+) -> np.ndarray:
+    """Lässt Aufträge unter der Mindestgröße weg (E-213), das Kleinste zuerst.
+
+    Mindestgröße ist wie bei der Umschichtung ``min_trade_pp`` des Vermögens. Der Betrag geht an die
+    übrigen Positionen. Reicht deren Abstand zum Ziel nicht, dürfen sie es um höchstens einen
+    Mindestauftrag überschreiten. Ein kleiner Auftrag bleibt, wenn sonst eine Quote weiter verletzt
+    würde oder er eine ausgeschlossene Anlage verkauft.
+    """
+    after = total + amount
+    minimum = float(config.base.outputs["target_weights"].get("min_trade_pp", 0.0)) / 100 * after
+    kinds, banned = _groups(held, config), _banned(held, config)
+    capped = np.array([str(a) in config.base.constraints.get("max_weight", {}) for a in held.index])
+    now = held.to_numpy(dtype=float)
+    best = _distribute(held, room, amount, total, config)
+    keep, gone = banned.copy(), np.zeros(len(room), dtype=bool)
+    while True:
+        size = np.abs(best)
+        small = (size > CENT) & (size < minimum - CENT) & ~keep
+        if not small.any() or int((size > CENT).sum()) < 2:
+            return best
+        pick = int(np.flatnonzero(small)[np.argmin(size[small])])
+        gone[pick] = True
+        less = np.where(gone, 0.0, room)
+        missing = abs(amount) - float(less.sum())
+        if missing > 0:
+            more = np.where((less > 0) & ~banned & ~capped, minimum, 0.0)
+            if amount < 0:
+                more = np.minimum(more, np.maximum(now - less, 0.0))
+            if more.sum() >= missing:
+                less, missing = less + more * missing / more.sum(), 0.0
+        if missing <= 1e-9:
+            trial = _distribute(held, less, amount, total, config)
+            gap = _quota_gap((now + trial) / after, kinds, config)
+            if gap <= _quota_gap((now + best) / after, kinds, config) + 1e-9:
+                best = trial
+                continue
+        gone[pick], keep[pick] = False, True
+
+
+def _groups(held: pd.Series, config: AppConfig) -> np.ndarray:
+    """Gruppe je Position; der Weltfonds zählt zu den Aktien."""
+    kinds = {k: a.group for k, a in config.universe.assets.items()} | {WORLD: "Aktien"}
+    return np.array([kinds[str(a)] for a in held.index], dtype=object)
+
+
+def _banned(held: pd.Series, config: AppConfig) -> np.ndarray:
+    """Positionen, die der Anleger ausgeschlossen hat; auch ein Weltfonds mit solcher Region."""
+    barred = set(config.base.equity_mix) & set(config.base.exclude)
+    gone = {*config.base.exclude, *([WORLD] if barred else [])}
+    return np.array([str(a) in gone for a in held.index])
 
 
 def _distribute(
@@ -97,12 +162,8 @@ def _distribute(
     """
     after, sign = total + amount, 1.0 if amount > 0 else -1.0
     now = held.to_numpy(dtype=float)
-    kinds = {k: a.group for k, a in config.universe.assets.items()} | {WORLD: "Aktien"}
-    group = np.array([kinds[str(a)] for a in held.index], dtype=object)
+    group, banned = _groups(held, config), _banned(held, config)
     cash = np.array([a == "cash" for a in held.index])
-    barred = set(config.base.equity_mix) & set(config.base.exclude)
-    gone = {*config.base.exclude, *([WORLD] if barred else [])}
-    banned = np.array([str(a) in gone for a in held.index])
     done, left = np.zeros(len(now)), abs(amount)
 
     def take(where: np.ndarray, wanted: float) -> None:

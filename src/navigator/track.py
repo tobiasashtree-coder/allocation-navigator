@@ -124,8 +124,8 @@ class Result:
     @property
     def annual(self) -> float:
         """Rendite pro Jahr; ``nan`` bei weniger als einem Jahr."""
-        years = (self.end - self.start).days / 365.25
-        return float((1.0 + self.total) ** (1.0 / years) - 1.0) if years >= 1.0 else float("nan")
+        days = (self.end - self.start).days
+        return float((1.0 + self.total) ** (365.25 / days) - 1.0) if days >= 365 else float("nan")
 
 
 def own_result(entries: list[Entry], currency: str) -> Result | None:

@@ -422,8 +422,7 @@ def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
     lines += [""] if lines else []
     if trades.risk is not None:
         lines += [
-            ("**Bestand riskanter als das Ziel.** " if trades.risk.too_high else "")
-            + trades.risk.text,
+            (f"**{trades.risk.headline}.** " if trades.risky else "") + trades.risk.text,
             "",
         ]
     lines += [trades.message, ""]
@@ -723,6 +722,12 @@ class RecommendInputs:
             notes=state["notes"],
             config_hash=str(state.get("config_hash", "")),
         )
+
+
+def inputs_broken(paths: ProjectPaths) -> bool:
+    """Sind gespeicherte Eingaben vorhanden, aber nicht lesbar? Dann fehlt jede Risikoprüfung."""
+    folder = inputs_folder(paths)
+    return folder.exists() and RecommendInputs.load(folder) is None
 
 
 def inputs_folder(paths: ProjectPaths) -> Path:

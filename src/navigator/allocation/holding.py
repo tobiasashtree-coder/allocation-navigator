@@ -15,6 +15,8 @@ from navigator.formatting import pct
 TOO_HIGH_RATIO = 1.25
 TOO_HIGH_POINTS = 0.01
 """Deutlich riskanter: ein Viertel und mindestens ein Prozentpunkt mehr Schwankung als das Ziel."""
+LOSS_POINTS = 0.03
+"""Beim größten Rückgang zählt ein Viertel und mindestens drei Prozentpunkte mehr (E-214)."""
 MIN_COVERAGE = 0.7
 """So viel des Vermögens braucht je Monat bekannte Renditen, damit der Rückblick zählt."""
 MIN_MONTHS = 60
@@ -29,11 +31,35 @@ class HoldingRisk:
     held_loss: float = float("nan")  # größter Rückgang im Rückblick (positiv)
     target_loss: float = float("nan")
     since: int = 0  # erstes Jahr des Rückblicks
+    limit: float | None = None  # Rückgang, den der Anleger laut seinen Angaben aushält
+
+    @property
+    def beyond_limit(self) -> bool:
+        """Fiel der Bestand im Rückblick tiefer als die eigene Grenze und tiefer als das Ziel?"""
+        if np.isnan(self.held_loss) or self.limit is None:
+            return False
+        worse = round(self.held_loss * 100) > round(self.target_loss * 100)
+        return worse and round(self.held_loss * 100) > round(self.limit * 100)
+
+    @property
+    def above_target(self) -> bool:
+        """Schwankt oder fiel der Bestand deutlich stärker als das Ziel?"""
+        swings = self.held > max(self.target * TOO_HIGH_RATIO, self.target + TOO_HIGH_POINTS)
+        goal = self.target_loss
+        falls = self.held_loss > max(goal * TOO_HIGH_RATIO, goal + LOSS_POINTS)
+        return swings or falls
 
     @property
     def too_high(self) -> bool:
-        """Ist der Bestand deutlich riskanter als das Ziel?"""
-        return self.held > max(self.target * TOO_HIGH_RATIO, self.target + TOO_HIGH_POINTS)
+        """Ist der Bestand deutlich riskanter als das Ziel oder die eigene Verlustgrenze?"""
+        return self.above_target or self.beyond_limit
+
+    @property
+    def headline(self) -> str:
+        """Warnung in einem Satzteil ohne Punkt."""
+        if self.above_target:
+            return "Dein Bestand ist deutlich riskanter als dein Ziel"
+        return "Dein Bestand kann tiefer fallen, als du aushalten willst"
 
     @property
     def text(self) -> str:
@@ -48,6 +74,8 @@ class HoldingRisk:
                 f"Monatswerten): Bestand rund {pct(self.held_loss, 0)}, Ziel rund "
                 f"{pct(self.target_loss, 0)}."
             )
+        if self.beyond_limit and self.limit is not None:
+            out += f" Aushalten willst du laut deinen Angaben höchstens {pct(self.limit, 0)}."
         return out
 
 
@@ -101,7 +129,11 @@ def todays_loss(weights: pd.Series, returns: pd.DataFrame) -> float:
 
 
 def holding_risk(
-    held: pd.Series, target: pd.Series, returns: pd.DataFrame, config: AppConfig
+    held: pd.Series,
+    target: pd.Series,
+    returns: pd.DataFrame,
+    config: AppConfig,
+    limit: float | None = None,
 ) -> HoldingRisk | None:
     """Vergleicht Bestand und Ziel; ``returns`` nur bis zum Stichtag. ``None`` ohne Historie."""
     held = held.fillna(0.0)
@@ -128,6 +160,7 @@ def holding_risk(
         -float(drawdowns(both["held"]).min()),
         -float(drawdowns(both["target"]).min()),
         int(both.index[0].year),
+        limit,
     )
 
 

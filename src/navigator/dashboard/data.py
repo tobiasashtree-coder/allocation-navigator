@@ -49,6 +49,7 @@ from navigator.settings import (
     EQUITY_SPLITS,
     apply_settings,
     level_variant,
+    loss_limit,
     profile_text,
     save_at_once,
     save_level,
@@ -403,7 +404,7 @@ def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
     risk = None
     if inputs is not None and inputs.currency == ctx.config.currency.base:
         past = inputs.returns[inputs.returns.index <= asof]
-        risk = holding_risk(portfolio.weights, target, past, ctx.config)
+        risk = holding_risk(portfolio.weights, target, past, ctx.config, loss_limit(ctx.paths))
     return trade_plan(portfolio, target, ctx.config, asof, risk)
 
 
@@ -564,7 +565,13 @@ def todays_losses(
     if rec is None or inputs is None:
         return {}
     asof = pd.Timestamp(str(rec.values["asof"]))
-    return profile_losses(ctx.config, inputs.returns, asof, split, exclude)
+    out = profile_losses(ctx.config, inputs.returns, asof, split, exclude)
+    base = ctx.config.base
+    if split in (None, base.equity_split) and exclude in (None, base.exclude) and rec.current:
+        # Beim eigenen Profil zählt das Ziel samt der Fonds, die behalten werden dürfen (E-214)
+        own = target_loss(ctx, rec, str(base.outputs["main_variant"]))
+        out[base.profile] = max(own, out.get(base.profile, 0.0))
+    return out
 
 
 def context_from_env() -> Context:

@@ -279,6 +279,7 @@ class TradePlan:
     risk: HoldingRisk | None = None  # Risiko des Bestands gegen das Ziel (E-178)
     capped: bool = False  # die Umschlaggrenze kürzt diese Umschichtung
     at_once: bool = False  # „Auf einmal“ gewählt
+    risky: bool = False  # Bestand deutlich riskanter als das Ziel oder die eigene Grenze
     arrival: pd.Timestamp | None = None  # Quartalsende, zu dem das Ziel in Schritten erreicht ist
 
 
@@ -600,7 +601,9 @@ def trade_plan(
     # Reihenfolge der Ausführung: erst verkaufen, dann kaufen, jeweils das Größte zuerst
     order = np.lexsort((-np.abs(delta), ~forced, delta > 5e-5, np.abs(delta) <= 5e-5))
     table = table.iloc[order]
-    risky = risk is not None and risk.too_high
+    # Nahe am Ziel gibt es nichts zu tun; passt das Ziel selbst nicht zur Grenze, warnt das Profil
+    risky = risk is not None and risk.too_high and (needed or largest >= band)
+    danger = "" if risk is None else risk.headline
     due = _quarter_end(asof)
     invested = float(np.where(is_cash & (delta < 0), -delta, 0.0).sum())
     urgent = needed and (bool(forced.any()) or bool(quota_texts) or invested >= band or asof == due)
@@ -634,17 +637,21 @@ def trade_plan(
             if asof == due and not at_once
             else "Diese Aufträge bringen dich auf einmal ans Ziel."
             if at_once
-            else "Dein Portfolio verletzt eine Vorgabe und ist deutlich riskanter als dein Ziel; "
-            "erledige deshalb alle Aufträge bald, nicht erst zum Quartalsende."
+            else f"Dein Portfolio verletzt eine Vorgabe. {danger}; erledige deshalb alle Aufträge "
+            "bald, nicht erst zum Quartalsende."
             if risky and (forced.any() or quota_texts)
             else "Dein Portfolio verletzt eine Vorgabe; das zu beheben kommt zuerst. Alles Übrige "
             f"hat bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
             if urgent and (forced.any() or quota_texts)
-            else "Dein Bestand ist deutlich riskanter als dein Ziel; warte damit nicht bis zum "
-            "Quartalsende."
+            else f"{danger}; warte mit den Aufträgen nicht bis zum Quartalsende."
             if risky
             else "Freies Geld kannst du sofort anlegen. Wer in Schritten einsteigt, verteilt es "
-            f"auf mehrere Monate; Verkäufe haben bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
+            "auf mehrere Monate"
+            + (
+                f"; Verkäufe haben bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
+                if sells > 5e-4
+                else "."
+            )
             if urgent
             else "Vorher musst du nichts tun."
         )
@@ -654,7 +661,7 @@ def trade_plan(
         head = "Handlungsbedarf" if urgent else f"Vorgemerkt für das Quartalsende ({due:%d.%m.%Y})"
         message = f"{head}: {count} Klassen anpassen, {what}. {when}"
     plan = TradePlan(table, needed, sells, message, notes, urgent, violations, risk)
-    plan.capped, plan.at_once = capped and not at_once, at_once
+    plan.capped, plan.at_once, plan.risky = capped and not at_once, at_once, risky
     if forecast and needed and plan.capped and not portfolio.trades_broken:
         plan.arrival = arrival_date(plan, target, config, asof)
         if plan.arrival is not None:

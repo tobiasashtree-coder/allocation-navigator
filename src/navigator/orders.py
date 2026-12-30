@@ -16,6 +16,7 @@ from typing import Any
 import pandas as pd
 
 from navigator.allocation.portfolio import Portfolio
+from navigator.allocation.recommend import inputs_broken
 from navigator.config import AppConfig
 from navigator.data.validate import Suspicious
 from navigator.paths import ProjectPaths, write_atomic
@@ -117,6 +118,11 @@ def orders_blocked(
         return "Keine Auftragsliste, bis dein Profil unter „Mein Profil“ neu festgelegt ist."
     if suspicious_unreadable(paths):
         return "Keine Auftragsliste, bis neue Daten geladen sind: Die Kursprüfung ist beschädigt."
+    if inputs_broken(paths):
+        return (
+            "Keine Auftragsliste, bis neue Daten geladen sind: Gespeicherte Renditen sind "
+            "beschädigt, deshalb fehlt die Risikoprüfung."
+        )
     if any(x.blocking for x in open_suspicious(config, paths)):
         return "Keine Auftragsliste, solange ein auffälliger Kurs nicht geklärt ist."
     if need_choice and not choices_made(config, paths):
