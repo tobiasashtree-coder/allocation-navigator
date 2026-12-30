@@ -1,10 +1,10 @@
 # Backtest
 
-Erstellt: 30.12.2026 01:33 UTC · Basiswährung EUR · Konfigurations-Hash `14c67d90ac89` (Parameter vor dem Lauf festgeschrieben)
+Erstellt: 30.12.2026 04:05 UTC · Basiswährung EUR · Konfigurations-Hash `14c67d90ac89` (Parameter vor dem Lauf festgeschrieben)
 
-Start 31.01.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
+Start 31.03.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
 
-Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im heutigen, nachträglich revidierten Stand; sie gelten erst nach ihrer Veröffentlichungsfrist als bekannt. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, lange EUR-Staatsanleihen bis 2009 auf berechneten Renditen, Bitcoin gibt es ab 2010; dass es heute dazugehört, ist Wissen im Nachhinein (Vergleich: Basis ohne Bitcoin). Wo Aktien nach Marktgröße verteilt sind (60/40, Weltmarkt, Einfach, Kompakt, Wachstum, Offensiv), gelten die damaligen Marktgewichte, geschätzt aus sieben gerundeten Stützjahren und den Renditen dazwischen; vor 1997 ist das grob (E-159). Gold beruht bis 2004 auf Monatsdurchschnitten; das glättet die Schwankung und kann sein Gewicht erhöhen. Rückgänge sind aus Monatsendwerten gerechnet, innerhalb eines Monats waren sie höher. Wo Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach der Naht. Berechnete Anleiherenditen (EUR-Staatsanleihen bis 2008/2009, Unternehmensanleihen bis 1980) laufen den späteren Fonds nur grob gleich: Die Korrelation liegt bei 0,6 bis 0,9 statt der angestrebten 0,95 (Prüfbericht der Daten, „Synthetische Reihen gegen Fonds“). Die Zeit davor ist deshalb eine Näherung. Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 nach Ansicht von Episoden ab 2008 gewählt, die Kette im Dezember 2026 nach dem ersten Backtest umgebaut). Die Schwellen des Schuldenzyklus beruhen auf Daten bis 2020. Das Overlay läuft hier mit der gemessenen, in der Empfehlung mit der manuellen Phase.
+Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im heutigen, nachträglich revidierten Stand; sie gelten erst nach ihrer Veröffentlichungsfrist als bekannt. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, Bitcoin gibt es ab 2010; dass es heute dazugehört, ist Wissen im Nachhinein (Vergleich: Basis ohne Bitcoin). Wo Aktien nach Marktgröße verteilt sind (60/40, Weltmarkt, Einfach, Kompakt, Wachstum, Offensiv), gelten die damaligen Marktgewichte, geschätzt aus sieben gerundeten Stützjahren und den Renditen dazwischen; vor 1997 ist das grob (E-159). Gold beruht bis 2004 auf Monatsdurchschnitten; das glättet die Schwankung und kann sein Gewicht erhöhen. Rückgänge sind aus Monatsendwerten gerechnet, innerhalb eines Monats waren sie höher. Wo Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach der Naht. Berechnete Anleiherenditen (EUR-Staatsanleihen kurz bis 2008, EUR-Staatsanleihen lang bis 2009, US-Treasuries lang bis 1986, Unternehmensanleihen IG bis 1993) laufen den späteren Fonds nur grob gleich: Die Korrelation liegt bei 0,6 bis 0,9 statt der angestrebten 0,95 (Prüfbericht der Daten, „Synthetische Reihen gegen Fonds“). Die Zeit davor ist deshalb eine Näherung. Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 nach Ansicht von Episoden ab 2008 gewählt, die Kette im Dezember 2026 nach dem ersten Backtest umgebaut). Die Schwellen des Schuldenzyklus beruhen auf Daten bis 2020. Das Overlay läuft hier mit der gemessenen, in der Empfehlung mit der manuellen Phase.
 
 ## Prüfzeitraum ab 2008-01 (überwiegend echte Fonds, einzelne Ersatzreihen)
 
@@ -13,7 +13,7 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | Basis (statisch) | 5,8 % | 5,5 % | 0,90 | 1,44 | −10,0 % | 0,58 | −8,5 % | −3,3 % | 0,0 % |  | 0,00 % | 6,5 % | 0,02 % |
 | A mit Bestätigung durch B | 5,5 % | 5,5 % | 0,86 | 1,39 | −9,6 % | 0,57 | −8,0 % | −3,3 % | 1,0 % | −0,26 | −0,20 % | 12,3 % | 0,03 % |
 | Basis, Aktienregionen nach Marktgröße | 6,1 % | 5,6 % | 0,95 | 1,54 | −9,3 % | 0,65 | −8,5 % | −3,3 % | 0,6 % | 0,54 | 0,29 % | 6,5 % | 0,02 % |
-| Basis, einfache Umsetzung | 5,9 % | 5,4 % | 0,94 | 1,55 | −8,3 % | 0,70 | −8,2 % | −3,1 % | 1,0 % | 0,07 | 0,25 % | 8,2 % | 0,02 % |
+| Basis, einfache Umsetzung | 5,8 % | 5,4 % | 0,93 | 1,52 | −8,3 % | 0,69 | −8,2 % | −3,1 % | 1,0 % | 0,01 | 0,17 % | 7,9 % | 0,02 % |
 | Basis, kompakte Umsetzung | 5,2 % | 4,9 % | 0,89 | 1,50 | −7,6 % | 0,68 | −7,6 % | −2,8 % | 1,9 % | −0,32 | −0,03 % | 6,1 % | 0,01 % |
 | Basis ohne Bitcoin | 4,8 % | 5,1 % | 0,80 | 1,23 | −10,0 % | 0,48 | −7,3 % | −3,2 % | 1,5 % | −0,60 | −0,56 % | 3,9 % | 0,01 % |
 | A mit Bestätigung durch B + Schuldenzyklus | 5,6 % | 5,6 % | 0,86 | 1,37 | −10,7 % | 0,52 | −7,5 % | −3,4 % | 1,1 % | −0,18 | −0,23 % | 13,2 % | 0,03 % |
@@ -57,7 +57,7 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | Basis (statisch) | 7,3 % | 5,7 % | 0,59 | 0,94 | −10,0 % | 0,73 | −9,4 % | −3,0 % | 0,0 % |  | 0,00 % | 7,8 % | 0,02 % |
 | A mit Bestätigung durch B | 7,3 % | 5,6 % | 0,59 | 0,94 | −9,6 % | 0,76 | −8,6 % | −3,0 % | 0,8 % | −0,07 | −0,02 % | 13,1 % | 0,03 % |
 | Basis, Aktienregionen nach Marktgröße | 7,4 % | 5,7 % | 0,60 | 0,96 | −9,3 % | 0,80 | −8,5 % | −3,0 % | 0,5 % | 0,15 | 0,06 % | 7,8 % | 0,02 % |
-| Basis, einfache Umsetzung | 7,2 % | 5,7 % | 0,57 | 0,92 | −9,6 % | 0,75 | −8,2 % | −2,9 % | 0,9 % | −0,14 | −0,13 % | 9,8 % | 0,02 % |
+| Basis, einfache Umsetzung | 7,2 % | 5,7 % | 0,57 | 0,91 | −9,6 % | 0,75 | −8,2 % | −2,9 % | 0,9 % | −0,17 | −0,15 % | 9,7 % | 0,02 % |
 | Basis, kompakte Umsetzung | 6,7 % | 5,5 % | 0,50 | 0,80 | −9,4 % | 0,71 | −7,6 % | −2,8 % | 1,8 % | −0,36 | −0,56 % | 8,0 % | 0,02 % |
 | Basis ohne Bitcoin | 7,0 % | 5,5 % | 0,55 | 0,87 | −10,0 % | 0,70 | −9,4 % | −3,0 % | 0,9 % | −0,35 | −0,24 % | 6,9 % | 0,02 % |
 | A mit Bestätigung durch B + Schuldenzyklus | 7,2 % | 5,8 % | 0,57 | 0,90 | −10,7 % | 0,68 | −9,8 % | −3,1 % | 0,8 % | −0,11 | −0,14 % | 13,7 % | 0,03 % |
@@ -76,11 +76,11 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 
 | Phase | Basis (statisch) | A mit Bestätigung durch B | Basis, Aktienregionen nach Marktgröße | Basis, einfache Umsetzung | Basis, kompakte Umsetzung | Basis ohne Bitcoin | A mit Bestätigung durch B + Schuldenzyklus | nur Methode A | nur Methode B | 60/40 (EUR) | Risikoparität ohne Körbe | Basis, nur Korrelationen geschrumpft | Gleichgewichtung | Minimum-Varianz | Voraussicht (nicht umsetzbar) | Einfluss: Ausgewogen | Einfluss: Stark |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| stagflation_1970s (1973-01 bis 1981-12) | +111,4 | +109,9 | +108,8 | +109,0 | +102,2 | +111,4 | +109,9 | +116,1 | +122,3 | +55,6 | +102,9 | +95,0 | +147,7 | +79,5 | +151,1 | +111,4 | +116,8 |
-| dotcom (2000-03 bis 2002-10) | +7,2 | +8,2 | +7,9 | +7,6 | +8,3 | +7,2 | +6,3 | +8,7 | +14,0 | −20,1 | +11,0 | +9,9 | +0,2 | +14,2 | +8,3 | +8,4 | +10,0 |
-| financial_crisis (2007-10 bis 2009-03) | −3,8 | −2,1 | −3,2 | −1,7 | −0,1 | −3,8 | −3,8 | −2,8 | +6,8 | −26,9 | −3,3 | −0,4 | −14,8 | +3,3 | +8,5 | −1,9 | −1,6 |
-| covid (2020-02 bis 2020-04) | −3,9 | −3,7 | −3,7 | −3,3 | −1,9 | −3,3 | −3,7 | −4,0 | −2,9 | −6,4 | −4,0 | −2,7 | −5,9 | −2,3 | 0,0 | −4,0 | −4,7 |
-| inflation_2022 (2022-01 bis 2022-12) | −8,5 | −8,0 | −8,5 | −8,2 | −7,6 | −7,3 | −7,5 | −7,2 | −10,1 | −15,6 | −9,3 | −7,5 | −9,6 | −7,9 | −6,7 | −7,4 | −7,3 |
+| Stagflation der 1970er (1973-04 bis 1981-12) | +111,4 | +109,9 | +108,8 | +109,0 | +102,2 | +111,4 | +109,9 | +116,1 | +122,3 | +55,6 | +102,9 | +95,0 | +147,7 | +79,5 | +151,1 | +111,4 | +116,8 |
+| Platzen der Dotcom-Blase (2000-03 bis 2002-10) | +7,2 | +8,2 | +7,9 | +7,6 | +8,3 | +7,2 | +6,3 | +8,7 | +14,0 | −20,1 | +11,0 | +9,9 | +0,2 | +14,2 | +8,3 | +8,4 | +10,0 |
+| Finanzkrise (2007-10 bis 2009-03) | −3,8 | −2,1 | −3,2 | −1,7 | −0,1 | −3,8 | −3,8 | −2,8 | +6,8 | −26,9 | −3,3 | −0,4 | −14,8 | +3,3 | +8,5 | −1,9 | −1,6 |
+| Corona-Einbruch (2020-02 bis 2020-04) | −3,9 | −3,7 | −3,7 | −3,3 | −1,9 | −3,3 | −3,7 | −4,0 | −2,9 | −6,4 | −4,0 | −2,7 | −5,9 | −2,3 | 0,0 | −4,0 | −4,7 |
+| Inflation und Zinsanstieg 2022 (2022-01 bis 2022-12) | −8,5 | −8,0 | −8,5 | −8,2 | −7,6 | −7,3 | −7,5 | −7,2 | −10,1 | −15,6 | −9,3 | −7,5 | −9,6 | −7,9 | −6,7 | −7,4 | −7,3 |
 
 ## Placebo: gleiche Abweichungen, zufälliger Zeitpunkt
 

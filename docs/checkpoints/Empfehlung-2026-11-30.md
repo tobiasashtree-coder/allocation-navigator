@@ -1,6 +1,6 @@
 # Empfehlung
 
-Stichtag 30.11.2026 · Basiswährung EUR · erstellt 30.12.2026 03:42 UTC · Konfigurations-Hash `14c67d90ac89`
+Stichtag 30.11.2026 · Basiswährung EUR · erstellt 30.12.2026 03:56 UTC · Konfigurations-Hash `14c67d90ac89`
 
 **Anlegerprofil:** Ausgeglichen (nur die Basis). **Makro-Einfluss:** Zurückhaltend.
 
