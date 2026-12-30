@@ -235,7 +235,9 @@ def explanation(
     a_text = a_text or "zurzeit kein einzelner Indikator"
     if len(contrary):
         row = contrary.iloc[0]
-        a_text += f". Dagegen spricht: {describe_a(row.Merkmal, row.Achse, row.Beitrag, names)}"
+        a_text += (
+            f". Bei A spricht dagegen: {describe_a(row.Merkmal, row.Achse, row.Beitrag, names)}"
+        )
     b_name, a_name = STATE_LABELS[label_b], LABELS[regime_a]
     memory = memory_text(result, when, drivers_b)
     if result.regime.get(when) == regime_a:

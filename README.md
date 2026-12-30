@@ -20,7 +20,7 @@ Mit den voreingestellten Kursquellen ist es für private Nutzung gedacht. Family
 Stiftungen brauchen eigene Datenrechte und können dafür
 [eigene Kursdateien](#dateien-die-du-von-hand-ablegen-kannst) verwenden.
 **Im Backtest brachte die Regime-Steuerung auf keiner Stufe einen belegten Mehrwert gegenüber der
-Basis** (Placebo-p-Wert 0,38 bis 0,67, siehe
+Basis** (Placebo-p-Wert 0,36 bis 0,53, siehe
 [`docs/checkpoints/Signale-2026-12-29.md`](docs/checkpoints/Signale-2026-12-29.md)).
 
 ## Windows-Anwendung (empfohlen)
@@ -113,7 +113,8 @@ uv run navigator dashboard                        # Dashboard mit acht Seiten un
 Die Portfolio-Datei hat die Spalten `Klasse;Betrag` (oder `Gewicht`), mit Klassennamen wie im
 Bericht oder Kürzeln aus `config/universe.yaml`. Semikolon, Komma und Tabulator, deutsche und
 englische Zahlen funktionieren; unbekannte Klassen meldet das Tool als Fehler. Umgeschichtet
-wird erst ab 2 Prozentpunkten Abstand zum Ziel, höchstens 20 % des Portfolios je Quartal.
+wird erst ab 2 Prozentpunkten Abstand zum Ziel, höchstens 20 % des Portfolios je Quartal; wer schneller
+umstellen will, wählt „Auf einmal“. Ist dein Bestand deutlich riskanter als das Ziel, warnt das Tool.
 
 Im Dashboard ändern die *Experteneinstellungen* (Methode, Schuldenzyklus, Basis, Tracking Error,
 Basiswährung) nie die Konfiguration; sie werden als **Szenario** gerechnet und so

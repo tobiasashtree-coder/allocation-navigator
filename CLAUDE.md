@@ -51,6 +51,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Gruppe, Stand und Währung der Portfoliowerte, Bezeichnung der Kennzahl.
 - Fertig: **Befunde der elften Prüfung** (30.12.2026, E-171 bis E-175): Umschichtung mit Quoten kommt
   ans Ziel, Profilfrage beim ersten Start, Widerspruch bremst jede Stufe.
+- Fertig: **Befunde der zwölften Prüfung** (30.12.2026, E-176 bis E-183): Risiko des Bestands und
+  Umstieg auf einmal, Weltfonds als eigene Position, Anleihereihe passend zum Beispielfonds.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -132,6 +134,7 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `allocation/profile.py` | Kennzahlen und Vorschlag je Anlegerprofil (Seite „Mein Profil“), E-116 |
 | `settings.py` | Einstellungen des Nutzers (`einstellungen.json`), getrennt von `config/` |
 | `allocation/portfolio.py` | Eigenes Portfolio (`portfolio.csv`) lesen, Umschichtungsliste |
+| `allocation/holding.py` | Risiko des Bestands gegen das Ziel, Aufträge für einen gehaltenen Weltfonds (E-178, E-179) |
 | `allocation/engine.py` | Nur Gegenprobe: Regime-Renditen (James-Stein), Black-Litterman, Resampling |
 | `allocation/recommend.py` | Empfehlung je Variante, Währungssicht, Bericht (`navigator recommend`) |
 | `backtest/engine.py` | Walk-Forward-Simulation, Strategien, Placebo-Folgen |

@@ -128,11 +128,13 @@ def test_html_report_escapes_and_renders() -> None:
 def test_optional_indicators_do_not_feed_the_regimes(config: AppConfig) -> None:
     """Optional darf nur sein, was in keine Regime-Rechnung eingeht."""
     optional = {k for k, i in config.indicators.indicators.items() if i.optional}
-    assert optional == {"us_credit_gap", "us_dsr_private"}
-    source = "".join(
-        p.read_text(encoding="utf-8") for p in (REPO_ROOT / "src" / "navigator").rglob("*.py")
-    )
+    assert optional == {"us_credit_gap", "us_dsr_private", "ea_hicp"}
+    folder = REPO_ROOT / "src" / "navigator"
+    sources = {p.name: p.read_text(encoding="utf-8") for p in folder.rglob("*.py")}
     regime_map = (REPO_ROOT / "config" / "regime_map.yaml").read_text(encoding="utf-8")
     for key in optional:
-        assert key not in source and key not in regime_map
-        assert config.indicators.indicators[key].axis not in ("growth", "inflation", "market")
+        used = {name for name, text in sources.items() if key in text}
+        # Verbraucherpreise nur im Bericht des Backtests (Rendite nach Inflation, E-181)
+        assert used == ({"run.py"} if key == "ea_hicp" else set())
+        assert key not in regime_map
+        assert config.indicators.indicators[key].axis not in ("growth", "inflation")

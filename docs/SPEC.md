@@ -48,7 +48,7 @@ Dazu kommen **Infrastruktur** als eigene Klasse, optional **Trendfolge (Managed 
 | Anleihen | EUR-Staatsanleihen lang (7–10+ J.) | Wachstum und Inflation fallend | iShares Core € Govt Bond UCITS | synthetisch aus 10J.-Bund-Rendite (OECD/FRED, ab 1956) |
 | Anleihen | US-Treasuries lang (gesichert) | Wachstum und Inflation fallend | VUSTX (1986), TLT (2002) | synthetisch aus FRED DGS10/DGS30 |
 | Anleihen | Inflationsindexiert (TIPS / €-Linker) | Inflation steigend, Wachstum fallend | VIPSX (2000), TIP (2003) | synthetisch aus Realrenditen (FRED DFII10, ab 2003); davor Lücke |
-| Anleihen | Unternehmensanleihen IG | Wachstum moderat, Inflation fallend | VWESX (1973), LQD (2002) | Moody's-Baa-Rendite (FRED) |
+| Anleihen | Unternehmensanleihen IG | Wachstum moderat, Inflation fallend | VFICX (1993) statt VWESX, E-176 | Moody's-Baa-Rendite (FRED) |
 | Anleihen | High Yield | Wachstum steigend | VWEHX (1978), HYG (2007) | Spread-Reihe ICE BofA HY (FRED) |
 | Anleihen | Schwellenländeranleihen (optional) | Wachstum steigend, schwacher USD | PREMX (1994), EMB (2007) | keine; Start 1994 |
 | Sachwerte | Gold | Inflation steigend, Währungsabwertung | GLD (2004), GC=F | World Gold Council Monatspreise (ab 1978) |
@@ -275,7 +275,7 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 | --- | --- | --- |
 | (i) Regime-Ampel | je Klasse grün / gelb / rot plus kurze Begründung | nach der tatsächlichen Abweichung des Ziels von der Basis: grün ab +1 Pp., rot ab −1 Pp.; Pfeil für Veränderung zum Vormonat |
 | (ii) Über-/Untergewichtung | Abweichung je Klasse in Prozentpunkten zur Basis | nach 7.2 |
-| (iii) Zielgewichte | konkrete Gewichte je Klasse und, falls ein eigenes Portfolio hinterlegt ist, Umschichtungsliste mit „Handlungsbedarf ja/nein“ | Umschichtung erst ab 2 Pp. Abstand zum Ziel, dann bis zum Ziel; freies Geld sofort (E-136), Verkäufe höchstens 20 % je Quartal; Aufträge unter 0,5 Pp. entfallen (E-117); je Klasse ein Beispielfonds (E-118) |
+| (iii) Zielgewichte | konkrete Gewichte je Klasse und, falls ein eigenes Portfolio hinterlegt ist, Umschichtungsliste mit „Handlungsbedarf ja/nein“ | Umschichtung erst ab 2 Pp. Abstand zum Ziel, dann bis zum Ziel; freies Geld sofort (E-136), Verkäufe höchstens 20 % je Quartal, auf Wunsch einmalig ohne Grenze (E-178); Aufträge unter 0,5 Pp. entfallen (E-117); je Klasse ein Beispielfonds (E-118) |
 
 ### 7.4 Nachvollziehbarkeit
 

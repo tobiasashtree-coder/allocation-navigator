@@ -40,92 +40,96 @@ from navigator.settings import profile_text
 
 log = logging.getLogger(__name__)
 SNAPSHOT_DIR = "snapshot"
-REFERENCE_DATE = "29.12.2026"
+REFERENCE_DATE = "30.12.2026"
 DEFAULT_PROFILE = "ausgeglichen"
 REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
     "gesamt": {
         "defensiv": {
-            "Rendite p. a.": 0.061,
-            "Vorsprung vor Geldmarkt": 0.021,
-            "Volatilität": 0.036,
-            "Größter Verlust": -0.056,
-            "Schlechteste 12 M.": -0.056,
+            "Rendite p. a.": 0.059,
+            "Vorsprung vor Geldmarkt": 0.019,
+            "Volatilität": 0.035,
+            "Größter Verlust": -0.054,
+            "Schlechteste 12 M.": -0.052,
             "Längste Durststrecke (Monate)": 26.0,
         },
         "ausgeglichen": {
             "Rendite p. a.": 0.073,
             "Vorsprung vor Geldmarkt": 0.034,
-            "Volatilität": 0.058,
-            "Größter Verlust": -0.098,
+            "Volatilität": 0.057,
+            "Größter Verlust": -0.1,
             "Schlechteste 12 M.": -0.094,
             "Längste Durststrecke (Monate)": 26.0,
         },
         "wachstum": {
-            "Rendite p. a.": 0.079,
-            "Vorsprung vor Geldmarkt": 0.039,
-            "Volatilität": 0.086,
-            "Größter Verlust": -0.231,
-            "Schlechteste 12 M.": -0.193,
-            "Längste Durststrecke (Monate)": 54.0,
+            "Rendite p. a.": 0.08,
+            "Vorsprung vor Geldmarkt": 0.04,
+            "Volatilität": 0.085,
+            "Größter Verlust": -0.228,
+            "Schlechteste 12 M.": -0.189,
+            "Längste Durststrecke (Monate)": 55.0,
         },
         "offensiv": {
             "Rendite p. a.": 0.084,
-            "Vorsprung vor Geldmarkt": 0.044,
+            "Vorsprung vor Geldmarkt": 0.045,
             "Volatilität": 0.118,
-            "Größter Verlust": -0.377,
-            "Schlechteste 12 M.": -0.274,
+            "Größter Verlust": -0.379,
+            "Schlechteste 12 M.": -0.273,
             "Längste Durststrecke (Monate)": 73.0,
         },
     },
     "ab 2008": {
         "defensiv": {
-            "Rendite p. a.": 0.038,
-            "Vorsprung vor Geldmarkt": 0.03,
-            "Volatilität": 0.035,
-            "Größter Verlust": -0.056,
-            "Schlechteste 12 M.": -0.056,
+            "Rendite p. a.": 0.033,
+            "Vorsprung vor Geldmarkt": 0.025,
+            "Volatilität": 0.032,
+            "Größter Verlust": -0.054,
+            "Schlechteste 12 M.": -0.052,
             "Längste Durststrecke (Monate)": 26.0,
+            "Rendite nach Inflation": 0.011,
         },
         "ausgeglichen": {
-            "Rendite p. a.": 0.059,
-            "Vorsprung vor Geldmarkt": 0.051,
-            "Volatilität": 0.057,
-            "Größter Verlust": -0.098,
-            "Schlechteste 12 M.": -0.088,
+            "Rendite p. a.": 0.058,
+            "Vorsprung vor Geldmarkt": 0.05,
+            "Volatilität": 0.055,
+            "Größter Verlust": -0.1,
+            "Schlechteste 12 M.": -0.085,
             "Längste Durststrecke (Monate)": 26.0,
+            "Rendite nach Inflation": 0.036,
         },
         "wachstum": {
-            "Rendite p. a.": 0.071,
-            "Vorsprung vor Geldmarkt": 0.063,
-            "Volatilität": 0.076,
-            "Größter Verlust": -0.204,
-            "Schlechteste 12 M.": -0.179,
+            "Rendite p. a.": 0.072,
+            "Vorsprung vor Geldmarkt": 0.064,
+            "Volatilität": 0.075,
+            "Größter Verlust": -0.202,
+            "Schlechteste 12 M.": -0.18,
             "Längste Durststrecke (Monate)": 26.0,
+            "Rendite nach Inflation": 0.05,
         },
         "offensiv": {
             "Rendite p. a.": 0.086,
             "Vorsprung vor Geldmarkt": 0.078,
-            "Volatilität": 0.101,
-            "Größter Verlust": -0.323,
-            "Schlechteste 12 M.": -0.274,
+            "Volatilität": 0.102,
+            "Größter Verlust": -0.32,
+            "Schlechteste 12 M.": -0.273,
             "Längste Durststrecke (Monate)": 34.0,
+            "Rendite nach Inflation": 0.063,
         },
     },
 }
 START_YEAR = 1973
 """Beginn von Backtest und Zufallstest."""
-REFERENCE_P = {"zurueckhaltend": 0.67, "ausgewogen": 0.54, "stark": 0.38}
-REFERENCE_GAP = {"zurueckhaltend": -0.0033, "ausgewogen": -0.0040, "stark": -0.0049}
+REFERENCE_P = {"zurueckhaltend": 0.53, "ausgewogen": 0.51, "stark": 0.36}
+REFERENCE_GAP = {"zurueckhaltend": -0.0026, "ausgewogen": -0.0040, "stark": -0.0047}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
-REFERENCE_SPLITS = {"risiko": 0.059, "markt": 0.063, "einfach": 0.060, "kompakt": 0.054}
+REFERENCE_SPLITS = {"risiko": 0.058, "markt": 0.061, "einfach": 0.059, "kompakt": 0.052}
 """Rendite pro Jahr der Basis seit 2008 je Umsetzung, Profil Ausgeglichen."""
-REFERENCE_BITCOIN = (0.059, 0.049)
+REFERENCE_BITCOIN = (0.058, 0.048)
 """Rendite der Basis seit 2008 mit und ohne Bitcoin."""
 REFERENCE_BACKTEST = {
-    "Basis ohne Anpassung": (0.059, -0.098, 0.057),
-    "Basis ohne Bitcoin": (0.049, -0.098, 0.053),
-    "Mit Makro-Anpassung": (0.055, -0.098, 0.056),
+    "Basis ohne Anpassung": (0.058, -0.100, 0.055),
+    "Basis ohne Bitcoin": (0.048, -0.100, 0.051),
+    "Mit Makro-Anpassung": (0.055, -0.096, 0.055),
     "60/40 (EUR)": (0.070, -0.231, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
