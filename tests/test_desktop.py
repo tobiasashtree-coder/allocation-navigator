@@ -123,7 +123,8 @@ def test_background_run_end_to_end(
     assert job.ok, job.error_text()
     assert seen_running and not job_running(paths)
     state = jobs.read_progress(paths)
-    assert [s["name"] for s in state["steps"]] == list(STEPS)
+    # „Weitere Mandate“ läuft nur, wenn es mehr als ein Mandat gibt (E-197).
+    assert [s["name"] for s in state["steps"]] == [s for s in STEPS if s != "Weitere Mandate"]
     assert (paths.reports / "monthly_latest.html").exists()
 
 
