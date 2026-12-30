@@ -112,10 +112,10 @@ uv run navigator backtest                         # Backtest aller Vergleichsstr
 uv run navigator dashboard                        # Dashboard mit acht Seiten und Erklärvideo
 ```
 
-Eine Zeile `Notreserve` hält Geld zurück, das nicht angelegt werden soll; sie zählt nirgends mit.
 Die Portfolio-Datei hat die Spalten `Klasse;Betrag` (oder `Gewicht`), mit Klassennamen wie im
 Bericht oder Kürzeln aus `config/universe.yaml`. Semikolon, Komma und Tabulator, deutsche und
-englische Zahlen funktionieren; unbekannte Klassen meldet das Tool als Fehler. Umgeschichtet
+englische Zahlen funktionieren; unbekannte Klassen meldet das Tool als Fehler. Eine Zeile
+`Notreserve` hält Geld zurück, das nicht angelegt werden soll; sie zählt nirgends mit. Umgeschichtet
 wird erst ab 2 Prozentpunkten Abstand zum Ziel, höchstens 20 % des Portfolios je Quartal; wer schneller
 umstellen will, wählt „Auf einmal“. Ist dein Bestand deutlich riskanter als das Ziel, warnt das Tool.
 Für Entnahmen, Ausschüttungen und neues Geld gibt es „Ein- oder Auszahlung planen“. Mehrere Depots

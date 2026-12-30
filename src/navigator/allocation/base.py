@@ -112,6 +112,15 @@ def erc_weights(cov: np.ndarray, budget: np.ndarray | None = None) -> np.ndarray
         options={"ftol": 1e-15, "gtol": 1e-12, "maxiter": 5000},
     )
     y = result.x
+    # Newton-Schritte bis zur Rechengenauigkeit: Sonst entscheidet das Abbruchkriterium des Lösers,
+    # ob eine Position gerade noch über einer Schwelle liegt.
+    for _ in range(50):
+        gap = cov @ y - share / y
+        step = np.linalg.solve(cov + np.diag(share / y**2), gap)
+        size = min(1.0, 0.5 / max(1e-300, float(np.max(step / y))))  # y bleibt positiv
+        y = y - size * step
+        if np.max(np.abs(step / y)) < 1e-13:
+            break
     return np.asarray(y / y.sum())
 
 

@@ -231,3 +231,17 @@ def test_split_doubles_halves_the_risk_within_a_basket(
 def test_breaches_of_a_clean_portfolio(own: AppConfig, returns: pd.DataFrame) -> None:
     own.base.quotas = {"Aktien": (0.0, 0.20)}
     assert quota_breaches(profile_base(returns, own).weights, own) == []
+
+
+def test_risk_parity_is_solved_to_machine_precision() -> None:
+    from navigator.allocation.base import erc_weights
+
+    rng = np.random.default_rng(2)
+    for n in (2, 5, 9):
+        x = rng.normal(size=(80, n)) * np.linspace(0.005, 0.06, n)
+        cov = np.cov(x, rowvar=False) * 12
+        w = erc_weights(cov)
+        risk = w * (cov @ w)
+        assert np.ptp(risk / risk.sum()) < 1e-10
+        order = rng.permutation(n)
+        assert erc_weights(cov[np.ix_(order, order)]) == pytest.approx(w[order], abs=1e-12)

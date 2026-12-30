@@ -352,6 +352,7 @@ E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`pri
 | E-203 | Tageswerte des S&P 500 lassen sich unter „Daten“ hochladen; Monatswerte lehnt das Tool ab. | Datei von Hand ablegen. | Gewerbliche Nutzung soll ohne Dateimanager gehen. |
 | E-204 | Absichern: Zuerst genannt werden Klassen, für die währungsgesicherte Anteilsklassen verbreitet sind (`hedge_common`); bei den übrigen steht, dass sie selten sind. Einordnung aus allgemeiner Marktkenntnis, nicht je Fonds geprüft. | Nur nach Größe. | Schwellenländeraktien standen zuerst, dafür gibt es kaum gesicherte Anteilsklassen. |
 | E-205 | Kleineres: Datenstände behalten die neuesten 12 und den letzten jedes Jahres; Meldung bei verletzter Quote und hohem Risiko zugleich; richtiger Text bei beschädigter Umschichtungsdatei; Fußnote zum Ziel der Regionen neben einem Weltfonds; Seitenleiste klappt in schmalen Fenstern nach der Wahl ein. | – | Kleinere Befunde. |
+| E-206 | Die Risikoparität wird nach dem Löser mit Newton-Schritten bis zur Rechengenauigkeit gelöst. | Abbruch des Lösers bei 1e-15 (bisher). | Zwischen zwei Läufen mit gleicher Rechnung änderte sich „Einfache Umsetzung“ von 5,3 auf 5,5 %: Rundung entschied, ob eine Position über der 3-%-Schwelle lag. |
 
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
