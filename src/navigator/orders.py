@@ -16,7 +16,7 @@ from typing import Any
 import pandas as pd
 
 from navigator.allocation.portfolio import Portfolio
-from navigator.allocation.recommend import inputs_broken
+from navigator.allocation.recommend import inputs_broken, private_result
 from navigator.config import AppConfig
 from navigator.data.validate import Suspicious
 from navigator.paths import ProjectPaths, write_atomic
@@ -118,6 +118,11 @@ def orders_blocked(
         return "Keine Auftragsliste, bis dein Profil unter „Mein Profil“ neu festgelegt ist."
     if suspicious_unreadable(paths):
         return "Keine Auftragsliste, bis neue Daten geladen sind: Die Kursprüfung ist beschädigt."
+    if private_result(config, paths):
+        return (
+            "Keine Auftragsliste, bis neue Daten geladen sind: Das Ergebnis beruht noch auf Kursen "
+            "nur für private Nutzung."
+        )
     if inputs_broken(paths):
         return (
             "Keine Auftragsliste, bis neue Daten geladen sind: Gespeicherte Renditen sind "

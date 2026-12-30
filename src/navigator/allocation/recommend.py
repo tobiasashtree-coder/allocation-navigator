@@ -444,7 +444,7 @@ def trades_markdown(trades: TradePlan, currency: str) -> list[str]:
                 f"Betrag {currency}",
                 [f"{v:,.0f}".replace(",", ".").replace("-", "−") for v in t["Betrag"]],
             )
-        shown["Beispiel (ISIN)"] = t["ISIN"].to_numpy()
+        shown["Fonds (eigener oder Beispiel)"] = t["ISIN"].to_numpy()
         lines += [markdown_table(shown, "{:.1f}")]
     return lines + [f"- {n}" for n in trades.notes] + ([""] if trades.notes else [])
 
@@ -684,6 +684,7 @@ class RecommendInputs:
     debt_scores: dict[str, float]
     notes: list[str] = field(default_factory=list)  # Hinweise zur Aktualität der Daten
     config_hash: str = ""  # Konfiguration beim Laden der Daten
+    private: bool = True  # mit Quellen gerechnet, die nur private Nutzung erlauben
 
     TABLES = ("returns", "effect", "a", "b")
 
@@ -701,6 +702,7 @@ class RecommendInputs:
             "debt_scores": {k: v for k, v in self.debt_scores.items() if not np.isnan(v)},
             "notes": self.notes,
             "config_hash": self.config_hash,
+            "private": self.private,
         }
         meta.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
@@ -721,7 +723,16 @@ class RecommendInputs:
             debt_scores=state["debt_scores"],
             notes=state["notes"],
             config_hash=str(state.get("config_hash", "")),
+            private=bool(state.get("private", True)),
         )
+
+
+def private_result(config: AppConfig, paths: ProjectPaths) -> bool:
+    """Gewerbliche Nutzung, aber das gespeicherte Ergebnis beruht noch auf privaten Quellen?"""
+    if not config.sources.private_blocked()[0]:
+        return False
+    inputs = RecommendInputs.load(inputs_folder(paths))
+    return inputs is not None and inputs.private
 
 
 def inputs_broken(paths: ProjectPaths) -> bool:
@@ -767,6 +778,7 @@ def gather_inputs(
         debt.scores(),
         indicator_notes(config, result_a.scores.z, end),
         config.config_hash,
+        private=not config.sources.private_blocked()[0],
     )
 
 

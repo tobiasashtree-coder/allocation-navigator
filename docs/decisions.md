@@ -375,6 +375,17 @@ E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`pri
 | E-216 | Übersicht in drei Reitern: „Was ist zu tun?“, „Empfohlene Gewichtung“, „Lage und Backtest“. | Alles untereinander. | Die Seite war mit Portfolio über 4.000 Pixel lang. |
 | E-217 | Kleineres: beschädigte Renditen sperren Aufträge, ein beschädigtes Ergebnis wird so genannt, keine Pfade im Monatsbericht, passende Sätze ohne Verkäufe und zur Herkunft der Basis, Monatsachse im Verlauf, Video zeigt Ausschlüsse, Zahlungen und Verlauf. | – | Kleinere Befunde. |
 
+### 30.12.2026: Befunde einer neunzehnten unabhängigen Prüfung
+
+Tobias hat die Prüfungen danach beendet („Die Bewertungen der Prüfer sind nun ausreichend gut“).
+
+| Nr. | Entscheidung | Alternative | Grund |
+| --- | --- | --- | --- |
+| E-218 | Bei gewerblicher Nutzung liest das Programm gesperrte Quellen (Yahoo, Tiingo, Coin Metrics) und Datensätze (AQR, JST) auch nicht mehr aus dem Zwischenspeicher. Ein Ergebnis, das noch auf privaten Quellen beruht, sperrt Aufträge bis zum nächsten Lauf. Die gespeicherten Kurse lassen sich löschen. | Nur neue Abrufe verhindern (E-144). | Wer erst privat testete, rechnete später mit alten privaten Kursen weiter. |
+| E-219 | Eingabe einzelner Fonds (Name, ISIN, Klasse, Wert) neben den Summen je Klasse, mit Einlesen eines Depotauszugs (CSV, Excel). Die Zuordnung wird je ISIN gemerkt, Mischfonds werden im bisherigen Verhältnis verteilt. Aufträge nennen den eigenen Fonds. Nach ausgeführten Aufträgen ändern sich die Fonds einer Klasse im gleichen Verhältnis. | Nur Summen je Klasse. | Jeden Monat von Hand zu addieren war der größte Aufwand. |
+| E-220 | Im Monatsbericht stehen die Aufträge vor der Gewichtung. Die Übersicht nennt über den Reitern nur Stichtag und Profil. „Auf einmal“ nennt einen Restabstand, wenn einer bleibt. Cash zählt nicht als Klasse. | – | Das Wichtigste zuerst; genaue Aussagen. |
+| E-221 | Kleineres: „Einschätzung nach Dalio“ statt „eigene Einschätzung“, keine Zahlen des Referenzlaufs in der Demo, deutsche Zahlenformate in den Prüfberichten, veraltete Vermerke „Entwurf“ in `config/` ersetzt (Werte unverändert), Schlusssatz im Video. Offen bleiben der Zuschnitt der Körbe (E-215), Ersatzreihen vor 2008 und die Signatur der Installation. | – | Kleinere Befunde. |
+
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
 (0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt

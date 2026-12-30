@@ -5,7 +5,10 @@ Alle Zahlen kommen aus dem Paket; das Dashboard rechnet nichts selbst.
 
 from __future__ import annotations
 
+import json
+import logging
 import os
+import shutil
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -40,10 +43,20 @@ from navigator.allocation.portfolio import (
 )
 from navigator.allocation.quotas import CURRENCY, group_names
 from navigator.config import QUADRANTS, AppConfig, load_config
+from navigator.data.pipeline import make_cache
 from navigator.formatting import de, pct
 from navigator.mandates import mandates, with_active
 from navigator.orders import orders_blocked, outdated_values, result_matches
 from navigator.paths import ProjectPaths, project_paths
+from navigator.positions import (
+    Position,
+    PositionsError,
+    follow,
+    name_own_funds,
+    read_positions,
+    totals,
+    write_positions,
+)
 from navigator.reporting.views import View, load_view, recommendation_view, snapshot_path
 from navigator.settings import (
     EQUITY_SPLITS,
@@ -55,10 +68,14 @@ from navigator.settings import (
     save_level,
     save_profile,
     with_choice,
+    without_private_sources,
 )
 from navigator.track import TrackError, read_track, record
 
 BASES = {"risk_parity": "Risikoparität", "equal_weight": "Gleichgewichtung"}
+
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -146,6 +163,7 @@ def save_portfolio(ctx: Context, frame: pd.DataFrame, flow: float = 0.0) -> None
     # Prüft, dass außer der Notreserve etwas eingetragen ist
     portfolio_from_values({k: v for k, v in values.items() if k != RESERVE})
     write_portfolio(ctx.paths.portfolio, values, ctx.config)
+    follow_positions(ctx, values)
     write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
     note_value(ctx, flow)
     refresh_report(ctx)
@@ -235,6 +253,62 @@ def write_values(ctx: Context, values: pd.Series, reserve: float) -> None:
     """Schreibt das Portfolio samt Notreserve."""
     table = {str(k): float(v) for k, v in values.items()} | {RESERVE: reserve}
     write_portfolio(ctx.paths.portfolio, table, ctx.config)
+    follow_positions(ctx, table)
+
+
+def saved_positions(ctx: Context) -> list[Position]:
+    """Einzelne Positionen; leer ohne oder bei beschädigter Liste."""
+    try:
+        return read_positions(ctx.paths.positions, ctx.config)
+    except PositionsError as exc:
+        log.warning("%s", exc)
+        return []
+
+
+def follow_positions(ctx: Context, values: dict[str, float]) -> None:
+    """Gleicht die Positionsliste an neue Summen je Klasse an, wenn es eine gibt (E-219)."""
+    if positions := saved_positions(ctx):
+        write_positions(ctx.paths.positions, follow(positions, values, ctx.config), ctx.config)
+
+
+def save_positions(ctx: Context, positions: list[Position], flow: float = 0.0) -> None:
+    """Speichert einzelne Positionen und daraus die Summen je Klasse."""
+    sums = totals(positions)
+    if not any(v > 0 for k, v in sums.items() if k != RESERVE):
+        raise ValueError("Das Portfolio ist leer (Summe 0).")
+    write_positions(ctx.paths.positions, positions, ctx.config)
+    save_portfolio(ctx, pd.DataFrame({"Betrag": pd.Series(sums, dtype=float)}), flow)
+
+
+def private_files(ctx: Context) -> list[Path]:
+    """Gespeicherte Kurse aus Quellen nur für private Nutzung und daraus gerechnete Stände."""
+    config = without_private_sources(ctx.config)
+    cache, found = make_cache(config, ctx.paths), []
+    if ctx.paths.raw.exists():
+        for meta in ctx.paths.raw.rglob("*.json"):
+            try:
+                info = json.loads(meta.read_text(encoding="utf-8"))
+                private = cache.is_blocked(str(info["provider"]), str(info["symbol"]))
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if private:
+                found += [meta, meta.with_suffix(".parquet")]
+    if found and ctx.paths.pit.exists():  # S&P 500 von Yahoo; eigene Tageswerte ersetzen ihn
+        found += list(ctx.paths.pit.rglob("*us_equity_price*"))
+    if found and ctx.paths.snapshots.exists():
+        found += [p for p in ctx.paths.snapshots.iterdir() if (p / "manifest.json").exists()]
+    return [p for p in found if p.exists()]
+
+
+def delete_private_files(ctx: Context) -> int:
+    """Löscht ``private_files``; eigene Kursdateien, Portfolio und Berichte bleiben."""
+    files = private_files(ctx)
+    for path in files:
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            path.unlink(missing_ok=True)
+    return len(files)
 
 
 def refresh_report(ctx: Context) -> None:
@@ -405,7 +479,9 @@ def action_plan(ctx: Context, rec: View, variant: str) -> TradePlan | None:
     if inputs is not None and inputs.currency == ctx.config.currency.base:
         past = inputs.returns[inputs.returns.index <= asof]
         risk = holding_risk(portfolio.weights, target, past, ctx.config, loss_limit(ctx.paths))
-    return trade_plan(portfolio, target, ctx.config, asof, risk)
+    plan = trade_plan(portfolio, target, ctx.config, asof, risk)
+    name_own_funds(plan.table, saved_positions(ctx), ctx.config)
+    return plan
 
 
 def target_loss(ctx: Context, rec: View, variant: str) -> float:
@@ -427,7 +503,9 @@ def plan_flow(
     """
     portfolio = read_portfolio(ctx.paths.portfolio, ctx.config)
     asof = pd.Timestamp(str(rec.values["asof"])) if together else None
-    return flow_plan(portfolio, rec.tables["targets"][variant], amount, ctx.config, asof)
+    plan = flow_plan(portfolio, rec.tables["targets"][variant], amount, ctx.config, asof)
+    name_own_funds(plan.table, saved_positions(ctx), ctx.config)
+    return plan
 
 
 def confirm_flow(ctx: Context, rec: View, plan: FlowPlan, amount: float) -> None:

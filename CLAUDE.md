@@ -65,6 +65,9 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   eigene Verlustgrenze, „Kompakt“ behält Verwandtes, „Mein Verlauf“ und Gesamtsicht der Mandate.
 - Fertig: **Befunde der achtzehnten Prüfung** (30.12.2026, E-213 bis E-217): wenige Aufträge je
   Zahlung, Bestand gegen eigene Verlustgrenze, Übersicht in Reitern, Begründung der Körbe.
+- Fertig: **Befunde der neunzehnten Prüfung** (30.12.2026, E-218 bis E-221): gewerbliche Nutzung ohne
+  gespeicherte private Kurse, einzelne Fonds mit Depotauszug, Aufträge vorn im Bericht. Tobias hat die
+  Prüfreihe danach beendet und die Veröffentlichung von 0.4.0 beauftragt.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -148,6 +151,7 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `allocation/portfolio.py` | Eigenes Portfolio (`portfolio.csv`) lesen, Umschichtungsliste |
 | `allocation/holding.py` | Risiko des Bestands gegen das Ziel, Aufträge für einen gehaltenen Weltfonds (E-178, E-179) |
 | `allocation/flows.py` | Aufträge für geplante Ein- und Auszahlungen (E-185) |
+| `positions.py` | Einzelne Fonds, Zuordnung zur Klasse, Einlesen eines Depotauszugs (E-219) |
 | `track.py`, `reporting/track.py` | Eigene Rendite ohne Zahlungen, Vergleich mit der Basis, Gesamtsicht (E-210) |
 | `mandates.py` | Mehrere Mandate: Auswahl, Anlage, eigene Ordner (E-192) |
 | `orders.py` | Sperren der Auftragsliste für Oberfläche, Berichte und Kommandozeile (E-184) |

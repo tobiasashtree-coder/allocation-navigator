@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from navigator.config import source_base
 from navigator.data.providers.base import Provider, ProviderError, SeriesRequest, normalize_frame
 from navigator.runlog import utc_now
 
@@ -74,6 +75,15 @@ class SeriesCache:
         self._now = now
         self.own_folder: Path | None = None  # Ordner mit eigenen Kursdateien (E-134)
         self.own_aliases: dict[str, str] = {}  # Name oder ISIN -> Kürzel der Klasse (E-157)
+        self.blocked: frozenset[str] = frozenset()  # Quellen, die nicht gelesen werden dürfen
+        self.blocked_datasets: frozenset[str] = frozenset()  # dasselbe je Datensatz (``static``)
+
+    def is_blocked(self, provider: str, symbol: str) -> bool:
+        """Gehört die Reihe zu einer Quelle, die bei gewerblicher Nutzung ausgeschlossen ist?"""
+        source = source_base(provider)
+        return source in self.blocked or (
+            source == "static" and symbol.split(":", 1)[0] in self.blocked_datasets
+        )
 
     def _paths(self, provider: str, symbol: str) -> tuple[Path, Path]:
         base = self.root / provider / safe_name(symbol)
@@ -81,7 +91,9 @@ class SeriesCache:
         return base.parent / f"{base.name}.parquet", base.parent / f"{base.name}.json"
 
     def read(self, provider: str, symbol: str) -> tuple[pd.DataFrame, CacheMeta] | None:
-        """Liest eine gespeicherte Reihe samt Begleitdaten."""
+        """Liest eine gespeicherte Reihe samt Begleitdaten; gesperrte Quellen gelten als leer."""
+        if self.is_blocked(provider, symbol):
+            return None
         data_path, meta_path = self._paths(provider, symbol)
         if not data_path.exists() or not meta_path.exists():
             return None

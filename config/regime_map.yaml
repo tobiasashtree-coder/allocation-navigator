@@ -23,7 +23,7 @@ rules:
 #   Spät:        realer Abstand zu r* > 0 | Zinskurve < 0,50 Pp. | Spread unter 10-J.-Median
 #   Früh:        Leitzins 12 Monate −0,50 Pp. oder realer Abstand < −1 Pp. | Kurve > 1,50 Pp.
 #                | Spread 6 Monate enger
-# Entwurf vom 17.11.2026; vor M6 festzuschreiben.
+# Festgelegt am 17.11.2026, vor dem ersten Backtest (M6), seither unverändert.
 credit_cycle:
   contraction_spread_widening: 0.50
   contraction_policy_cut: 0.25

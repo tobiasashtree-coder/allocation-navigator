@@ -10,7 +10,7 @@ phases:
   - Neuordnung
 
 # Skalierung des Overlay-Vektors je Phase (0 bis 1).
-# Entwurf: Die Spezifikation nennt nur lambda = 1 für die Spätphase.
+# Eigene Festlegung: Die Spezifikation nennt nur lambda = 1 für die Spätphase.
 lambda_by_phase:
   gesund: 0.0
   Aufbau: 0.0
@@ -61,10 +61,10 @@ overlay_vectors:
     bond_inflation_linked: {type: shift_pp, value: 5.0, why: "Schutz, falls Schulden über Inflation entwertet werden"}
     infrastructure: {type: shift_pp, value: 2.5, why: "Erträge steigen meist mit der Inflation"}  # Spezifikation: +2 bis +3
     bond_us_long: {type: shift_pp, value: -6.5, why: "hohes Angebot an US-Staatsanleihen bei sinkender Nachfrage"}  # Spezifikation: -5 bis -8
-    equity_us: {type: shift_to_low_stress, share: 0.25, why: "weniger Gewicht im Land mit hohem Schuldenstress"}  # Anteil: Entwurf, nicht beziffert
+    equity_us: {type: shift_to_low_stress, share: 0.25, why: "weniger Gewicht im Land mit hohem Schuldenstress"}  # Anteil: eigene Festlegung, nicht beziffert
     # Gold: Ziel ist die Mitte der Spanne (12,5 %), wenn die Basis darunter liegt.
     bitcoin: {type: lift_to_cap, why: "begrenztes Angebot, ähnlich wie Gold"}
-    unhedged_usd_cap: {type: cap, value: 0.30}          # Entwurf, nicht beziffert
+    unhedged_usd_cap: {type: cap, value: 0.30}          # eigene Festlegung, nicht beziffert
 
 # Aktienklassen und die Länder, deren Schuldenstress für „shift_to_low_stress" zählt.
 equity_countries:
@@ -193,7 +193,7 @@ score:
     private_credit_gap: {label: "Private Kredit/BIP-Lücke"}
     debt_service_ratio: {label: "Schuldendienstquote privat"}
 
-  # Phasen, die nicht allein aus der Höhe des Scores folgen (Entwurf, a priori festgelegt).
+  # Phasen, die nicht allein aus der Höhe des Scores folgen (a priori festgelegt).
   rules:
     high_debt_percentile: 0.6     # Staatsschulden im oberen Teil der Referenzverteilung
     deleveraging_pp: -10.0        # Schuldenquote über 5 Jahre um mindestens 10 Pp. gesunken

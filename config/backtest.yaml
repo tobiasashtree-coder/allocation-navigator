@@ -36,8 +36,8 @@ costs_bps:
   commodities: 15
   reits: 15
   infrastructure: 15
-  trend: 20        # Entwurf: in der Spezifikation nicht genannt
-  bitcoin: 25      # Entwurf: in der Spezifikation nicht genannt
+  trend: 20        # eigene Festlegung, in der Spezifikation nicht genannt
+  bitcoin: 25      # eigene Festlegung, in der Spezifikation nicht genannt
   cash: 0
 
 benchmarks:

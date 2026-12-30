@@ -101,8 +101,8 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
 @container (max-width:800px){.nv-plain .nv-row{grid-template-columns:minmax(9rem,1fr) 4.4rem}
  .nv-plain.nv-money .nv-row{grid-template-columns:minmax(8rem,1fr) 4.4rem 6.2rem}}
 [data-testid="stFileUploaderDropzoneInstructions"]{display:none}
-[data-testid="stFileUploaderDropzone"] button,[data-testid="stFileUploaderDropzone"] button *{font-size:0!important}
-[data-testid="stFileUploaderDropzone"] button::after{content:"Datei auswählen";font-size:1rem!important}
+[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"],[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"] *{font-size:0!important}
+[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"]::after{content:"Datei auswählen";font-size:1rem!important}
 
 .nv-scroll{container-type:inline-size}
 @container (max-width:700px){.nv-cmp thead{display:none}

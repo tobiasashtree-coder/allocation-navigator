@@ -214,6 +214,7 @@ def make_cache(config: AppConfig, paths: ProjectPaths) -> SeriesCache:
     cache = SeriesCache(paths.raw, cache_cfg.max_age_hours, cache_cfg.price_overlap_days)
     cache.own_folder = paths.static
     cache.own_aliases = aliases(config)
+    cache.blocked, cache.blocked_datasets = config.sources.private_blocked()
     return cache
 
 
@@ -275,11 +276,15 @@ def _fetch_spec(
         result.status, result.provider, result.rows = "ok", "eigene Datei", len(own)
         result.first_obs, result.last_obs = (str(d.date()) for d in (own.index[0], own.index[-1]))
         return result
-    ranked = rank_providers(spec.symbol_map(), providers)
+    allowed = {n: x for n, x in spec.symbol_map().items() if not cache.is_blocked(n, x)}
+    if not allowed:  # gewerbliche Nutzung (E-218)
+        result.optional, result.message = True, "nur für private Nutzung, ausgelassen"
+        return result
+    ranked = rank_providers(allowed, providers)
     if not ranked:
         reasons = [
             f"{name}: {providers[source_base(name)].unavailable_reason() or 'unbekannt'}"
-            for name in spec.symbol_map()
+            for name in allowed
             if source_base(name) in providers
         ]
         result.message = "keine nutzbare Quelle (" + "; ".join(reasons) + ")"
@@ -542,7 +547,9 @@ def run_validation(
             findings.append(Finding("Hinweis", spec.key, "Eigene Datei", text))
             continue
         if not present:
-            if spec.optional:
+            if all(cache.is_blocked(n, s) for n, s in spec.symbols):
+                missing.setdefault("nur für private Nutzung", []).append(spec.key)
+            elif spec.optional:
                 missing.setdefault(source_base(spec.symbols[0][0]), []).append(spec.key)
             else:
                 findings.append(Finding("Fehler", spec.key, "Abruf", "keine Daten im Cache"))
@@ -754,7 +761,8 @@ def _synthetic_checks(
                         "Warnung",
                         f"{key}/{seg.id}",
                         "Synthetik",
-                        f"Korrelation {check.correlation:.2f} zum Fonds {fund.id} liegt unter 0,95",
+                        f"Korrelation {check.correlation:.2f}".replace(".", ",")
+                        + f" zum Fonds {fund.id} liegt unter 0,95",
                     )
                 )
     return pd.DataFrame(rows)

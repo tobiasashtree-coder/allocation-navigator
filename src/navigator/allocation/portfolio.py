@@ -628,7 +628,11 @@ def trade_plan(
             f"oder mehr vom Ziel ab (größte Abweichung {de(largest * 100)} Pp.)."
         )
     else:
-        count = int((np.abs(delta) > 5e-5).sum())
+        count = int(((np.abs(delta) > 5e-5) & ~is_cash).sum())
+        idle = float(delta[is_cash].sum())
+        extra = (
+            "" if abs(idle) <= 5e-5 else ", dazu Cash " + ("aufbauen" if idle > 0 else "abbauen")
+        )
         when = (
             "Das sind nur Pflichtverkäufe und die Anlage von freiem Geld, weil unklar ist, wie "
             "viel du in diesem Quartal schon verkauft hast."
@@ -636,6 +640,9 @@ def trade_plan(
             else "Der Stichtag ist ein Quartalsende, also ein regulärer Umschichtungstermin."
             if asof == due and not at_once
             else "Diese Aufträge bringen dich auf einmal ans Ziel."
+            if at_once and remaining < band
+            else "Danach bleibt bei einzelnen Klassen ein Abstand von bis zu "
+            f"{de(remaining * 100)} Prozentpunkten; der Rest folgt mit der nächsten Umschichtung."
             if at_once
             else f"Dein Portfolio verletzt eine Vorgabe. {danger}; erledige deshalb alle Aufträge "
             "bald, nicht erst zum Quartalsende."
@@ -659,7 +666,8 @@ def trade_plan(
         if invested > 5e-4:
             what += f", Neuanlage aus dem Geldmarkt {pct(invested)}"
         head = "Handlungsbedarf" if urgent else f"Vorgemerkt für das Quartalsende ({due:%d.%m.%Y})"
-        message = f"{head}: {count} Klassen anpassen, {what}. {when}"
+        unit = "Klasse" if count == 1 else "Klassen"
+        message = f"{head}: {count} {unit} anpassen{extra}, {what}. {when}"
     plan = TradePlan(table, needed, sells, message, notes, urgent, violations, risk)
     plan.capped, plan.at_once, plan.risky = capped and not at_once, at_once, risky
     if forecast and needed and plan.capped and not portfolio.trades_broken:

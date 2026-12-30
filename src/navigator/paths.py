@@ -125,6 +125,11 @@ class ProjectPaths:
         return self.home / ("umschichtungen_demo.json" if self.demo else "umschichtungen.json")
 
     @property
+    def positions(self) -> Path:
+        """Einzelne Fonds und Wertpapiere des Nutzers (bleiben lokal, nicht in Git)."""
+        return self.home / ("positionen_demo.csv" if self.demo else "positionen.csv")
+
+    @property
     def track(self) -> Path:
         """Verlauf der eigenen Portfoliowerte (bleibt lokal, nicht in Git)."""
         return self.home / ("verlauf_demo.json" if self.demo else "verlauf.json")

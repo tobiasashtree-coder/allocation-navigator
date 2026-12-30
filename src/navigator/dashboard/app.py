@@ -73,6 +73,7 @@ from navigator.dashboard.data import (
     confirm_flow,
     confirm_plan,
     context_from_env,
+    delete_private_files,
     funds_table,
     implementation_facts,
     last_stand,
@@ -83,12 +84,14 @@ from navigator.dashboard.data import (
     parse_quotas,
     plan_flow,
     portfolio_frame,
+    private_files,
     quota_frame,
     recompute,
     refresh_report,
     refresh_values,
     regime_history,
     save_portfolio,
+    save_positions,
     scenario,
     stale_values,
     todays_losses,
@@ -122,6 +125,15 @@ from navigator.orders import (
     orders_blocked,
     suspicious_unreadable,
 )
+from navigator.positions import (
+    OPEN,
+    PositionsError,
+    class_names,
+    read_depot,
+    read_positions,
+)
+from navigator.positions import from_table as positions_from_table
+from navigator.positions import table as positions_table
 from navigator.reporting.html import render_html
 from navigator.reporting.track import (
     HOW,
@@ -443,8 +455,7 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
         st.warning("**Daten nicht vollständig aktuell.** " + " ".join(v["notes"]))
     st.html(
         f'<p class="nv-date">{escape(name)}Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil '
-        f"{escape(str(v['profile_text']))}: <strong>"
-        f"{escape(headline(rec, variant, ctx.config))}</strong></p>"
+        f"{escape(str(v['profile_text']))}</p>"
     )
     if variant != str(ctx.config.base.outputs["main_variant"]):
         st.info(
@@ -567,8 +578,7 @@ IMPLEMENTATION_TEXT = {
     "risiko": "Verteilt nur nach Risiko, nicht nach Marktgröße.",
     "markt": "Aktien wie im Weltmarkt: 62 % USA, 22 % Europa, 10 % Schwellenländer, 6 % Japan.",
     "einfach": "Wie Weltmarkt, Positionen unter 3 % gehen in verwandten Anlagen auf. Die "
-    "Schwelle macht das Ergebnis empfindlich: Kleine Rechenunterschiede ergaben im Rückblick 5,3 "
-    "bis 5,8 % pro Jahr.",
+    "Schwelle macht das Ergebnis empfindlich für kleine Rechenunterschiede.",
     "kompakt": "Ein Weltfonds und ein Fonds je Untergruppe; verwandte Fonds, die du schon hast, "
     "darfst du behalten. Für Privatanleger meist am praktischsten.",
 }
@@ -586,6 +596,8 @@ def implementation_captions(
     out = []
     for key in EQUITY_SPLITS:
         text = IMPLEMENTATION_TEXT[key]
+        if key == "einfach" and not ctx.demo:
+            text += " Im Referenzlauf ergaben sie 5,3 bis 5,8 % pro Jahr seit 2008."
         if key in facts:
             f = facts[key]
             text = (
@@ -959,7 +971,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             "Ziel %": moves["Ziel"] * 100,
             "Ist %": moves["Ist"] * 100,
         }
-        columns["Beispiel (ISIN)"] = moves["ISIN"].to_numpy()
+        columns["Fonds (eigener oder Beispiel)"] = moves["ISIN"].to_numpy()
         trades = pd.DataFrame(columns)
         if plan.needed:
             if currency != "EUR":
@@ -1042,6 +1054,17 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             "Anlage. Trag sie in der letzten Zeile ein oder lass sie weg; das Tool rührt sie nicht "
             "an. Was bei „Cash“ steht, kann es dagegen anlegen."
         )
+        single = st.segmented_control(
+            "Eingabe",
+            [BY_CLASS, BY_FUND],
+            default=BY_FUND if ctx.paths.positions.exists() else BY_CLASS,
+            key=f"entry_mode_{st.session_state.get('portfolio_round', 0)}",
+            help="Einzelne Fonds lohnen sich, wenn du mehrere je Klasse hältst. Das Programm "
+            "addiert sie und merkt sich die Zuordnung.",
+        )
+        if single == BY_FUND:
+            positions_editor(ctx, currency)
+            return
         shown = frame.assign(Betrag=[ui.thousands(x, 2) if x else "" for x in frame["Betrag"]])
         edited = st.data_editor(
             shown,
@@ -1067,16 +1090,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             st.markdown(f"**Summe: {ui.thousands(total, 2)} {unit}{rest}**")
             if unit == currency and 0 < total < 1000:
                 st.warning("Die Summe ist sehr klein. Stimmen die Beträge?")
-        flow_text = ""
-        if since := last_stand(ctx):
-            flow_text = st.text_input(
-                f"Seit dem {since} ein- oder ausgezahlt in {currency} (Auszahlung mit Minus)",
-                placeholder="nichts, oder zum Beispiel 500 oder -2.000",
-                key=f"flow_since_{st.session_state.get('portfolio_round', 0)}",
-                help="Nur Geld, das von außen kam oder abgeflossen ist, auch in die Notreserve. "
-                "Damit rechnet „Mein Verlauf“ deine Rendite ohne Zahlungen. Über „Ein- oder "
-                "Auszahlung planen“ bestätigte Zahlungen sind schon gezählt.",
-            )
+        flow_text = flow_since(ctx, currency)
         if st.button("Portfolio speichern", type="primary", disabled=amounts is None):
             try:
                 save_portfolio(ctx, frame.assign(Betrag=amounts), parse_flow(flow_text))
@@ -1085,6 +1099,104 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             else:
                 fresh_editor()
                 st.rerun()
+
+
+BY_CLASS, BY_FUND = "Summe je Klasse", "Einzelne Fonds"
+
+
+def flow_since(ctx: Context, currency: str) -> str:
+    """Fragt nach Zahlungen seit dem letzten Stand (E-210); leer beim ersten Mal."""
+    if not (since := last_stand(ctx)):
+        return ""
+    return st.text_input(
+        f"Seit dem {since} ein- oder ausgezahlt in {currency} (Auszahlung mit Minus)",
+        placeholder="nichts, oder zum Beispiel 500 oder -2.000",
+        key=f"flow_since_{st.session_state.get('portfolio_round', 0)}",
+        help="Nur Geld, das von außen kam oder abgeflossen ist, auch in die Notreserve. "
+        "Damit rechnet „Mein Verlauf“ deine Rendite ohne Zahlungen. Über „Ein- oder "
+        "Auszahlung planen“ bestätigte Zahlungen sind schon gezählt.",
+    )
+
+
+def positions_editor(ctx: Context, currency: str) -> None:
+    """Einzelne Fonds eintragen oder aus dem Depotauszug übernehmen (E-219)."""
+    round_ = st.session_state.get("portfolio_round", 0)
+    try:
+        saved = read_positions(ctx.paths.positions, ctx.config)
+    except PositionsError as exc:
+        st.error(str(exc))
+        saved = []
+    upload = st.file_uploader(
+        "Depotauszug einlesen (CSV oder Excel), freiwillig",
+        type=["csv", "xlsx"],
+        key=f"depot_upload_{round_}",
+        help="Gebraucht werden Spalten für ISIN oder Name und für den Wert. Die Datei bleibt auf "
+        "diesem Rechner.",
+    )
+    draft = saved
+    notes: list[str] = []
+    if upload is not None:
+        try:
+            draft, notes = read_depot(upload.name, upload.getvalue(), saved, ctx.config)
+        except PositionsError as exc:
+            st.error(f"Nicht übernommen. {exc}")
+        else:
+            unknown = sum(not p.asset for p in draft)
+            st.success(
+                f"{len(draft)} Zeilen gelesen, noch nicht gespeichert."
+                + (f" Bei {unknown} fehlt die Klasse; bitte unten wählen." if unknown else "")
+            )
+            read = {p.isin or p.name for p in draft}
+            rest = [p for p in saved if (p.isin or p.name) not in read]
+            if any(p.value > 0 for p in rest):
+                gone = ", ".join(sorted({p.name for p in rest if p.value > 0})[:5])
+                if st.checkbox(
+                    f"Fonds behalten, die nicht in der Datei stehen ({gone})",
+                    value=True,
+                    key=f"depot_keep_{round_}",
+                    help="Zum Beispiel aus einem zweiten Depot, mit ihrem bisherigen Wert. "
+                    "Nimm den Haken weg, wenn du sie verkauft hast.",
+                ):
+                    draft = [*draft, *rest]
+    for note in notes:
+        st.warning(note)
+    st.caption(
+        "Ein Mischfonds bekommt mehrere Zeilen mit derselben ISIN, je Klasse seinen Teilbetrag. "
+        "Beim nächsten Einlesen verteilt das Programm seinen Wert im gleichen Verhältnis."
+    )
+    edited = st.data_editor(
+        positions_table(draft, ctx.config),
+        hide_index=True,
+        width="stretch",
+        num_rows="dynamic",
+        column_config={
+            "Name": st.column_config.TextColumn(width="medium"),
+            "ISIN": st.column_config.TextColumn(width="small", help="Freiwillig"),
+            "Klasse": st.column_config.SelectboxColumn(
+                options=[OPEN, *class_names(ctx.config).values()], width="medium"
+            ),
+            "Wert": st.column_config.TextColumn(f"Wert {currency}", width="small"),
+        },
+        key=f"positions_editor_{round_}_{len(draft)}_{'' if upload is None else upload.file_id}",
+    )
+    entered, problem = [], ""
+    try:
+        entered = positions_from_table(edited, ctx.config)
+    except PositionsError as exc:
+        problem = str(exc)
+    if problem:
+        st.info(problem)
+    else:
+        st.markdown(f"**Summe: {ui.thousands(sum(p.value for p in entered), 2)} {currency}**")
+    flow_text = flow_since(ctx, currency)
+    if st.button("Fonds speichern", type="primary", disabled=bool(problem) or not entered):
+        try:
+            save_positions(ctx, entered, parse_flow(flow_text))
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            fresh_editor()
+            st.rerun()
 
 
 def section_flow(ctx: Context, rec: View, variant: str, currency: str, due: bool) -> None:
@@ -1290,6 +1402,8 @@ def page_debt(ctx: Context) -> None:
     score = ctx.config.debt_cycle.score
     total = sum(c.enabled for c in score.components.values())
     rows, counter = [], []
+    days = [str(e["date"]) for e in ctx.config.debt_cycle.assessments.values() if e.get("date")]
+    assessed = f"{pd.Timestamp(max(days)):%d.%m.%Y}" if days else "unbekannt"
     for country in ctx.config.debt_cycle.score.countries:
         entry = ctx.config.debt_cycle.assessments.get(country, {})
         if entry.get("counter_position"):
@@ -1303,7 +1417,7 @@ def page_debt(ctx: Context) -> None:
                 "Gemessen": f"{last['components'].get(country, 0)} von {total}",
                 "Score": last["score"].get(country),
                 "Phase, gemessen": last["phase"].get(country, "–"),
-                "Phase, eigene Einschätzung": entry.get("phase") or "–",
+                f"Einschätzung nach Dalio (Stand {assessed})": entry.get("phase") or "–",
             }
         )
     show(pd.DataFrame(rows))
@@ -1863,6 +1977,15 @@ def commercial_use(ctx: Context) -> None:
             st.rerun()
         if note := st.session_state.pop("commercial_note", None):
             st.success(note)
+        if now and (stored := private_files(ctx)):
+            st.warning(
+                "Von früher liegen noch Kurse aus Quellen nur für private Nutzung auf diesem "
+                "Rechner. Gerechnet wird damit nicht mehr."
+            )
+            if st.button(f"Private Kurse löschen ({len(stored)} Dateien)", key="private_delete"):
+                delete_private_files(ctx)
+                st.session_state["commercial_note"] = "Private Kurse sind gelöscht."
+                st.rerun()
         st.markdown("**Kurse übernehmen**")
         upload = st.file_uploader(
             "Datei mit allen Klassen (CSV oder Excel)",

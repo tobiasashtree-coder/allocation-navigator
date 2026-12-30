@@ -70,6 +70,10 @@ und was zu kaufen oder zu verkaufen ist. Die Auftragsliste
 lässt sich als CSV speichern, und zu jeder Klasse steht ein Beispielfonds mit ISIN. Die Datei
 `portfolio.csv` bleibt auf deinem Rechner.
 
+**Mehrere Fonds je Klasse:** Unter *Mein Portfolio → Einzelne Fonds* trägst du jeden Fonds einzeln ein
+oder liest den Depotauszug deiner Bank ein (CSV oder Excel mit ISIN oder Name und Wert). Das Programm
+addiert je Klasse, merkt sich die Zuordnung und nennt in den Aufträgen deinen eigenen Fonds.
+
 **Dein Ergebnis:** Trägst du die Werte einmal im Monat ein, zeigt *Mein Verlauf* deine Rendite ohne
 Ein- und Auszahlungen und den Vergleich mit der Basis deines Profils. Bei mehreren Mandaten steht dort
 auch die Gesamtsicht.

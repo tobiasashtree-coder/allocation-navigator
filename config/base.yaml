@@ -11,12 +11,12 @@ baskets:
   disinflationary_boom: [equity_us, equity_europe, equity_japan, equity_em, bond_corp_ig, bond_high_yield, reits]
   reflation: [commodities, equity_em, bond_high_yield, bond_em, infrastructure]
   deflationary_bust: [bond_eur_long, bond_us_long, bond_eur_short, cash, gold]
-  stagflation: [gold, bond_inflation_linked, infrastructure, trend, bitcoin]   # Bitcoin-Zuordnung: Entwurf
+  stagflation: [gold, bond_inflation_linked, infrastructure, trend, bitcoin]   # Bitcoin-Zuordnung: eigene Festlegung
 
 covariance:
   window_months: 60             # 5 Jahre Monatsdaten
   weighting: exponential
-  halflife_months: 30           # Entwurf: in der Spezifikation nicht beziffert
+  halflife_months: 30           # eigene Festlegung, in der Spezifikation nicht beziffert
   shrinkage: ledoit_wolf
   currency: base                # in Basiswährung, damit Währungsrisiko in die Risikobeiträge eingeht
 

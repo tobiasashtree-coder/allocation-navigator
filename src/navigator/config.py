@@ -90,6 +90,14 @@ class SourcesConfig(StrictModel):
     cache: CacheConfig = Field(default_factory=CacheConfig)
     sources: dict[str, SourceConfig]
 
+    def private_blocked(self) -> tuple[frozenset[str], frozenset[str]]:
+        """Abgeschaltete Quellen und Datensätze, die nur privat genutzt werden dürfen (E-218)."""
+        names = frozenset(n for n, s in self.sources.items() if s.private_only and not s.enabled)
+        static = self.sources.get("static")
+        options = {} if static is None else static.options
+        private = set(options.get("private_only_datasets", []))
+        return names, frozenset(private - set(options.get("datasets", {})))
+
 
 # ------------------------------------------------------------------------- Universum
 

@@ -64,7 +64,7 @@ def _fmt(value: object, pattern: str = "{:.1f}") -> str:
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return "–"
     if isinstance(value, (int, float, np.floating)):
-        return pattern.format(float(value)).replace(".", ",")
+        return pattern.format(float(value)).replace(".", ",").replace("-", "−")
     return str(value)
 
 

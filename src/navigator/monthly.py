@@ -45,6 +45,7 @@ from navigator.formatting import de, pct
 from navigator.mandates import active_name, mandates
 from navigator.orders import orders_blocked, outdated_values, write_suspicious
 from navigator.paths import ProjectPaths, write_atomic
+from navigator.positions import PositionsError, name_own_funds, read_positions
 from navigator.reporting.html import render_html
 from navigator.reporting.track import result_lines
 from navigator.reporting.views import (
@@ -263,7 +264,9 @@ def run_monthly(
         write_debt(config, paths, debt, asof)
         if debt.warnings:
             run.notes["debt_warnings"] = "\n".join(debt.warnings)
-            return f"Hinweis: {len(debt.warnings)} Anmerkungen zum Schuldenzyklus"
+            count = len(debt.warnings)
+            word = "Anmerkung" if count == 1 else "Anmerkungen"
+            return f"Hinweis: {count} {word} zum Schuldenzyklus"
         return "ok"
 
     def step_recommend(config: AppConfig = config, paths: ProjectPaths = paths) -> str:
@@ -577,6 +580,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
             len(table.columns) - 1, "Beispiel (ISIN)", [isins.get(n, "–") for n in table.index]
         )
         failed = [k for k, ok in view.values["checks"][variant].items() if not ok]
+        first = len(lines)  # Aufträge stehen im Bericht vor der Gewichtung (E-220)
         lines += [
             f"## Empfohlene Gewichtung zum Stichtag {stamp:%d.%m.%Y}",
             "",
@@ -591,7 +595,8 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         ]
         lines += [f"- {n}" for n in view.values["target_notes"][variant]]
         lines += governance_section(view, config, variant)
-        answers_at, own_loss = len(lines), 0.0
+        own_loss = 0.0
+        orders_at = len(lines)
         lines += ["## Umschichtung", ""]
         if paths.portfolio.exists():
             weights = view.tables["targets"][variant]
@@ -622,6 +627,8 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                     lines += [f"**{stop}**", ""]
                 else:
                     plan = trade_plan(held, weights, config, stamp, risk)
+                    with contextlib.suppress(PositionsError):
+                        name_own_funds(plan.table, read_positions(paths.positions, config), config)
                     lines += trades_markdown(plan, currency)
             except ValueError as exc:
                 lines += [f"**Portfolio nicht lesbar:** {exc}", ""]
@@ -631,7 +638,9 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
                 f"als `{paths.portfolio.name}` ablegen; dann steht hier, was zu tun ist.",
                 "",
             ]
-        lines[answers_at:answers_at] = ["", answers_text(config, paths, own_loss), ""]
+        orders = lines[orders_at:]
+        middle = [*lines[first:orders_at], "", answers_text(config, paths, own_loss), ""]
+        lines[first:] = [*orders, *middle]
         lines += result_lines(config, paths)
         probs = (
             view.tables["probs"]
@@ -652,7 +661,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         frame = pd.read_csv(debt, parse_dates=["date"])
         last = shown_phases(frame, config)
         manual = {c: e.get("phase", "") for c, e in config.debt_cycle.assessments.items()}
-        last["manuell"] = [manual.get(str(c)) or "" for c in last.index]
+        last["Einschätzung nach Dalio"] = [manual.get(str(c)) or "" for c in last.index]
         last = last.rename(
             columns={"score": "Score", "components": "Bestandteile", "phase": "gemessen"}
         )

@@ -279,7 +279,7 @@ def order_table(moves: pd.DataFrame, currency: str) -> str:
     amount = "Betrag" in moves.columns
     head = f'<span class="num">Betrag {escape(currency)}</span>' if amount else ""
     out = [
-        '<div class="nv-row nv-cols"><span>Klasse und Beispielfonds (ISIN)</span>'
+        '<div class="nv-row nv-cols"><span>Klasse und Fonds (eigener oder Beispiel)</span>'
         f'<span>Auftrag</span>{head}<span class="num wide">Heute</span>'
         '<span class="num wide">Danach</span><span class="num wide">Ziel</span></div>'
     ]
