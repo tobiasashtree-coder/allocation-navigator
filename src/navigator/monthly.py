@@ -40,6 +40,7 @@ from navigator.data.own import OwnFileError, missing_own, own_or_excluded
 from navigator.data.pipeline import FetchResult, NoConnectionError
 from navigator.data.validate import markdown_table
 from navigator.formatting import de, pct
+from navigator.mandates import active_name
 from navigator.orders import orders_blocked, outdated_values, write_suspicious
 from navigator.paths import ProjectPaths, write_atomic
 from navigator.reporting.html import render_html
@@ -347,7 +348,12 @@ def data_notes(
     lines = []
     if failed:
         # Meldung beginnt mit dem Namen der ersten versuchten Quelle („imf: …“)
-        counts = Counter(r.message.split(":")[0].split("#")[0] for r in failed)
+        counts = Counter(
+            "ohne nutzbare Quelle"
+            if r.message.startswith("keine nutzbare Quelle")
+            else r.message.split(":")[0].split("#")[0]
+            for r in failed
+        )
         by_source = ", ".join(
             f"{SOURCE_NAMES.get(name, name)} {n}" for name, n in counts.most_common()
         )
@@ -426,6 +432,8 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
     lines = ["# Monatsbericht Allokations-Navigator", ""]
     if paths.demo:
         lines += ["> **DEMO-DATEN.** Synthetische Reihen; keine Aussage über Märkte.", ""]
+    if mandate := active_name(paths):
+        lines += [f"**Mandat:** {mandate}", ""]
     lines += [f"Erstellt: {utc_now():%d.%m.%Y %H:%M} UTC", ""]
     path = snapshot_path(paths.reports, "recommend")
     asof = "unbekannt"

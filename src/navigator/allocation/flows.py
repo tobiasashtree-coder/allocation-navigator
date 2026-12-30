@@ -23,7 +23,7 @@ def _as_held(
     """Gewichte und Ziele je Position, wie sie im Depot liegen.
 
     Mit einem Weltfonds behalten direkte Regionenfonds ihren Zielanteil; den Rest der Aktien deckt
-    der Weltfonds.
+    der Weltfonds. Enthält er eine ausgeschlossene Region, ist sein Ziel null.
     """
     held, goal = holdings(portfolio, config).fillna(0.0), target.fillna(0.0)
     if config.base.equity_split == "kompakt":
@@ -31,7 +31,8 @@ def _as_held(
     if WORLD in held.index:
         goal = goal.copy()
         rest = 0.0
-        for region in config.base.equity_mix:
+        barred = set(config.base.equity_mix) & set(config.base.exclude)
+        for region in () if barred else config.base.equity_mix:
             if region in goal.index and float(held.get(region, 0.0)) <= 1e-9:
                 rest += float(goal[region])
                 goal[region] = 0.0

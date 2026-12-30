@@ -23,6 +23,10 @@ PREMIUM_LOW = 0.5
 
 
 REAL = "Rendite nach Inflation"
+PREMIUM_PLAIN = "Vorsprung ohne Bitcoin"
+FUND_COSTS = 0.0025
+"""Laufende Fondskosten pro Jahr, gerundet aus den Beispielfonds; der Backtest enthält sie nur zum
+Teil. Die Erwartung zieht sie ganz ab (E-191)."""
 
 
 def inflation_rate(prices: pd.Series, index: pd.Index) -> float:
@@ -70,9 +74,18 @@ def profile_statistics(
 
 
 def expected_range(premium: float, cash_rate: float) -> tuple[float, float]:
-    """Grobe Spanne der künftigen Rendite: heutiger Geldmarkt plus halber bis ganzer Vorsprung."""
+    """Grobe Spanne der künftigen Rendite: Geldmarkt plus halber bis ganzer Vorsprung.
+
+    Die laufenden Fondskosten sind abgezogen.
+    """
     low, high = sorted((cash_rate + PREMIUM_LOW * premium, cash_rate + premium))
-    return low, high
+    return low - FUND_COSTS, high - FUND_COSTS
+
+
+def careful_premium(statistics: pd.DataFrame, profile: str) -> float:
+    """Früherer Vorsprung vor dem Geldmarkt ohne Bitcoin; dessen Anstieg wiederholt sich kaum."""
+    column = PREMIUM_PLAIN if PREMIUM_PLAIN in statistics.columns else "Vorsprung vor Geldmarkt"
+    return float(statistics.loc[profile, column])
 
 
 @dataclass
@@ -119,12 +132,9 @@ def suggest_profile(
             "schwanken darf, gehört auf Tages- oder Festgeld.",
         )
     order = sorted(fits, key=lambda k: float(statistics.loc[k, "Volatilität"]))
-    ranges = {
-        k: expected_range(float(statistics.loc[k, "Vorsprung vor Geldmarkt"]), cash_rate)
-        for k in order
-    }
+    ranges = {k: expected_range(careful_premium(statistics, k), cash_rate) for k in order}
     if np.isnan(cash_rate):  # vor dem ersten Lauf ist der heutige Geldmarktzins unbekannt
-        premium = statistics["Vorsprung vor Geldmarkt"].astype(float)
+        premium = {k: careful_premium(statistics, k) for k in order}
         reasons.append("Den Renditewunsch prüft das Tool nach dem ersten Datenlauf.")
         return Suggestion(max(order, key=lambda k: float(premium[k])), reasons)
     best = max(order, key=lambda k: ranges[k][1])
@@ -134,7 +144,8 @@ def suggest_profile(
         why = (
             f"Es ist das ruhigste Profil, das deinen Renditewunsch von {pct(wanted_return)} "
             "auch bei "
-            f"vorsichtiger Annahme erreicht (grob {pct(low)} bis {pct(high)})."
+            f"vorsichtiger Annahme erreicht (grob {pct(low)} bis {pct(high)}, ohne Bitcoin-Gewinne "
+            "und nach Fondskosten)."
         )
         if len(enough) > 1:
             more = " und ".join(config.base.profiles[k].label for k in enough[1:])

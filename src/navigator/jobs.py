@@ -112,7 +112,7 @@ def start(kind: str, paths: ProjectPaths) -> Job:
                 stdin=subprocess.DEVNULL,
                 stdout=handle,
                 stderr=subprocess.STDOUT,
-                env={**os.environ, "PYTHONUTF8": "1"},
+                env={**os.environ, "PYTHONUTF8": "1", "NAVIGATOR_MANDATE": paths.mandate},
                 creationflags=flags,
             )
         _current = Job(kind, process, log)

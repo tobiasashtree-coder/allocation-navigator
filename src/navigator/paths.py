@@ -8,6 +8,7 @@ Verzeichnis des Arbeitsverzeichnisses, das einen Ordner ``config`` enthält.
 from __future__ import annotations
 
 import os
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,11 @@ def write_atomic(path: Path, text: str) -> None:
         except PermissionError:
             time.sleep(0.05)
     draft.replace(path)
+
+
+MANDATE_FOLDER = "mandate"
+MANDATE_ID = r"m[1-9]\d{0,3}"
+"""Kennung eines weiteren Mandats, zugleich sein Ordnername (E-192)."""
 
 
 class ProjectNotFoundError(FileNotFoundError):
@@ -56,6 +62,12 @@ class ProjectPaths:
 
     root: Path
     demo: bool = False
+    mandate: str = ""  # Kennung eines weiteren Mandats; leer ist das Hauptdepot
+
+    @property
+    def home(self) -> Path:
+        """Ordner für Einstellungen, Portfolio und Berichte des Mandats."""
+        return self.root / MANDATE_FOLDER / self.mandate if self.mandate else self.root
 
     @property
     def config(self) -> Path:
@@ -100,17 +112,17 @@ class ProjectPaths:
     @property
     def reports(self) -> Path:
         """Berichte (Validierung, später Monatsberichte)."""
-        return self.root / ("reports_demo" if self.demo else "reports")
+        return self.home / ("reports_demo" if self.demo else "reports")
 
     @property
     def portfolio(self) -> Path:
         """Aktuelles Portfolio des Nutzers (bleibt lokal, nicht in Git)."""
-        return self.root / ("portfolio_demo.csv" if self.demo else "portfolio.csv")
+        return self.home / ("portfolio_demo.csv" if self.demo else "portfolio.csv")
 
     @property
     def trades(self) -> Path:
         """Als ausgeführt bestätigte Umschichtungen (bleiben lokal, nicht in Git)."""
-        return self.root / ("umschichtungen_demo.json" if self.demo else "umschichtungen.json")
+        return self.home / ("umschichtungen_demo.json" if self.demo else "umschichtungen.json")
 
     def ensure(self) -> None:
         """Legt alle Datenverzeichnisse an; nur in einem Projektordner, nie irgendwo sonst."""
@@ -124,5 +136,11 @@ class ProjectPaths:
 
 
 def project_paths(root: Path | None = None, demo: bool = False) -> ProjectPaths:
-    """Erzeugt die Pfade für die Projektwurzel ``root`` (Standard: automatisch gefunden)."""
-    return ProjectPaths(root=root or find_project_root(), demo=demo)
+    """Erzeugt die Pfade für die Projektwurzel ``root`` (Standard: automatisch gefunden).
+
+    ``NAVIGATOR_MANDATE`` wählt ein weiteres Mandat, zum Beispiel ``m1``.
+    """
+    mandate = os.environ.get("NAVIGATOR_MANDATE", "")
+    if mandate and not re.fullmatch(MANDATE_ID, mandate):
+        raise ProjectNotFoundError(f"Unbekanntes Mandat: {mandate}")
+    return ProjectPaths(root=root or find_project_root(), demo=demo, mandate=mandate)

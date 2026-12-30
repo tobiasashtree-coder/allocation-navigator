@@ -201,6 +201,12 @@ def read_portfolio(path: Path, config: AppConfig) -> Portfolio:
         {str(k): float(v) for k, v in split.items()}, is_amount=col_amount is not None
     )
     out.world = float(values.get(WORLD, 0.0)) / sum(values.values())
+    total = sum(values.values())
+    if col_amount is None and min(abs(total - 100.0), abs(total - 1.0) * 100.0) > 0.5:
+        out.notes.append(
+            f"Die Gewichte in {path.name} ergeben {de(total, 1)} statt 100. Gerechnet ist, als "
+            "wären sie das ganze Vermögen; fehlt eine Position, bitte ergänzen."
+        )
     out.stamp = read_stamp(path)
     history = path.with_name(path.name.replace("portfolio", "umschichtungen"))
     try:
@@ -392,7 +398,15 @@ def trade_plan(
     """
     used = used_turnover(portfolio.trades, asof)
     quota_texts = quota_breaches(portfolio.weights.fillna(0.0), config)
-    held = bundle_world(portfolio.weights.fillna(0.0), config)
+    weights = portfolio.weights.fillna(0.0)
+    # Enthält der Weltfonds eine ausgeschlossene Region, wird er ganz verkauft. Der Erlös zählt wie
+    # freies Geld: Er füllt Untergewichte bis zum Ziel, nie darüber hinaus (E-190).
+    barred = [a for a in config.base.equity_mix if a in config.base.exclude]
+    fund_sold = portfolio.world if barred and portfolio.world > 5e-5 else 0.0
+    if fund_sold:
+        weights = holdings(portfolio, config).fillna(0.0).drop(WORLD)
+        weights["cash"] = float(weights.get("cash", 0.0)) + fund_sold
+    held = bundle_world(weights, config)
     target = bundle_world(target.fillna(0.0), config)
     out = config.base.outputs["target_weights"]
     band = float(out.get("no_trade_band_pp", 2.0)) / 100.0
@@ -415,9 +429,9 @@ def trade_plan(
     # Verletzte Quoten zuerst und vollständig, danach der übliche Schritt innerhalb der Quoten
     first = quota_step(cur, tgt, member_of, is_cash, config, over_cap)
     moved = float(np.where(is_cash, 0.0, np.maximum(cur - first, 0.0)).sum())
-    new = rebalance_core(first, tgt, caps, band, limit, is_cash, used + moved)
+    new = rebalance_core(first, tgt, caps, band, limit, is_cash, used + fund_sold + moved)
     if not within_quotas(new, first, member_of, config):
-        new = straight_step(first, tgt, is_cash, limit - used - moved)
+        new = straight_step(first, tgt, is_cash, limit - used - fund_sold - moved)
     minimum = float(out.get("min_trade_pp", 0.0)) / 100.0
     small = drop_small_trades(new - cur, cur, caps, minimum, band)
     if _breaks_quota(cur + small, member_of, config):
@@ -435,7 +449,7 @@ def trade_plan(
     capped = not np.allclose(full, unbounded, atol=1e-9) and remaining >= band - 1e-9
     region_names, region_cur = list(assets), cur
     largest = float(np.abs(tgt - cur).max())
-    split_world = portfolio.world > 5e-5 and WORLD not in assets
+    split_world = portfolio.world > 5e-5 and WORLD not in assets and not fund_sold
     if split_world:  # Regionen lassen sich nicht einzeln aus dem Weltfonds verkaufen (E-179)
         sold = float(np.where(is_cash, 0.0, np.maximum(-delta, 0.0)).sum())
         free = UNLIMITED if forced.any() or quota_texts else max(0.0, limit - used - sold)
@@ -448,7 +462,6 @@ def trade_plan(
             portfolio.world,
             minimum,
             free,
-            banned,
         )
         assets = [WORLD, *assets]
         cur = np.append(orders.fund[0], orders.current)
@@ -458,6 +471,14 @@ def trade_plan(
         up, down = np.append("kaufen", up), np.append("verkaufen", down)
         forced = np.append(bool(forced.any() and orders.fund[2] < -5e-5), forced)
         capped = capped or orders.cut
+    if fund_sold:
+        cur, delta = cur - fund_sold * is_cash, delta + fund_sold * is_cash
+        assets = [WORLD, *assets]
+        cur, tgt = np.append(fund_sold, cur), np.append(0.0, tgt)
+        delta = np.append(-fund_sold, delta)
+        is_cash = np.append(False, is_cash)
+        up, down = np.append("kaufen", up), np.append("verkaufen", down)
+        forced = np.append(True, forced)
     table = pd.DataFrame(
         {
             "Klasse": [names.get(a, a) for a in assets],
@@ -471,14 +492,21 @@ def trade_plan(
     )
     isins = example_isins(config)
     table["ISIN"] = [isins.get(a, "–") for a in assets]
-    if split_world:
+    if split_world or fund_sold:
         table.loc[WORLD, "ISIN"] = "dein Weltfonds"
     if portfolio.total is not None:
         table["Betrag"] = delta * portfolio.total
     needed = bool((np.abs(delta) > 5e-5).any())
     sells = float(np.where((delta < 0) & ~is_cash, -delta, 0.0).sum())
-    notes = []
+    notes = list(portfolio.notes)
     violations = list(quota_texts)
+    if fund_sold:
+        inside = " und ".join(names[a] for a in barred)
+        violations.append(
+            f"**Verstoß gegen deine Vorgaben:** Dein Weltfonds ({pct(fund_sold)}) enthält "
+            f"{inside}, das hast du ausgeschlossen. Deshalb wird er ganz verkauft; der Erlös füllt "
+            "zuerst auf, was unter dem Ziel liegt."
+        )
     for i in np.flatnonzero(over_cap):
         name, share = names.get(region_names[i], region_names[i]), pct(region_cur[i])
         violations.append(
@@ -509,7 +537,12 @@ def trade_plan(
     if split_world and abs(orders.fund[2]) > 5e-5:
         notes.append(
             "Aus deinem Weltfonds lässt sich keine einzelne Region verkaufen. Deshalb verkaufst du "
-            "einen Teil des Fonds und kaufst fehlende Regionen einzeln nach. Mit weniger Aufträgen "
+            + (
+                "den ganzen Fonds"
+                if orders.fund[0] + orders.fund[2] < 5e-5
+                else "einen Teil des Fonds"
+            )
+            + " und kaufst fehlende Regionen einzeln nach. Mit weniger Aufträgen "
             "geht es, wenn du unter „Mein Profil“ die Umsetzung „Kompakt“ wählst."
         )
     if used > 5e-4 and not portfolio.trades_broken and not at_once:
@@ -537,7 +570,7 @@ def trade_plan(
     invested = float(np.where(is_cash & (delta < 0), -delta, 0.0).sum())
     urgent = needed and (bool(forced.any()) or bool(quota_texts) or invested >= band or asof == due)
     urgent = urgent or risky or (needed and at_once)
-    spent_all = limit > 0 and used + moved >= limit - 5e-4
+    spent_all = limit > 0 and used + fund_sold + moved >= limit - 5e-4
     if not needed and capped and spent_all:
         message = (
             f"Für dieses Quartal erledigt: Mehr als {pct(quarter_limit, 0)} werden je Quartal "

@@ -28,7 +28,8 @@ Basis** (Placebo-p-Wert 0,36 bis 0,53, siehe
 1. Unter [Releases](https://github.com/tobiasashtree-coder/allocation-navigator/releases) die
    Datei `Allokations-Navigator-Setup.exe` herunterladen und doppelklicken. Meldet Windows „Der
    Computer wurde durch Windows geschützt“: *Weitere Informationen* → *Trotzdem ausführen* (das
-   Programm ist nicht digital signiert).
+   Programm ist nicht digital signiert). Vorher die Prüfsumme vergleichen: In PowerShell zeigt
+   `Get-FileHash .\Allokations-Navigator-Setup.exe` denselben Wert wie `sha256` neben der Datei.
 2. Das Programm öffnet sich in einem eigenen Fenster. Beim ersten Start den bisherigen
    Projektordner übernehmen (Schlüssel, Portfolio, Daten) oder den FRED-Schlüssel eintragen.
 3. Einmal im Monat auf **Neue Daten laden** klicken. Der Fortschritt steht oben im Fenster; der
@@ -116,7 +117,8 @@ englische Zahlen funktionieren; unbekannte Klassen meldet das Tool als Fehler. U
 wird erst ab 2 Prozentpunkten Abstand zum Ziel, höchstens 20 % des Portfolios je Quartal; wer schneller
 umstellen will, wählt „Auf einmal“. Ist dein Bestand deutlich riskanter als das Ziel, warnt das Tool.
 Für Entnahmen, Ausschüttungen und neues Geld gibt es „Ein- oder Auszahlung planen“. Mehrere Depots
-oder Mandate führst du über getrennte Datenordner (`--root <Ordner>`).
+oder Mandate legst du links unter „Mandate und Depots“ an; jedes hat eigenes Profil, Portfolio und
+eigene Berichte. Auf der Kommandozeile wählt `NAVIGATOR_MANDATE=m1` das erste weitere Mandat.
 
 Im Dashboard ändern die *Experteneinstellungen* (Methode, Schuldenzyklus, Basis, Tracking Error,
 Basiswährung) nie die Konfiguration; sie werden als **Szenario** gerechnet und so

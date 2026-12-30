@@ -39,6 +39,7 @@ from navigator.allocation.portfolio import (
 from navigator.allocation.quotas import CURRENCY, group_names
 from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.formatting import de, pct
+from navigator.mandates import with_active
 from navigator.orders import outdated_values, result_matches
 from navigator.paths import ProjectPaths, project_paths
 from navigator.reporting.views import View, load_view, recommendation_view, snapshot_path
@@ -457,7 +458,7 @@ def context_from_env() -> Context:
     """Kontext aus ``NAVIGATOR_ROOT`` und ``NAVIGATOR_DEMO`` (von ``navigator dashboard``)."""
     root = os.environ.get("NAVIGATOR_ROOT")
     demo = os.environ.get("NAVIGATOR_DEMO", "0") == "1"
-    paths = project_paths(Path(root) if root else None, demo=demo)
+    paths = with_active(project_paths(Path(root) if root else None, demo=demo))
     return Context(apply_settings(load_config(paths.config), paths), paths)
 
 

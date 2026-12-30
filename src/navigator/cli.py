@@ -82,7 +82,10 @@ def parse_date(text: str | None) -> pd.Timestamp | None:
 
 def _setup_paths(root: Path | None, demo: bool) -> ProjectPaths:
     """Ordner, Schlüssel und Protokoll; ohne Konfiguration, damit die Oberfläche immer startet."""
-    paths = project_paths(root, demo=demo)
+    try:
+        paths = project_paths(root, demo=demo)
+    except ProjectNotFoundError as exc:
+        _fail(str(exc))
     load_dotenv(paths.root / ".env")
     try:
         paths.ensure()
@@ -371,6 +374,7 @@ def recommend(
     root: RootOption = None,
 ) -> None:
     """Empfohlene Gewichte mit Begründung und, mit Portfolio, die Umschichtungsliste."""
+    from navigator.allocation.base import WORLD, WORLD_NAME, bundle_world
     from navigator.allocation.portfolio import read_portfolio
     from navigator.allocation.recommend import load_and_recommend, variant_label, write_report
     from navigator.formatting import pct, pp
@@ -402,10 +406,14 @@ def recommend(
     typer.echo(f"Stichtag {rec.asof:%d.%m.%Y}, {variant_label(rec.main)}")
     typer.echo(rec.situation)
     typer.echo("")
-    for asset, weight in variant.target.weights.sort_values(ascending=False).items():
+    weights = bundle_world(variant.target.weights, config)
+    active = bundle_world(variant.target.active, config)
+    names[WORLD] = WORLD_NAME
+    for asset, weight in weights.sort_values(ascending=False).items():
+        light = "" if asset == WORLD else variant.light_text(str(asset))
         typer.echo(
             f"{names[str(asset)]:<48} Ziel {pct(weight):>7}  "
-            f"Abweichung {pp(variant.target.active[asset]):>9}  {variant.light_text(str(asset))}"
+            f"Abweichung {pp(active[asset]):>9}  {light}".rstrip()
         )
     failed = [k for k, v in variant.target.checks.items() if not v]
     typer.echo(

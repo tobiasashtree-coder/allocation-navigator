@@ -11,6 +11,15 @@ from scipy.stats import norm
 from navigator.formatting import de, pct
 
 
+def drawdowns(returns: pd.Series) -> pd.Series:
+    """Rückgang gegenüber dem bisherigen Höchststand; das Startkapital zählt als erster Höchststand.
+
+    Ohne den Startwert fehlten Verluste, mit denen der Zeitraum beginnt (E-189).
+    """
+    wealth = (1.0 + returns).cumprod()
+    return wealth / wealth.cummax().clip(lower=1.0) - 1.0
+
+
 def metrics(
     returns: pd.Series,
     cash: pd.Series,
@@ -32,8 +41,7 @@ def metrics(
     downside = excess[excess < 0]
     dd_dev = math.sqrt(float((downside**2).sum() / len(excess))) * math.sqrt(12)
     sortino = float(excess.mean() * 12 / dd_dev) if dd_dev > 0 else np.nan
-    drawdown = wealth / wealth.cummax() - 1
-    max_dd = float(drawdown.min())
+    max_dd = float(drawdowns(r).min())
     rolling = (1 + r).rolling(12).apply(np.prod, raw=True) - 1
     q = r.quantile(0.05)
     out = {

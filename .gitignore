@@ -20,6 +20,9 @@ build/
 /portfolio_demo.csv
 /portfolio*.stand.json
 /einstellungen.json
+/mandate/
+/mandate.json
+/mandate_demo.json
 /demo_einstellungen.json
 
 # Editor

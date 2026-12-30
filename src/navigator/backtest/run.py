@@ -13,7 +13,7 @@ import pandas as pd
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import Level, levels
 from navigator.allocation.overlay import asset_cap
-from navigator.allocation.profile import profile_statistics
+from navigator.allocation.profile import PREMIUM_PLAIN, profile_statistics
 from navigator.backtest.engine import (
     Decider,
     Inputs,
@@ -24,7 +24,7 @@ from navigator.backtest.engine import (
     rebalance_dates,
     simulate,
 )
-from navigator.backtest.metrics import deflated_sharpe, metrics, metrics_display
+from navigator.backtest.metrics import deflated_sharpe, drawdowns, metrics, metrics_display
 from navigator.config import AppConfig
 from navigator.data.pit import PitStore
 from navigator.data.validate import markdown_table
@@ -225,6 +225,7 @@ def run_backtest(
         ]
     )
     rows_by_profile = {}
+    plain = None  # Risikoparität ohne Bitcoin, für die vorsichtige Erwartung (E-191)
     for key, profile in config.base.profiles.items():
         custom = config.model_copy(deep=True)
         custom.base.profile = key
@@ -236,6 +237,21 @@ def run_backtest(
                 rows_by_profile[(key, tilt or BASE, period)] = profile_statistics(
                     part, cash, inputs.prices
                 )
+        if "bitcoin" in returns.columns and "bitcoin" not in config.base.exclude:
+            without = custom.model_copy(deep=True)
+            without.base.exclude = [*config.base.exclude, "bitcoin"]
+            other = Decider(without, inputs)
+            if plain is not None:
+                other._core = plain._core
+            plain = other
+            careful = run(profile.label, other.static_base, cfg=without).returns
+            for period, part in (
+                ("gesamt", careful),
+                ("ab 2008", careful[careful.index >= test_start]),
+            ):
+                value = profile_statistics(part, cash)["Vorsprung vor Geldmarkt"]
+                for tilt in (BASE, MAIN):
+                    rows_by_profile[(key, tilt, period)][PREMIUM_PLAIN] = value
     if rows_by_profile:
         result.profiles = pd.DataFrame.from_dict(rows_by_profile, orient="index")
         result.profiles.index = pd.MultiIndex.from_tuples(
@@ -696,7 +712,8 @@ def write_report(
     md = paths.reports / "backtest_latest.md"
     md.write_text("\n".join(lines), encoding="utf-8")
     wealth = {k: (1 + s.returns).cumprod() for k, s in result.strategies.items()}
-    dd = {k: w / w.cummax() - 1 for k, w in wealth.items() if k in (BASE, MAIN, "60/40 (EUR)")}
+    shown = (BASE, MAIN, "60/40 (EUR)")
+    dd = {k: drawdowns(s.returns) for k, s in result.strategies.items() if k in shown}
     charts = _svg_lines(wealth, "Wertentwicklung (log)") + _svg_lines(
         {k: v + 1 for k, v in dd.items()}, "Drawdown", log=False
     )

@@ -111,7 +111,7 @@ def test_statistics() -> None:
     assert out["Größter Verlust"] == pytest.approx(-0.2)
     assert out["Längste Durststrecke (Monate)"] == 5  # 1,1 · 0,8 · 1,05^5 > 1,1
     low, high = expected_range(0.04, 0.02)
-    assert (low, high) == pytest.approx((0.04, 0.06))
+    assert (low, high) == pytest.approx((0.0375, 0.0575))  # nach 0,25 % Fondskosten
 
 
 def test_suggestion_respects_limits(config: AppConfig) -> None:

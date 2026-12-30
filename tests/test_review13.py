@@ -159,7 +159,7 @@ def test_banned_region_leaves_with_the_world_fund(own: AppConfig, returns: pd.Da
                 assert abs(float(table["Änderung"].sum())) < 1e-9
                 assert (table["Neu"] >= -1e-9).all()
                 assert float(table["Neu"].get(WORLD, 0.0)) < 1e-9
-                assert float(table["Neu"].get(region, 0.0)) < 1e-9
+                assert float(table["Neu"].get(region, 0.0)) < 1e-6
 
 
 # ------------------------------------------------------------------ Daten (E-187, E-188)

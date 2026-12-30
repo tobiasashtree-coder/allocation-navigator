@@ -31,7 +31,14 @@ from navigator.allocation.base import WORLD, WORLD_NAME, world_members
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
 from navigator.allocation.portfolio import TradePlan, read_stamp
-from navigator.allocation.profile import REAL, Suggestion, expected_range, suggest_profile
+from navigator.allocation.profile import (
+    FUND_COSTS,
+    REAL,
+    Suggestion,
+    careful_premium,
+    expected_range,
+    suggest_profile,
+)
 from navigator.allocation.recommend import (
     BASE_ONLY,
     CURRENCY_NOTE,
@@ -93,6 +100,7 @@ from navigator.data.own import (
     template,
 )
 from navigator.formatting import de, pct, pp
+from navigator.mandates import MandateError, active_name, create, mandates, rename, select
 from navigator.orders import (
     choices_made,
     open_suspicious,
@@ -256,6 +264,53 @@ def regime_bands(series: pd.Series, name: str) -> go.Figure:
 
 
 # ----------------------------------------------------------------- Seitenleiste
+def mandate_panel(ctx: Context, busy: bool) -> None:
+    """Mandat wählen, anlegen oder umbenennen (E-192)."""
+
+    def switched() -> None:
+        """Getippte Werte und Szenarien gehören zum bisherigen Mandat."""
+        page = st.session_state.get("last_page")
+        round_ = st.session_state.get("portfolio_round", 0) + 1
+        for key in list(st.session_state):
+            if key not in ("page", "job_seen"):
+                del st.session_state[key]
+        st.session_state["last_page"], st.session_state["portfolio_round"] = page, round_
+        st.rerun()
+
+    known = mandates(ctx.paths)
+    active = ctx.paths.mandate if ctx.paths.mandate in known else ""
+    if len(known) > 1:
+        picked = st.sidebar.selectbox(
+            "Mandat",
+            list(known),
+            index=list(known).index(active),
+            format_func=lambda k: known[k],
+            disabled=busy,
+            key=f"mandate_{active}_{len(known)}",
+        )
+        if picked != active:
+            select(ctx.paths, str(picked))
+            switched()
+    with st.sidebar.expander("Mandate und Depots"):
+        st.caption(
+            "Jedes Mandat hat eigenes Profil, Portfolio und eigene Berichte. Die Marktdaten teilen "
+            "sich alle; „Neue Daten laden“ rechnet das gewählte Mandat."
+        )
+        name = st.text_input("Name", placeholder="zum Beispiel Stiftung Muster", key="mandate_name")
+        left, right = st.columns(2)
+        new = left.button("Neu anlegen", disabled=busy, key="mandate_new")
+        change = bool(active) and right.button("Umbenennen", disabled=busy, key="mandate_rename")
+        try:
+            if new:
+                create(ctx.paths, name)
+                switched()
+            if change:
+                rename(ctx.paths, name)
+                switched()
+        except MandateError as exc:
+            st.error(str(exc))
+
+
 def sidebar(ctx: Context) -> dict[str, Any]:
     """Experteneinstellungen; Änderungen werden als Szenario gekennzeichnet."""
     cfg = ctx.config
@@ -343,7 +398,8 @@ def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     left, right = st.columns([1.35, 1], gap="large")
     with left:
         ui.hero(
-            f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {v['profile_text']}",
+            (f"{mandate}: " if (mandate := active_name(ctx.paths)) else "")
+            + f"Empfehlung zum Stichtag {stamp:%d.%m.%Y}, Profil {v['profile_text']}",
             headline(rec, variant, ctx.config),
             str(v["situations"][variant]),
             evidence_text(ctx.view("backtest"), ctx.config, variant)
@@ -678,6 +734,7 @@ def choose_transition(ctx: Context, rec: View, plan: TradePlan) -> None:
     """Umstieg in Schritten oder auf einmal, wenn die Umschlaggrenze bremst (E-178)."""
     if not (plan.capped or plan.at_once):
         return
+    quarter = float(ctx.config.base.outputs["target_weights"].get("turnover_max_quarter", 0.20))
     steps = "In Schritten"
     if plan.arrival is not None:
         steps += f" bis {plan.arrival:%d.%m.%Y}"
@@ -687,8 +744,9 @@ def choose_transition(ctx: Context, rec: View, plan: TradePlan) -> None:
         index=int(plan.at_once),
         format_func=lambda x: "Auf einmal" if x else steps,
         captions=[
-            "Höchstens 20 % des Vermögens je Quartal. Steuern und Kaufzeitpunkte verteilen sich, "
-            "das Risiko passt aber erst am Ende.",
+            f"Höchstens {pct(quarter, 0)} des Vermögens je Quartal"
+            + (", dazu sofort die Verkäufe nach deinen Vorgaben" if plan.violations else "")
+            + ". Steuern und Kaufzeitpunkte verteilen sich, das Risiko passt aber erst am Ende.",
             "Risiko und Aufteilung passen sofort. Steuern auf Gewinne fallen auf einmal an. Gilt "
             "nur für dieses Quartal.",
         ],
@@ -1586,8 +1644,9 @@ def page_data(ctx: Context, rec: View | None) -> None:
             pass  # die Meldung folgt gleich
         elif rec is not None:
             st.success(
-                "Alle Daten für die Empfehlung zum "
-                f"{pd.Timestamp(str(rec.values['asof'])):%d.%m.%Y} sind vorhanden und aktuell."
+                "Für das gespeicherte Ergebnis zum "
+                f"{pd.Timestamp(str(rec.values['asof'])):%d.%m.%Y} waren alle Daten vorhanden und "
+                "aktuell."
             )
         suspicious_prices(ctx)
         own_files(ctx)
@@ -1696,7 +1755,11 @@ def commercial_use(ctx: Context) -> None:
             names = {k: a.name for k, a in ctx.config.universe.assets.items()}
             names[US_EQUITY] = "S&P 500, Tageswerte"
             st.warning(
-                f"Es fehlen noch {len(absent)} Reihen: "
+                (
+                    "Es fehlt noch eine Reihe: "
+                    if len(absent) == 1
+                    else f"Es fehlen noch {len(absent)} Reihen: "
+                )
                 + ", ".join(f"{names.get(n, n)} (`{n}`)" for n in absent)
                 + ". Vorher ist keine neue Empfehlung möglich. Ausgeschlossene Klassen brauchen "
                 "keine Datei."
@@ -1809,9 +1872,7 @@ def page_profile(ctx: Context, rec: View | None) -> None:
                         if cash != cash
                         else " bis ".join(
                             de(x * 100, 1)
-                            for x in expected_range(
-                                float(history.loc[k, "Vorsprung vor Geldmarkt"]), cash
-                            )
+                            for x in expected_range(careful_premium(history, k), cash)
                         )
                         + " %",
                         pct(history.loc[k, "Größter Verlust"], 0),
@@ -1839,8 +1900,9 @@ def page_profile(ctx: Context, rec: View | None) -> None:
             "Ersatzreihen und berechneten Anleiherenditen, deshalb eine Näherung. "
             + bitcoin_text(ctx)
             + "„Grobe Erwartung“ ist der heutige Geldmarktzins plus "
-            "der halbe bis ganze frühere Vorsprung. Beim Vorschlag wird der größte Rückgang um ein "
-            "Viertel erhöht, weil die Zukunft schlechter sein kann. Alle Rückgänge sind aus "
+            "der halbe bis ganze frühere Vorsprung ohne Bitcoin, abzüglich "
+            f"{de(FUND_COSTS * 100, 2)} % Fondskosten. Beim Vorschlag wird der größte Rückgang um "
+            "ein Viertel erhöht, weil die Zukunft schlechter sein kann. Alle Rückgänge sind aus "
             "Monatsendwerten gerechnet; innerhalb eines Monats kann es tiefer gehen. Das ist "
             "keine Prüfung, ob eine Anlage für dich geeignet ist."
         )
@@ -2040,6 +2102,7 @@ def main() -> None:
     elif rec is None and not busy and needs_result:
         empty_state(ctx)
     asof = None if rec is None else pd.Timestamp(str(rec.values["asof"]))
+    mandate_panel(ctx, busy)
     side_panel(ctx, primary=asof is None or asof < month_end(None))
     settings = sidebar(ctx)
     if settings["run"]:

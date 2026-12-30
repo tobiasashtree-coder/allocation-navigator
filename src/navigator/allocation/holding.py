@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from navigator.allocation.base import EXCLUDED, covariance
+from navigator.backtest.metrics import drawdowns
 from navigator.config import AppConfig
 from navigator.formatting import pct
 
@@ -59,11 +60,6 @@ def _mix_returns(weights: pd.Series, returns: pd.DataFrame) -> pd.Series:
     return mixed.where(known >= MIN_COVERAGE * float(held.sum()))
 
 
-def _drawdown(returns: pd.Series) -> float:
-    wealth = (1.0 + returns).cumprod()
-    return -float((wealth / wealth.cummax().clip(lower=1.0) - 1.0).min())
-
-
 def holding_risk(
     held: pd.Series, target: pd.Series, returns: pd.DataFrame, config: AppConfig
 ) -> HoldingRisk | None:
@@ -87,7 +83,10 @@ def holding_risk(
     if len(both) < MIN_MONTHS:
         return HoldingRisk(*risk)
     return HoldingRisk(
-        *risk, _drawdown(both["held"]), _drawdown(both["target"]), int(both.index[0].year)
+        *risk,
+        -float(drawdowns(both["held"]).min()),
+        -float(drawdowns(both["target"]).min()),
+        int(both.index[0].year),
     )
 
 
@@ -102,6 +101,18 @@ class WorldOrders:
     cut: bool = False  # ein Teil des Tauschs zwischen Regionen folgt später
 
 
+def _absorb(
+    out: np.ndarray, fund: float, held: float, regions: np.ndarray, minimum: float
+) -> float:
+    """Kleine Aufträge je Region bleiben im Weltfonds; liefert dessen neue Änderung."""
+    small = regions & (np.abs(out) < minimum - 1e-12)
+    rest = float(out[small].sum())
+    if held + fund + rest < 1e-9:  # der Fonds wird ganz verkauft und kann nichts auffangen
+        return fund
+    out[small] = 0.0
+    return fund + rest
+
+
 def world_orders(
     current: np.ndarray,
     target: np.ndarray,
@@ -110,32 +121,17 @@ def world_orders(
     held: float,
     minimum: float,
     swap_left: float,
-    banned: np.ndarray | None = None,
 ) -> WorldOrders:
     """Übersetzt Änderungen je Region in ausführbare Aufträge (E-179).
 
     Aus einem Weltfonds lässt sich keine einzelne Region verkaufen. Behalten wird so viel vom
     Fonds, wie in keiner Region zu viel ist; den Rest decken direkte Regionenfonds. Kleine
     Unterschiede (unter ``minimum``) bleiben im Weltfonds. ``swap_left`` begrenzt, wie viel
-    zusätzlich nur zwischen den Regionen getauscht wird. Die Aktiensumme ändert sich nicht. Ist eine
-    Region ausgeschlossen (``banned``), wird der Fonds ganz verkauft: Er enthält sie immer.
+    zusätzlich nur zwischen den Regionen getauscht wird. Die Aktiensumme ändert sich nicht.
     """
     regions = mix > 0
-    out_of_fund = banned is not None and bool((banned & regions).any())
-    if banned is not None and out_of_fund:
-        new, open_regions = current + delta, regions & ~banned
-        rest = float(new[banned & regions].sum())
-        if rest > 0:  # was von der ausgeschlossenen Region bliebe, geht in die übrigen
-            share = new[open_regions].sum()
-            weights = new[open_regions] / share if share > 0 else 1.0 / max(1, open_regions.sum())
-            new[banned & regions] = 0.0
-            new[open_regions] += rest * weights
-            delta = new - current
-        swap_left = float("inf")
 
     def keep(weights: np.ndarray) -> float:
-        if out_of_fund:
-            return 0.0
         return float(max(0.0, min(held, float(np.min(weights[regions] / mix[regions])))))
 
     direct = np.where(regions, np.maximum(current - held * mix, 0.0), current)
@@ -147,18 +143,22 @@ def world_orders(
         kept = keep(new)
         out[regions] = (new - kept * mix - direct)[regions]
         fund = kept - held
-        small = regions & (np.abs(out) < minimum - 1e-12)
-        if (
-            out_of_fund or held + fund + float(out[small].sum()) < 1e-9
-        ):  # der Fonds wird ganz verkauft
-            small[:] = False
-        fund += float(out[small].sum())
-        out[small] = 0.0
+        # Eine Region über dem Ziel nicht direkt nachkaufen, nur weil der Fonds kleiner wird
+        extra = np.where(regions, np.clip(np.minimum(out, new - target), 0.0, None), 0.0)
+        if extra.sum() > 0:
+            extra *= min(1.0, max(0.0, -fund) / float(extra.sum()))
+            out, fund = out - extra, fund + float(extra.sum())
+        # Direkte Regionenfonds, die später fehlen würden, nicht verkaufen: lieber mehr vom Fonds
+        needed = np.where(regions, np.clip(-out - np.maximum(direct - wanted, 0.0), 0.0, None), 0.0)
+        if needed.sum() > 0:
+            needed *= min(1.0, max(0.0, held + fund - goal) / float(needed.sum()))
+            out, fund = out + needed, fund - float(needed.sum())
+        fund = _absorb(out, fund, held, regions, minimum)
         buys = np.where(regions, np.maximum(out, 0.0), 0.0)
         net = max(0.0, float(delta[regions].sum()))
         swap = min(float(buys.sum()) - net, -fund)
         if swap > swap_left + 1e-12:  # Tausch zwischen Regionen auf mehrere Quartale verteilen
             cut = swap - max(0.0, swap_left)
             out = out - buys * cut / buys.sum()
-            fund += cut
+            fund = _absorb(out, fund + cut, held, regions, minimum)
     return WorldOrders(direct, wanted, out, (held, goal, fund), cut > 0)

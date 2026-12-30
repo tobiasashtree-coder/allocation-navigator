@@ -33,7 +33,7 @@ EQUITY_SPLITS = {
 
 def settings_file(paths: ProjectPaths) -> Path:
     """Pfad der Einstellungen; Demo-Daten haben eigene."""
-    return paths.root / (f"demo_{FILE_NAME}" if paths.demo else FILE_NAME)
+    return paths.home / (f"demo_{FILE_NAME}" if paths.demo else FILE_NAME)
 
 
 def level_labels(config: AppConfig) -> dict[str, str]:
