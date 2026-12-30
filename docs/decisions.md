@@ -321,6 +321,16 @@ E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`pri
 | E-187 | Referenzdaten (JST) füllen im Schuldenzyklus nur Jahre vor dem Beginn der laufenden Reihen, bei Kreditlücke, Staatsschulden und Primärsaldo. Ergänzt E-180. | Lücken jedes Jahr füllen. | Sie werden im Jahr früher bekannt und erzeugten jedes Frühjahr einen Sprung. |
 | E-188 | Angaben zu berechneten Renditen und zum Start stehen im Backtest-Bericht nach den Daten des Laufs. Eigene Kurse: weitere Datumsformate, Schrägstriche nur bei eindeutiger Reihenfolge, zwei Spalten je Klasse sind ein Fehler. | Feste Texte. | Nach E-176 stimmte das Jahr nicht mehr. |
 
+### 30.12.2026: Befunde einer vierzehnten unabhängigen Prüfung
+
+| Nr. | Entscheidung | Alternative | Grund |
+| --- | --- | --- | --- |
+| E-189 | Der größte Rückgang zählt das Startkapital als ersten Höchststand; eine Funktion (`drawdowns`) für alle Auswertungen. | – | Ein Verlust zu Beginn eines Zeitraums fehlte. Das ließ vor allem 60/40 seit 2008 besser aussehen, als es war. |
+| E-190 | Enthält ein Weltfonds eine ausgeschlossene Region, wird er ganz verkauft und der Erlös wie freies Geld behandelt: Er füllt Untergewichte bis zum Ziel. Direkte Regionenfonds kauft oder verkauft das Tool nur, wenn das zum späteren Ziel passt; Kleinaufträge entfallen auch nach der Kürzung. Ersetzt den zweiten Teil von E-186. | Erlös in die übrigen Regionen (bisher). | Es wurden Regionen weit über dem Ziel gekauft und im nächsten Quartal wieder verkauft. |
+| E-191 | Die grobe Renditeerwartung nutzt den Vorsprung ohne Bitcoin und zieht 0,25 % laufende Fondskosten ab. | Mit Bitcoin, ohne Kosten (bisher). | Der Anstieg von Bitcoin wiederholt sich kaum; „vorsichtig“ muss vorsichtig sein. |
+| E-192 | Mehrere Mandate in der Anwendung: eigene Einstellungen, eigenes Portfolio und eigene Berichte je Mandat, gemeinsame Marktdaten. Ohne weitere Mandate ändert sich nichts am Datenordner. | Getrennte Datenordner über die Kommandozeile (bisher). | Ein Family Office führt mehrere Vermögen und arbeitet ohne Terminal. |
+| E-193 | Gewichte, die nicht 100 ergeben, werden gemeldet; Texte zu Datenstand, fehlenden Quellen und Umschlaggrenze berichtigt; Prüfsumme in der README. | – | Kleinere Befunde. |
+
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
 (0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt

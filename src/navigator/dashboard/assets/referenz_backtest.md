@@ -1,6 +1,6 @@
 # Backtest
 
-Erstellt: 30.12.2026 04:05 UTC · Basiswährung EUR · Konfigurations-Hash `14c67d90ac89` (Parameter vor dem Lauf festgeschrieben)
+Erstellt: 30.12.2026 05:40 UTC · Basiswährung EUR · Konfigurations-Hash `14c67d90ac89` (Parameter vor dem Lauf festgeschrieben)
 
 Start 31.03.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
 
@@ -13,13 +13,13 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | Basis (statisch) | 5,8 % | 5,5 % | 0,90 | 1,44 | −10,0 % | 0,58 | −8,5 % | −3,3 % | 0,0 % |  | 0,00 % | 6,5 % | 0,02 % |
 | A mit Bestätigung durch B | 5,5 % | 5,5 % | 0,86 | 1,39 | −9,6 % | 0,57 | −8,0 % | −3,3 % | 1,0 % | −0,26 | −0,20 % | 12,3 % | 0,03 % |
 | Basis, Aktienregionen nach Marktgröße | 6,1 % | 5,6 % | 0,95 | 1,54 | −9,3 % | 0,65 | −8,5 % | −3,3 % | 0,6 % | 0,54 | 0,29 % | 6,5 % | 0,02 % |
-| Basis, einfache Umsetzung | 5,8 % | 5,4 % | 0,93 | 1,52 | −8,3 % | 0,69 | −8,2 % | −3,1 % | 1,0 % | 0,01 | 0,17 % | 7,9 % | 0,02 % |
+| Basis, einfache Umsetzung | 5,9 % | 5,4 % | 0,94 | 1,55 | −8,3 % | 0,70 | −8,2 % | −3,1 % | 1,0 % | 0,07 | 0,25 % | 8,2 % | 0,02 % |
 | Basis, kompakte Umsetzung | 5,2 % | 4,9 % | 0,89 | 1,50 | −7,6 % | 0,68 | −7,6 % | −2,8 % | 1,9 % | −0,32 | −0,03 % | 6,1 % | 0,01 % |
 | Basis ohne Bitcoin | 4,8 % | 5,1 % | 0,80 | 1,23 | −10,0 % | 0,48 | −7,3 % | −3,2 % | 1,5 % | −0,60 | −0,56 % | 3,9 % | 0,01 % |
 | A mit Bestätigung durch B + Schuldenzyklus | 5,6 % | 5,6 % | 0,86 | 1,37 | −10,7 % | 0,52 | −7,5 % | −3,4 % | 1,1 % | −0,18 | −0,23 % | 13,2 % | 0,03 % |
 | nur Methode A | 5,3 % | 5,5 % | 0,83 | 1,32 | −9,6 % | 0,55 | −7,2 % | −3,4 % | 1,2 % | −0,35 | −0,39 % | 18,2 % | 0,04 % |
 | nur Methode B | 5,9 % | 5,3 % | 0,97 | 1,65 | −10,3 % | 0,57 | −10,1 % | −3,0 % | 1,9 % | 0,05 | 0,38 % | 21,4 % | 0,05 % |
-| 60/40 (EUR) | 7,0 % | 8,7 % | 0,73 | 1,11 | −23,1 % | 0,30 | −21,7 % | −5,5 % | 6,2 % | 0,23 | −0,93 % | 5,0 % | 0,01 % |
+| 60/40 (EUR) | 7,0 % | 8,7 % | 0,73 | 1,11 | −26,1 % | 0,27 | −21,7 % | −5,5 % | 6,2 % | 0,23 | −0,93 % | 5,0 % | 0,01 % |
 | Risikoparität ohne Körbe | 5,7 % | 5,3 % | 0,92 | 1,49 | −9,3 % | 0,61 | −9,3 % | −3,1 % | 1,2 % | −0,09 | 0,10 % | 7,6 % | 0,02 % |
 | Basis, nur Korrelationen geschrumpft | 3,7 % | 3,9 % | 0,76 | 1,16 | −7,7 % | 0,48 | −7,5 % | −2,5 % | 2,3 % | −0,91 | −0,80 % | 6,3 % | 0,01 % |
 | Gleichgewichtung | 7,9 % | 8,8 % | 0,82 | 1,46 | −15,2 % | 0,52 | −15,2 % | −4,9 % | 5,9 % | 0,38 | −0,41 % | 4,3 % | 0,01 % |
@@ -57,7 +57,7 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | Basis (statisch) | 7,3 % | 5,7 % | 0,59 | 0,94 | −10,0 % | 0,73 | −9,4 % | −3,0 % | 0,0 % |  | 0,00 % | 7,8 % | 0,02 % |
 | A mit Bestätigung durch B | 7,3 % | 5,6 % | 0,59 | 0,94 | −9,6 % | 0,76 | −8,6 % | −3,0 % | 0,8 % | −0,07 | −0,02 % | 13,1 % | 0,03 % |
 | Basis, Aktienregionen nach Marktgröße | 7,4 % | 5,7 % | 0,60 | 0,96 | −9,3 % | 0,80 | −8,5 % | −3,0 % | 0,5 % | 0,15 | 0,06 % | 7,8 % | 0,02 % |
-| Basis, einfache Umsetzung | 7,2 % | 5,7 % | 0,57 | 0,91 | −9,6 % | 0,75 | −8,2 % | −2,9 % | 0,9 % | −0,17 | −0,15 % | 9,7 % | 0,02 % |
+| Basis, einfache Umsetzung | 7,2 % | 5,7 % | 0,57 | 0,92 | −9,6 % | 0,75 | −8,2 % | −2,9 % | 0,9 % | −0,14 | −0,13 % | 9,8 % | 0,02 % |
 | Basis, kompakte Umsetzung | 6,7 % | 5,5 % | 0,50 | 0,80 | −9,4 % | 0,71 | −7,6 % | −2,8 % | 1,8 % | −0,36 | −0,56 % | 8,0 % | 0,02 % |
 | Basis ohne Bitcoin | 7,0 % | 5,5 % | 0,55 | 0,87 | −10,0 % | 0,70 | −9,4 % | −3,0 % | 0,9 % | −0,35 | −0,24 % | 6,9 % | 0,02 % |
 | A mit Bestätigung durch B + Schuldenzyklus | 7,2 % | 5,8 % | 0,57 | 0,90 | −10,7 % | 0,68 | −9,8 % | −3,1 % | 0,8 % | −0,11 | −0,14 % | 13,7 % | 0,03 % |
@@ -98,39 +98,39 @@ Feste Mischungen aus Basis, Aktien weltweit und Geldmarkt (E-116), nach Kosten, 
 
 **gesamt, ohne Anpassung**
 
-| Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Defensiv (60 % Basis, 40 % Geldmarkt) | 5,9 % | 1,9 % | 3,5 % | −5,4 % | −5,2 % | 26 |
-| Ausgeglichen (nur die Basis) | 7,3 % | 3,4 % | 5,7 % | −10,0 % | −9,4 % | 26 |
-| Wachstum (65 % Basis, 35 % Aktien weltweit) | 8,0 % | 4,0 % | 8,5 % | −22,8 % | −18,9 % | 55 |
-| Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,4 % | 4,5 % | 11,8 % | −37,9 % | −27,3 % | 73 |
+| Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) | Vorsprung ohne Bitcoin |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Defensiv (60 % Basis, 40 % Geldmarkt) | 5,9 % | 1,9 % | 3,5 % | −5,4 % | −5,2 % | 26 | 1,9 % |
+| Ausgeglichen (nur die Basis) | 7,3 % | 3,4 % | 5,7 % | −10,0 % | −9,4 % | 26 | 3,1 % |
+| Wachstum (65 % Basis, 35 % Aktien weltweit) | 8,0 % | 4,0 % | 8,5 % | −22,8 % | −18,9 % | 55 | 3,8 % |
+| Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,4 % | 4,5 % | 11,8 % | −37,9 % | −27,3 % | 73 | 4,3 % |
 
 **gesamt, mit Anpassung**
 
-| Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Defensiv (60 % Basis, 40 % Geldmarkt) | 6,1 % | 2,2 % | 3,5 % | −5,4 % | −4,7 % | 22 |
-| Ausgeglichen (nur die Basis) | 7,3 % | 3,3 % | 5,6 % | −9,6 % | −8,6 % | 23 |
-| Wachstum (65 % Basis, 35 % Aktien weltweit) | 8,0 % | 4,1 % | 8,5 % | −21,2 % | −18,9 % | 54 |
-| Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,4 % | 4,5 % | 11,7 % | −36,9 % | −26,7 % | 73 |
+| Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) | Vorsprung ohne Bitcoin |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Defensiv (60 % Basis, 40 % Geldmarkt) | 6,1 % | 2,2 % | 3,5 % | −5,4 % | −4,7 % | 22 | 1,9 % |
+| Ausgeglichen (nur die Basis) | 7,3 % | 3,3 % | 5,6 % | −9,6 % | −8,6 % | 23 | 3,1 % |
+| Wachstum (65 % Basis, 35 % Aktien weltweit) | 8,0 % | 4,1 % | 8,5 % | −21,2 % | −18,9 % | 54 | 3,8 % |
+| Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,4 % | 4,5 % | 11,7 % | −36,9 % | −26,7 % | 73 | 4,3 % |
 
 **ab 2008, ohne Anpassung**
 
-| Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) | Rendite nach Inflation |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Defensiv (60 % Basis, 40 % Geldmarkt) | 3,3 % | 2,5 % | 3,2 % | −5,4 % | −5,2 % | 26 | 1,1 % |
-| Ausgeglichen (nur die Basis) | 5,8 % | 5,0 % | 5,5 % | −10,0 % | −8,5 % | 26 | 3,6 % |
-| Wachstum (65 % Basis, 35 % Aktien weltweit) | 7,2 % | 6,4 % | 7,5 % | −20,2 % | −18,0 % | 26 | 5,0 % |
-| Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,6 % | 7,8 % | 10,2 % | −32,0 % | −27,3 % | 34 | 6,3 % |
+| Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) | Rendite nach Inflation | Vorsprung ohne Bitcoin |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Defensiv (60 % Basis, 40 % Geldmarkt) | 3,3 % | 2,5 % | 3,2 % | −5,4 % | −5,2 % | 26 | 1,1 % | 2,4 % |
+| Ausgeglichen (nur die Basis) | 5,8 % | 5,0 % | 5,5 % | −10,0 % | −8,5 % | 26 | 3,6 % | 4,1 % |
+| Wachstum (65 % Basis, 35 % Aktien weltweit) | 7,2 % | 6,4 % | 7,5 % | −20,2 % | −18,0 % | 26 | 5,0 % | 5,9 % |
+| Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,6 % | 7,8 % | 10,2 % | −32,0 % | −27,3 % | 34 | 6,3 % | 7,3 % |
 
 **ab 2008, mit Anpassung**
 
-| Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) | Rendite nach Inflation |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Defensiv (60 % Basis, 40 % Geldmarkt) | 3,7 % | 2,9 % | 3,5 % | −5,4 % | −4,5 % | 22 | 1,6 % |
-| Ausgeglichen (nur die Basis) | 5,5 % | 4,7 % | 5,5 % | −9,6 % | −8,0 % | 23 | 3,3 % |
-| Wachstum (65 % Basis, 35 % Aktien weltweit) | 7,2 % | 6,4 % | 7,4 % | −18,5 % | −16,2 % | 26 | 5,0 % |
-| Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,4 % | 7,6 % | 10,0 % | −30,8 % | −26,1 % | 35 | 6,1 % |
+| Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) | Rendite nach Inflation | Vorsprung ohne Bitcoin |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Defensiv (60 % Basis, 40 % Geldmarkt) | 3,7 % | 2,9 % | 3,5 % | −5,4 % | −4,5 % | 22 | 1,6 % | 2,4 % |
+| Ausgeglichen (nur die Basis) | 5,5 % | 4,7 % | 5,5 % | −9,6 % | −8,0 % | 23 | 3,3 % | 4,1 % |
+| Wachstum (65 % Basis, 35 % Aktien weltweit) | 7,2 % | 6,4 % | 7,4 % | −18,5 % | −16,2 % | 26 | 5,0 % | 5,9 % |
+| Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,4 % | 7,6 % | 10,0 % | −30,8 % | −26,1 % | 35 | 6,1 % | 7,3 % |
 
 ## Makro-Einfluss: Wo er verloren geht
 

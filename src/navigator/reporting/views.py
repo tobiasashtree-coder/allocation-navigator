@@ -51,6 +51,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Größter Verlust": -0.054,
             "Schlechteste 12 M.": -0.052,
             "Längste Durststrecke (Monate)": 26.0,
+            "Vorsprung ohne Bitcoin": 0.019,
         },
         "ausgeglichen": {
             "Rendite p. a.": 0.073,
@@ -59,6 +60,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Größter Verlust": -0.1,
             "Schlechteste 12 M.": -0.094,
             "Längste Durststrecke (Monate)": 26.0,
+            "Vorsprung ohne Bitcoin": 0.031,
         },
         "wachstum": {
             "Rendite p. a.": 0.08,
@@ -67,6 +69,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Größter Verlust": -0.228,
             "Schlechteste 12 M.": -0.189,
             "Längste Durststrecke (Monate)": 55.0,
+            "Vorsprung ohne Bitcoin": 0.038,
         },
         "offensiv": {
             "Rendite p. a.": 0.084,
@@ -75,6 +78,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Größter Verlust": -0.379,
             "Schlechteste 12 M.": -0.273,
             "Längste Durststrecke (Monate)": 73.0,
+            "Vorsprung ohne Bitcoin": 0.043,
         },
     },
     "ab 2008": {
@@ -86,6 +90,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Schlechteste 12 M.": -0.052,
             "Längste Durststrecke (Monate)": 26.0,
             "Rendite nach Inflation": 0.011,
+            "Vorsprung ohne Bitcoin": 0.024,
         },
         "ausgeglichen": {
             "Rendite p. a.": 0.058,
@@ -95,6 +100,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Schlechteste 12 M.": -0.085,
             "Längste Durststrecke (Monate)": 26.0,
             "Rendite nach Inflation": 0.036,
+            "Vorsprung ohne Bitcoin": 0.041,
         },
         "wachstum": {
             "Rendite p. a.": 0.072,
@@ -104,6 +110,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Schlechteste 12 M.": -0.18,
             "Längste Durststrecke (Monate)": 26.0,
             "Rendite nach Inflation": 0.05,
+            "Vorsprung ohne Bitcoin": 0.059,
         },
         "offensiv": {
             "Rendite p. a.": 0.086,
@@ -113,6 +120,7 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Schlechteste 12 M.": -0.273,
             "Längste Durststrecke (Monate)": 34.0,
             "Rendite nach Inflation": 0.063,
+            "Vorsprung ohne Bitcoin": 0.073,
         },
     },
 }
@@ -122,7 +130,7 @@ REFERENCE_P = {"zurueckhaltend": 0.53, "ausgewogen": 0.51, "stark": 0.36}
 REFERENCE_GAP = {"zurueckhaltend": -0.0026, "ausgewogen": -0.0040, "stark": -0.0047}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
-REFERENCE_SPLITS = {"risiko": 0.058, "markt": 0.061, "einfach": 0.058, "kompakt": 0.052}
+REFERENCE_SPLITS = {"risiko": 0.058, "markt": 0.061, "einfach": 0.059, "kompakt": 0.052}
 """Rendite pro Jahr der Basis seit 2008 je Umsetzung, Profil Ausgeglichen."""
 REFERENCE_BITCOIN = (0.058, 0.048)
 """Rendite der Basis seit 2008 mit und ohne Bitcoin."""
@@ -130,7 +138,7 @@ REFERENCE_BACKTEST = {
     "Basis ohne Anpassung": (0.058, -0.100, 0.055),
     "Basis ohne Bitcoin": (0.048, -0.100, 0.051),
     "Mit Makro-Anpassung": (0.055, -0.096, 0.055),
-    "60/40 (EUR)": (0.070, -0.231, 0.087),
+    "60/40 (EUR)": (0.070, -0.261, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""
 CHAIN_VERSION = 9
