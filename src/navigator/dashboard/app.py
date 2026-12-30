@@ -864,6 +864,12 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             )
             + f"Gespeichert wird nur auf diesem Rechner (`{ctx.paths.portfolio.name}`)."
         )
+        st.caption(
+            "Einzelaktien und Aktienfonds gehören zu ihrer Region, offene Immobilienfonds zu "
+            "„Immobilien“, Tages- und Festgeld zu „Cash“. Eigenheim, Firmenbeteiligungen und "
+            "Versicherungen lässt du weg: Das Tool steuert nur den Teil, den du jederzeit "
+            "umschichten kannst."
+        )
         shown = frame.assign(Betrag=[ui.thousands(x, 2) if x else "" for x in frame["Betrag"]])
         edited = st.data_editor(
             shown,

@@ -12,7 +12,14 @@ from navigator.allocation.portfolio import write_portfolio
 from navigator.cli import app
 from navigator.config import load_config
 from navigator.data.pipeline import FetchResult
-from navigator.monthly import MonthlyRun, Step, data_notes, previous_snapshot, write_monthly_report
+from navigator.monthly import (
+    MonthlyRun,
+    Step,
+    data_notes,
+    previous_snapshot,
+    series_name,
+    write_monthly_report,
+)
 from navigator.paths import ProjectPaths
 from navigator.reporting.views import latest_debt
 from navigator.settings import save_level, save_profile
@@ -98,7 +105,10 @@ def test_missing_and_stale_series_are_named() -> None:
     failed = [FetchResult("debt.US.x", "macro", "fehlgeschlagen", message="imf: HTTP 403")]
     stale = [FetchResult("indicator.y", "macro", "veraltet", last_obs="2026-09-30")]
     text = data_notes(failed, stale)
-    assert "imf 1" in text and "indicator.y (bis 2026-09-30)" in text
+    assert "IMF 1" in text and "indicator.y (bis 2026-09-30)" in text
+    config = load_config(Path(__file__).parents[1] / "config")
+    assert series_name("asset.bond_eur_short.synth_bund_2y.yield", config).startswith("EUR-Staats")
+    assert series_name("debt.US.dsr", config) == "Schuldendaten USA"
 
 
 def test_latest_debt_never_shows_old_values() -> None:

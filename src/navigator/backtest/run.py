@@ -433,6 +433,15 @@ def profiles_display(profiles: pd.DataFrame, period: str, strategy: str = BASE) 
     return out
 
 
+STRESS_NAMES = {
+    "stagflation_1970s": "Stagflation der 1970er",
+    "dotcom": "Platzen der Dotcom-Blase",
+    "financial_crisis": "Finanzkrise",
+    "covid": "Corona-Einbruch",
+    "inflation_2022": "Inflation und Zinsanstieg 2022",
+}
+
+
 def _synthetic_text(config: AppConfig, result: BacktestResult) -> str:
     """Welche Klassen bis wann auf berechneten Renditen beruhen, aus den Daten des Laufs."""
     names = {k: a.name.split(" (")[0] for k, a in config.universe.assets.items()}
@@ -638,7 +647,7 @@ def write_report(
             ]
             row[name] = float((1 + r).prod() - 1) * 100 if len(r) else np.nan
         first = max(pd.Timestamp(a), result.start + pd.offsets.MonthBegin(1))
-        stress_rows[f"{label} ({first:%Y-%m} bis {b})"] = row
+        stress_rows[f"{STRESS_NAMES.get(label, label)} ({first:%Y-%m} bis {b})"] = row
     lines += [
         markdown_table(
             pd.DataFrame.from_dict(stress_rows, orient="index").rename_axis("Phase"), "{:+.1f}"

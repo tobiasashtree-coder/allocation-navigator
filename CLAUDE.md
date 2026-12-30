@@ -53,6 +53,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   ans Ziel, Profilfrage beim ersten Start, Widerspruch bremst jede Stufe.
 - Fertig: **Befunde der zwölften Prüfung** (30.12.2026, E-176 bis E-183): Risiko des Bestands und
   Umstieg auf einmal, Weltfonds als eigene Position, Anleihereihe passend zum Beispielfonds.
+- Fertig: **Befunde der dreizehnten Prüfung** (30.12.2026, E-184 bis E-188): dieselben
+  Auftragssperren überall, Ein- und Auszahlungen, Angaben im Bericht aus den Daten.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.
@@ -135,6 +137,8 @@ uv run navigator data update --demo && uv run navigator data validate --demo   #
 | `settings.py` | Einstellungen des Nutzers (`einstellungen.json`), getrennt von `config/` |
 | `allocation/portfolio.py` | Eigenes Portfolio (`portfolio.csv`) lesen, Umschichtungsliste |
 | `allocation/holding.py` | Risiko des Bestands gegen das Ziel, Aufträge für einen gehaltenen Weltfonds (E-178, E-179) |
+| `allocation/flows.py` | Aufträge für geplante Ein- und Auszahlungen (E-185) |
+| `orders.py` | Sperren der Auftragsliste für Oberfläche, Berichte und Kommandozeile (E-184) |
 | `allocation/engine.py` | Nur Gegenprobe: Regime-Renditen (James-Stein), Black-Litterman, Resampling |
 | `allocation/recommend.py` | Empfehlung je Variante, Währungssicht, Bericht (`navigator recommend`) |
 | `backtest/engine.py` | Walk-Forward-Simulation, Strategien, Placebo-Folgen |

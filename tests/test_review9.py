@@ -203,3 +203,9 @@ def test_video_numbers_match_the_reference_run() -> None:
     base = 100 * REFERENCE_BACKTEST["Basis ohne Anpassung"][0]
     for key, value in shown["rendite_je_stufe"].items():
         assert value == pytest.approx(base + 100 * REFERENCE_GAP[key], abs=0.1), key
+    report = Path(__file__).parents[1] / "docs" / "checkpoints" / "Empfehlung-2026-11-30.md"
+    table = report.read_text(encoding="utf-8").split("## Zielgewichte")[1].split("\n## ")[0]
+    rows = [line.split(" | ") for line in table.splitlines() if line.startswith("| ")]
+    found = {r[0].removeprefix("| "): [r[2], r[1]] for r in rows}
+    for name, (before, target) in shown["gewichte_30_11_2026"].items():
+        assert [f"{before}".replace(".", ","), f"{target}".replace(".", ",")] == found[name], name

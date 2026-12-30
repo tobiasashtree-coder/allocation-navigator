@@ -205,7 +205,7 @@ def run_monthly(
         parts = [f"{len(results)} Reihen"]
         if optional or stale:
             parts.append(f"{len(optional)} optionale fehlgeschlagen, {len(stale)} aus dem Cache")
-            run.notes["data"] = data_notes(optional, stale)
+            run.notes["data"] = data_notes(optional, stale, config)
             return ("Warnung: " if stale else "Hinweis: ") + "; ".join(parts)
         return "; ".join(parts)
 
@@ -313,18 +313,49 @@ class SuspiciousPriceError(RuntimeError):
     """Ein Kurs ist so auffällig, dass ihn erst der Nutzer bestätigen muss (E-163)."""
 
 
-def data_notes(failed: list[FetchResult], stale: list[FetchResult]) -> str:
+SOURCE_NAMES = {
+    "bis": "BIS",
+    "imf": "IMF",
+    "fred": "FRED",
+    "ecb": "EZB",
+    "oecd": "OECD",
+    "eurostat": "Eurostat",
+    "bundesbank": "Bundesbank",
+    "yfinance": "Yahoo",
+    "tiingo": "Tiingo",
+    "static": "eigene Datei",
+}
+
+
+def series_name(key: str, config: AppConfig | None) -> str:
+    """Verständlicher Name einer Datenreihe statt ihres internen Schlüssels."""
+    kind, _, rest = key.partition(".")
+    first = rest.split(".")[0]
+    if config is not None and kind == "asset" and first in config.universe.assets:
+        return config.universe.assets[first].name
+    if config is not None and kind == "indicator" and first in config.indicators.indicators:
+        return config.indicators.indicators[first].name
+    if kind == "debt":
+        return f"Schuldendaten {COUNTRIES.get(first, '')}".strip()
+    return key
+
+
+def data_notes(
+    failed: list[FetchResult], stale: list[FetchResult], config: AppConfig | None = None
+) -> str:
     """Ausgefallene und veraltete Reihen als Aufzählung, gezählt je Quelle."""
     lines = []
     if failed:
         # Meldung beginnt mit dem Namen der ersten versuchten Quelle („imf: …“)
         counts = Counter(r.message.split(":")[0].split("#")[0] for r in failed)
-        by_source = ", ".join(f"{name} {n}" for name, n in counts.most_common())
+        by_source = ", ".join(
+            f"{SOURCE_NAMES.get(name, name)} {n}" for name, n in counts.most_common()
+        )
         lines.append(
             f"- Ohne Daten, für die Hauptempfehlung nicht nötig: {len(failed)} Reihen ({by_source})"
         )
     if stale:
-        shown = ", ".join(f"{r.key} (bis {r.last_obs})" for r in stale[:15])
+        shown = ", ".join(f"{series_name(r.key, config)} (bis {r.last_obs})" for r in stale[:15])
         more = f" und {len(stale) - 15} weitere" if len(stale) > 15 else ""
         lines.append(f"- Abruf gescheitert, letzter gespeicherter Stand verwendet: {shown}{more}")
     return "\n".join(lines)

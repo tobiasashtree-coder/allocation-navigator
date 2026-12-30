@@ -115,6 +115,8 @@ Bericht oder Kürzeln aus `config/universe.yaml`. Semikolon, Komma und Tabulator
 englische Zahlen funktionieren; unbekannte Klassen meldet das Tool als Fehler. Umgeschichtet
 wird erst ab 2 Prozentpunkten Abstand zum Ziel, höchstens 20 % des Portfolios je Quartal; wer schneller
 umstellen will, wählt „Auf einmal“. Ist dein Bestand deutlich riskanter als das Ziel, warnt das Tool.
+Für Entnahmen, Ausschüttungen und neues Geld gibt es „Ein- oder Auszahlung planen“. Mehrere Depots
+oder Mandate führst du über getrennte Datenordner (`--root <Ordner>`).
 
 Im Dashboard ändern die *Experteneinstellungen* (Methode, Schuldenzyklus, Basis, Tracking Error,
 Basiswährung) nie die Konfiguration; sie werden als **Szenario** gerechnet und so

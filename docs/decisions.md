@@ -311,6 +311,16 @@ E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`pri
 | E-182 | Verändern Quoten die geschätzte Schwankung um mindestens 0,2 Prozentpunkte, steht das bei der Empfehlung. Der Rat zur Absicherung nennt bei „Kompakt“ den Weltfonds statt einzelner Regionen. | – | Quoten konnten ein Profil unbemerkt riskanter machen. |
 | E-183 | Die Auftragsliste zeigt die ISIN unter der Klasse und passt sich schmalen Fenstern an; ausgeführte Aufträge werden angetippt. Ohne passendes Ergebnis zum eingestellten Profil gibt es keine Aufträge. | Tabelle mit seitlichem Rollen. | Bei schmalen Fenstern fehlten Spalten. |
 
+### 30.12.2026: Befunde einer dreizehnten unabhängigen Prüfung
+
+| Nr. | Entscheidung | Alternative | Grund |
+| --- | --- | --- | --- |
+| E-184 | Die Sperren der Auftragsliste stehen in `navigator/orders.py` und gelten für Oberfläche, Monatsbericht und Kommandozeile. Der Empfehlungsbericht enthält Aufträge nur noch, wenn auf der Kommandozeile ein Portfolio angegeben ist. | Hinweise im Bericht (bisher). | Der Monatsbericht druckte Aufträge, die die Oberfläche sperrte. |
+| E-185 | „Ein- oder Auszahlung planen“: Eine Auszahlung wird anteilig aus dem finanziert, was danach über dem Ziel läge (zuerst freies Geld), eine Einzahlung füllt anteilig, was darunter läge. Die Umschlaggrenze zählt dabei nicht. | Auszahlung von Hand auf die Klassen verteilen. | Stiftungen schütten jährlich aus; jede Position nähert sich dem Ziel, zusätzlicher Tausch entfällt. |
+| E-186 | Die Umschlaggrenze gilt nur als bremsend, wenn nach dem Schritt noch mindestens 2 Prozentpunkte Abstand bleiben. Ist eine Aktienregion ausgeschlossen, wird ein Weltfonds ganz verkauft. Cash „abbauen“ statt „anlegen“. | – | Texte widersprachen sich; kleine Reste der ausgeschlossenen Region blieben übrig. |
+| E-187 | Referenzdaten (JST) füllen im Schuldenzyklus nur Jahre vor dem Beginn der laufenden Reihen, bei Kreditlücke, Staatsschulden und Primärsaldo. Ergänzt E-180. | Lücken jedes Jahr füllen. | Sie werden im Jahr früher bekannt und erzeugten jedes Frühjahr einen Sprung. |
+| E-188 | Angaben zu berechneten Renditen und zum Start stehen im Backtest-Bericht nach den Daten des Laufs. Eigene Kurse: weitere Datumsformate, Schrägstriche nur bei eindeutiger Reihenfolge, zwei Spalten je Klasse sind ein Fehler. | Feste Texte. | Nach E-176 stimmte das Jahr nicht mehr. |
+
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
 (0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt
