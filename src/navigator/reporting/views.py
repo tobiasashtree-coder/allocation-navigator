@@ -122,7 +122,7 @@ REFERENCE_P = {"zurueckhaltend": 0.53, "ausgewogen": 0.51, "stark": 0.36}
 REFERENCE_GAP = {"zurueckhaltend": -0.0026, "ausgewogen": -0.0040, "stark": -0.0047}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
-REFERENCE_SPLITS = {"risiko": 0.058, "markt": 0.061, "einfach": 0.059, "kompakt": 0.052}
+REFERENCE_SPLITS = {"risiko": 0.058, "markt": 0.061, "einfach": 0.058, "kompakt": 0.052}
 """Rendite pro Jahr der Basis seit 2008 je Umsetzung, Profil Ausgeglichen."""
 REFERENCE_BITCOIN = (0.058, 0.048)
 """Rendite der Basis seit 2008 mit und ohne Bitcoin."""
