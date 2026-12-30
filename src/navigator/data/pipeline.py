@@ -561,7 +561,8 @@ def run_validation(
         scope = f"{spec.key} [{name}]"
         findings += check_staleness(meta, scope, now, frame, spec.historical)
         findings += check_start(spec.expected_start, frame["obs_date"].min(), scope)
-        if spec.kind in ("price", "level", "fx", "yield", "macro", "rate"):
+        # Jahresreihen des Schuldenzyklus reichen bis vor 1900; Lücken zählen dort als fehlend
+        if spec.kind != "returns" and not spec.key.startswith("debt."):
             findings += check_gaps(frame, scope)
         if spec.kind == "price":
             crypto = "bitcoin" in spec.key

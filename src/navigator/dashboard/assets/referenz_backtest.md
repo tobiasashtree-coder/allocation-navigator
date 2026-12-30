@@ -1,10 +1,10 @@
 # Backtest
 
-Erstellt: 30.12.2026 09:20 UTC · Basiswährung EUR · Konfigurations-Hash `3bf6ff71d7f0` (Parameter vor dem Lauf festgeschrieben)
+Erstellt: 30.12.2026 11:36 UTC · Basiswährung EUR · Konfigurations-Hash `3cc20c1642d5` (Parameter vor dem Lauf festgeschrieben)
 
 Start 31.03.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
 
-Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im heutigen, nachträglich revidierten Stand; sie gelten erst nach ihrer Veröffentlichungsfrist als bekannt. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, Bitcoin gibt es ab 2010; dass es heute dazugehört, ist Wissen im Nachhinein (Vergleich: Basis ohne Bitcoin). Wo Aktien nach Marktgröße verteilt sind (60/40, Weltmarkt, Einfach, Kompakt, Wachstum, Offensiv), gelten die damaligen Marktgewichte, geschätzt aus sieben gerundeten Stützjahren und den Renditen dazwischen; vor 1997 ist das grob (E-159). Gold beruht bis 2004 auf Monatsdurchschnitten; das glättet die Schwankung und kann sein Gewicht erhöhen. Rückgänge sind aus Monatsendwerten gerechnet, innerhalb eines Monats waren sie höher. Wo Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach der Naht. Berechnete Anleiherenditen (EUR-Staatsanleihen kurz bis 2008, EUR-Staatsanleihen lang bis 2009, US-Treasuries lang bis 1986, Unternehmensanleihen IG bis 1993) laufen den späteren Fonds nur grob gleich: Die Korrelation liegt bei 0,6 bis 0,9 statt der angestrebten 0,95 (Prüfbericht der Daten, „Synthetische Reihen gegen Fonds“). Die Zeit davor ist deshalb eine Näherung. Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 nach Ansicht von Episoden ab 2008 gewählt, die Kette im Dezember 2026 nach dem ersten Backtest umgebaut). Die Schwellen des Schuldenzyklus beruhen auf Daten bis 2020. Das Overlay läuft hier mit der gemessenen, in der Empfehlung mit der manuellen Phase.
+Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im heutigen, nachträglich revidierten Stand; sie gelten erst nach ihrer Veröffentlichungsfrist als bekannt. Auch US-Reihen gibt es in damaliger Fassung erst, seit Datenstände gespeichert werden (ALFRED); davor zählt der erste gespeicherte Stand mit derselben Frist. Den Anteil je Reihe nennt der Validierungsbericht. Trendfolge beruht bis 2019 auf einer Faktorreihe (AQR) mit angenommenen Kosten, Bitcoin gibt es ab 2010; dass es heute dazugehört, ist Wissen im Nachhinein (Vergleich: Basis ohne Bitcoin). Wo Aktien nach Marktgröße verteilt sind (60/40, Weltmarkt, Einfach, Kompakt, Wachstum, Offensiv), gelten die damaligen Marktgewichte, geschätzt aus sieben gerundeten Stützjahren und den Renditen dazwischen; vor 1997 ist das grob (E-159). Gold beruht bis 2004 auf Monatsdurchschnitten; das glättet die Schwankung und kann sein Gewicht erhöhen. Rückgänge sind aus Monatsendwerten gerechnet, innerhalb eines Monats waren sie höher. Wo Ersatzreihen an echte Fonds anschließen, nutzt die Angleichung die ersten 36 Monate nach der Naht. Berechnete Anleiherenditen (EUR-Staatsanleihen kurz bis 2008, EUR-Staatsanleihen lang bis 2009, US-Treasuries lang bis 1986, Unternehmensanleihen IG bis 1993) laufen den späteren Fonds nur grob gleich: Die Korrelation liegt bei 0,6 bis 0,9 statt der angestrebten 0,95 (Prüfbericht der Daten, „Synthetische Reihen gegen Fonds“). Die Zeit davor ist deshalb eine Näherung. Der Prüfzeitraum ist nicht unberührt (Regeln wurden im November 2026 nach Ansicht von Episoden ab 2008 gewählt, die Kette im Dezember 2026 nach dem ersten Backtest umgebaut). Die Schwellen des Schuldenzyklus beruhen auf Daten bis 2020. Das Overlay läuft hier mit der gemessenen, in der Empfehlung mit der manuellen Phase.
 
 ## Prüfzeitraum ab 2008-01 (überwiegend echte Fonds, einzelne Ersatzreihen)
 
@@ -72,8 +72,8 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 | Gleichgewichtung | 9,2 % | 8,3 % | 0,63 | 1,02 | −17,3 % | 0,53 | −15,6 % | −4,6 % | 4,4 % | 0,41 | 0,16 % | 6,9 % | 0,02 % |
 | Minimum-Varianz | 5,9 % | 3,5 % | 0,55 | 0,87 | −7,8 % | 0,76 | −7,7 % | −1,8 % | 3,3 % | −0,44 | −0,26 % | 14,4 % | 0,03 % |
 | Voraussicht (nicht umsetzbar) * | 8,4 % | 6,0 % | 0,74 | 1,24 | −8,7 % | 0,97 | −6,7 % | −3,1 % | 2,1 % | 0,48 | 0,78 % | 31,4 % | 0,07 % |
-| Einfluss: Ausgewogen | 7,3 % | 5,7 % | 0,59 | 0,94 | −9,1 % | 0,80 | −8,6 % | −3,0 % | 1,0 % | −0,08 | −0,08 % | 18,2 % | 0,04 % |
-| Einfluss: Stark | 7,3 % | 5,8 % | 0,58 | 0,91 | −9,2 % | 0,80 | −8,5 % | −3,1 % | 1,4 % | −0,02 | −0,11 % | 27,9 % | 0,06 % |
+| Einfluss: Ausgewogen | 7,3 % | 5,7 % | 0,59 | 0,93 | −9,1 % | 0,80 | −8,6 % | −3,0 % | 1,0 % | −0,08 | −0,08 % | 18,2 % | 0,04 % |
+| Einfluss: Stark | 7,3 % | 5,8 % | 0,58 | 0,91 | −9,2 % | 0,80 | −8,5 % | −3,1 % | 1,4 % | −0,02 | −0,12 % | 27,9 % | 0,06 % |
 
 ## Stressphasen (Rendite über die Phase in %)
 
@@ -91,9 +91,9 @@ Einschränkungen: Die Eurozone-Reihen und der OECD-Frühindikator gibt es nur im
 
 | Maß | echte Strategie | Placebo Median | p-Wert |
 | --- | --- | --- | --- |
-| Information Ratio, gesamte Historie (Hauptmaß) | −0,077 | −0,063 | 0,544 |
-| Information Ratio, Prüfzeitraum | −0,246 | −0,033 | 0,804 |
-| Sharpe Ratio, gesamte Historie | 0,594 | 0,591 | 0,445 |
+| Information Ratio, gesamte Historie (Hauptmaß) | −0,077 | −0,062 | 0,542 |
+| Information Ratio, Prüfzeitraum | −0,246 | −0,033 | 0,806 |
+| Sharpe Ratio, gesamte Historie | 0,594 | 0,591 | 0,446 |
 
 ## Anlegerprofile
 
@@ -112,7 +112,7 @@ Feste Mischungen aus Basis, Aktien weltweit und Geldmarkt (E-116), nach Kosten, 
 
 | Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) | Vorsprung ohne Bitcoin |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Defensiv (60 % Basis, 40 % Geldmarkt) | 6,1 % | 2,2 % | 3,5 % | −5,4 % | −4,7 % | 22 | 1,9 % |
+| Defensiv (60 % Basis, 40 % Geldmarkt) | 6,1 % | 2,1 % | 3,5 % | −5,4 % | −4,7 % | 22 | 1,9 % |
 | Ausgeglichen (nur die Basis) | 7,3 % | 3,4 % | 5,6 % | −9,6 % | −8,6 % | 23 | 3,0 % |
 | Wachstum (65 % Basis, 35 % Aktien weltweit) | 8,1 % | 4,1 % | 8,5 % | −21,2 % | −18,9 % | 54 | 3,9 % |
 | Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,4 % | 4,4 % | 11,7 % | −36,6 % | −26,6 % | 67 | 4,3 % |
@@ -130,7 +130,7 @@ Feste Mischungen aus Basis, Aktien weltweit und Geldmarkt (E-116), nach Kosten, 
 
 | Profil | Rendite p. a. | Vorsprung vor Geldmarkt | Volatilität | Größter Verlust | Schlechteste 12 M. | Längste Durststrecke (Monate) | Rendite nach Inflation | Vorsprung ohne Bitcoin |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Defensiv (60 % Basis, 40 % Geldmarkt) | 3,7 % | 2,9 % | 3,5 % | −5,4 % | −4,5 % | 22 | 1,6 % | 2,3 % |
+| Defensiv (60 % Basis, 40 % Geldmarkt) | 3,7 % | 2,9 % | 3,4 % | −5,4 % | −4,5 % | 22 | 1,5 % | 2,3 % |
 | Ausgeglichen (nur die Basis) | 5,6 % | 4,8 % | 5,5 % | −9,6 % | −8,0 % | 23 | 3,4 % | 3,8 % |
 | Wachstum (65 % Basis, 35 % Aktien weltweit) | 7,3 % | 6,5 % | 7,5 % | −18,5 % | −16,2 % | 26 | 5,1 % | 5,8 % |
 | Offensiv (35 % Basis, 65 % Aktien weltweit) | 8,3 % | 7,6 % | 10,0 % | −30,7 % | −26,0 % | 35 | 6,1 % | 7,1 % |
@@ -140,9 +140,9 @@ Feste Mischungen aus Basis, Aktien weltweit und Geldmarkt (E-116), nach Kosten, 
 | Umgeschichteter Anteil des Portfolios | Durchschnitt % | zuletzt % |
 | --- | --- | --- |
 | Ein Umfeld sicher, beide Methoden einig | 17,7 | 27,0 |
-| mit vereinheitlichtem Score | 8,3 | 7,0 |
-| mit den tatsächlichen Wahrscheinlichkeiten | 7,2 | 5,3 |
-| mit der Übereinstimmung von A und B | 4,1 | 3,3 |
+| mit vereinheitlichtem Score | 8,3 | 7,6 |
+| mit den tatsächlichen Wahrscheinlichkeiten | 7,2 | 5,8 |
+| mit der Übereinstimmung von A und B | 4,1 | 3,4 |
 
 Üblicher Ausschlag (Standardabweichung): einzelner Indikator 1,05, Score einer Region (USA) 0,75, Score insgesamt 0,73. Die Umrechnung in Wahrscheinlichkeiten ist auf 1 ausgelegt.
 
@@ -153,7 +153,7 @@ Stufen und Bausteine standen vor dem Lauf fest (E-109). Jede Stufe hat ihren eig
 | Stufe | Abweichung Ø | gehalten Ø | Tracking Error | Rendite p. a. | Sharpe | Max. Drawdown | Information Ratio | p-Wert | Rendite p. a. ab 2008 | Sharpe ab 2008 | Information Ratio ab 2008 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Zurückhaltend | 4,1 % | 5,0 % | 0,7 % | 7,3 % | 0,59 | −9,6 % | −0,08 | 0,54 | 5,6 % | 0,87 | −0,25 |
-| nur Score vereinheitlicht | 4,8 % | 5,6 % | 0,9 % | 7,3 % | 0,59 | −9,8 % | −0,06 | 0,50 | 5,5 % | 0,85 | −0,30 |
+| nur Score vereinheitlicht | 4,8 % | 5,6 % | 0,9 % | 7,3 % | 0,59 | −9,8 % | −0,06 | 0,50 | 5,4 % | 0,85 | −0,31 |
 | nur Vergleich der Richtung | 5,5 % | 6,1 % | 0,9 % | 7,3 % | 0,59 | −9,9 % | −0,06 | 0,48 | 5,4 % | 0,84 | −0,35 |
 | Ausgewogen | 6,4 % | 6,7 % | 1,0 % | 7,3 % | 0,59 | −9,1 % | −0,08 | 0,54 | 5,4 % | 0,85 | −0,32 |
 | Stark | 10,7 % | 10,1 % | 1,4 % | 7,3 % | 0,58 | −9,2 % | −0,02 | 0,38 | 5,3 % | 0,83 | −0,31 |
@@ -179,7 +179,7 @@ Die Information Ratio vergleicht mit der Basis; ändert der Parameter auch die B
 | Steilheit der Wahrscheinlichkeiten (k) | ×0,5 | 7,3 % | 0,59 | −0,12 | −10,1 % |
 | Steilheit der Wahrscheinlichkeiten (k) | ×1,5 | 7,4 % | 0,60 | −0,01 | −9,7 % |
 
-## Deflated Sharpe Ratio: 1,000 bei 328 getesteten Varianten
+## Deflated Sharpe Ratio: 1,000 bei 362 getesteten Varianten
 
 Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander ähnlich, der Wert fällt deshalb eher zu hoch aus. Er prüft nur, ob die Strategie überhaupt eine Überrendite gegenüber Cash hatte, nicht ob sie besser als die Basis war; dafür steht der Placebo-Test.
 
@@ -188,7 +188,7 @@ Einschließlich der Varianten des ersten Backtests. Die Varianten sind einander 
 | Strategie | Deflationäre Rezession | Disinflationärer Aufschwung | Reflation / Überhitzung | Stagflation |
 | --- | --- | --- | --- | --- |
 | Basis (statisch) | +0,74 | +0,58 | +0,51 | +0,58 |
-| A mit Bestätigung durch B | +0,70 | +0,59 | +0,54 | +0,59 |
+| A mit Bestätigung durch B | +0,70 | +0,58 | +0,54 | +0,59 |
 | Basis, Aktienregionen nach Marktgröße | +0,75 | +0,59 | +0,53 | +0,58 |
 | Basis, einfache Umsetzung | +0,71 | +0,57 | +0,52 | +0,58 |
 | Basis, kompakte Umsetzung | +0,69 | +0,51 | +0,42 | +0,61 |

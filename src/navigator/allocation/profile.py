@@ -133,7 +133,7 @@ def over_limit(
         return ""
     chosen, parts = config.base.profiles[profile], []
     loss = possible_loss(statistics, profile, today)
-    if loss > answers.loss / 100.0 + 1e-12:
+    if round(loss * 100) > answers.loss:
         parts.append(
             f"Möglich ist ein Rückgang von rund {pct(loss, 0)}, aushalten willst du höchstens "
             f"{answers.loss} %."
@@ -168,7 +168,7 @@ def suggest_profile(
         if key not in statistics.index:
             continue
         loss = possible_loss(statistics, key, today)
-        if loss > loss_limit + 1e-12:
+        if round(loss * 100) > round(loss_limit * 100):  # so genau, wie es angezeigt wird
             reasons.append(
                 f"{profile.label}: möglicher Rückgang rund {pct(loss, 0)}, mehr als deine Grenze."
             )
