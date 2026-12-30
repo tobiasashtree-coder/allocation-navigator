@@ -16,7 +16,7 @@ import time
 import traceback
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import pandas as pd
@@ -35,12 +35,12 @@ from navigator.allocation.recommend import (
     trades_markdown,
     variant_label,
 )
-from navigator.config import AppConfig
+from navigator.config import AppConfig, load_config
 from navigator.data.own import OwnFileError, missing_own, own_or_excluded
 from navigator.data.pipeline import FetchResult, NoConnectionError
 from navigator.data.validate import markdown_table
 from navigator.formatting import de, pct
-from navigator.mandates import active_name
+from navigator.mandates import active_name, mandates
 from navigator.orders import orders_blocked, outdated_values, write_suspicious
 from navigator.paths import ProjectPaths, write_atomic
 from navigator.reporting.html import render_html
@@ -59,7 +59,9 @@ from navigator.reporting.views import (
 )
 from navigator.runlog import utc_now, write_run
 from navigator.settings import (
+    apply_settings,
     profile_text,
+    read_answers,
     read_commercial,
     read_confirmed_prices,
     variant_level,
@@ -72,6 +74,7 @@ STEPS = {
     "Schuldenzyklus": "Schuldenzyklus rechnen",
     "Empfehlung": "Empfehlung berechnen",
     "Monatsbericht": "Bericht schreiben",
+    "Weitere Mandate": "Weitere Mandate rechnen",
 }
 """Schritte des Monatslaufs mit Bezeichnung für das Dashboard."""
 
@@ -151,6 +154,15 @@ class MonthlyRun:
         return any(s.name == name and s.status in DONE for s in self.steps)
 
 
+SHARED_REPORTS = (
+    "validation_latest.*",
+    "regime_*",
+    "debt_*",
+    "auffaellige_kurse.json",
+)
+"""Berichte, die für alle Mandate gleich sind."""
+
+
 def run_monthly(
     config: AppConfig,
     paths: ProjectPaths,
@@ -174,6 +186,7 @@ def run_monthly(
     run = MonthlyRun(progress=progress)
     ready = Precomputed()
     asof = month_end(asof)
+    others = {k: name for k, name in mandates(paths).items() if k != paths.mandate}
 
     def step_update() -> str:
         def tell(done: int, total: int) -> None:
@@ -248,7 +261,7 @@ def run_monthly(
             return f"Hinweis: {len(debt.warnings)} Anmerkungen zum Schuldenzyklus"
         return "ok"
 
-    def step_recommend() -> str:
+    def step_recommend(config: AppConfig = config, paths: ProjectPaths = paths) -> str:
         rec = load_and_recommend(
             config, paths, asof, True, None, simulations, ready=ready, keep=True
         )
@@ -266,6 +279,33 @@ def run_monthly(
         return f"Stichtag {rec.asof:%d.%m.%Y}" + (
             "" if rec.trades is None else f"; {rec.trades.message.split(':')[0]}"
         )
+
+    def step_others() -> str:
+        """Empfehlung und Bericht der übrigen Mandate aus denselben Daten (E-197)."""
+        done, skipped, failed = [], [], []
+        for key, name in others.items():
+            place = replace(paths, mandate=key)
+            if read_commercial(place) != read_commercial(paths):
+                skipped.append(f"{name} (andere Art der Nutzung, bitte einzeln laden)")
+                continue
+            place.reports.mkdir(parents=True, exist_ok=True)
+            for pattern in SHARED_REPORTS:
+                for file in paths.reports.glob(pattern):
+                    shutil.copyfile(file, place.reports / file.name)
+            try:  # ein Fehler in einem Mandat hält die übrigen nicht auf
+                own = apply_settings(load_config(paths.config), place)
+                message = step_recommend(own, place)
+                write_monthly_report(own, place, run)
+            except Exception as exc:
+                failed.append(f"{name} ({exc})")
+            else:
+                done.append(name + (" (Warnung)" if message.startswith("Warnung") else ""))
+        text = "Gerechnet: " + (", ".join(done) or "keines")
+        if skipped:
+            text += "; nicht gerechnet: " + ", ".join(skipped)
+        if failed:
+            return f"Warnung: {text}; gescheitert: " + ", ".join(failed)
+        return ("Hinweis: " if skipped else "") + text
 
     def step_backtest() -> str:
         from navigator.backtest.run import load_inputs, run_backtest
@@ -289,6 +329,8 @@ def run_monthly(
         if with_backtest:
             run.run("Backtest", step_backtest, needs=["Regime"])
     run.run("Monatsbericht", lambda: str(write_monthly_report(config, paths, run)))
+    if others:
+        run.run("Weitere Mandate", step_others, needs=["Empfehlung"])
     write_run(
         paths.runs,
         "monthly",
@@ -401,6 +443,26 @@ def _last_run(paths: ProjectPaths) -> MonthlyRun | None:
         return None
 
 
+def answers_text(config: AppConfig, paths: ProjectPaths) -> str:
+    """Worauf die Wahl des Profils beruht, für die Unterlagen des Anlegers (E-195)."""
+    answers = read_answers(paths)
+    if answers is None:
+        return "Profilfragen (Rückgang, Rendite, Anlagedauer): noch nicht beantwortet."
+    profiles = config.base.profiles
+    day = pd.Timestamp(answers.day)
+    text = (
+        f"Angaben zum Profil vom {day:%d.%m.%Y}: Rückgang bis {answers.loss} % tragbar, "
+        f"Renditewunsch {de(answers.wanted, 1)} % pro Jahr vor Steuern und Inflation, "
+        f"{answers.years} Jahre Zeit. "
+    )
+    if answers.proposal not in profiles:
+        return text + "Dazu passte kein Profil."
+    return text + (
+        f"Vorschlag: {profiles[answers.proposal].label}; "
+        f"gewählt: {config.base.chosen_profile.label}."
+    )
+
+
 def governance_section(view: View, config: AppConfig, variant: str) -> list[str]:
     """Risiko je Gruppe und Einhaltung der Quoten, für Anlageausschuss oder Gremium (E-160)."""
     lines = [
@@ -506,6 +568,7 @@ def write_monthly_report(config: AppConfig, paths: ProjectPaths, run: MonthlyRun
         ]
         lines += [f"- {n}" for n in view.values["target_notes"][variant]]
         lines += governance_section(view, config, variant)
+        lines += ["", answers_text(config, paths), ""]
         lines += ["## Umschichtung", ""]
         if paths.portfolio.exists():
             weights = view.tables["targets"][variant]

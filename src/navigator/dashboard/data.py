@@ -6,7 +6,7 @@ Alle Zahlen kommen aus dem Paket; das Dashboard rechnet nichts selbst.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -39,14 +39,15 @@ from navigator.allocation.portfolio import (
 from navigator.allocation.quotas import CURRENCY, group_names
 from navigator.config import QUADRANTS, AppConfig, load_config
 from navigator.formatting import de, pct
-from navigator.mandates import with_active
-from navigator.orders import outdated_values, result_matches
+from navigator.mandates import mandates, with_active
+from navigator.orders import orders_blocked, outdated_values, result_matches
 from navigator.paths import ProjectPaths, project_paths
 from navigator.reporting.views import View, load_view, recommendation_view, snapshot_path
 from navigator.settings import (
     EQUITY_SPLITS,
     apply_settings,
     level_variant,
+    profile_text,
     save_at_once,
     save_level,
     save_profile,
@@ -338,6 +339,8 @@ def choose_level(ctx: Context, level: str) -> None:
     """Speichert die Stufe des Makro-Einflusses und schreibt den Monatsbericht neu."""
     save_level(ctx.config, ctx.paths, level)
     ctx.config.base.outputs["main_variant"] = level_variant(ctx.config, level)
+    if snapshot_path(ctx.paths.reports, "recommend").exists():
+        recompute(ctx)  # auch der Empfehlungsbericht nennt die Stufe (E-196)
     refresh_report(ctx)
 
 
@@ -372,6 +375,38 @@ def confirm_flow(ctx: Context, orders: pd.DataFrame, amount: float) -> None:
     write_portfolio(ctx.paths.portfolio, {str(k): float(v) for k, v in values.items()}, ctx.config)
     write_stamp(ctx.paths.portfolio, today(), ctx.config.currency.base)
     refresh_report(ctx)
+
+
+def mandate_overview(ctx: Context) -> pd.DataFrame:
+    """Alle Mandate mit Profil, Stichtag und Handlungsbedarf (E-197)."""
+    rows = []
+    for key, name in mandates(ctx.paths).items():
+        paths = replace(ctx.paths, mandate=key)
+        own = Context(apply_settings(load_config(paths.config), paths), paths)
+        rec = own.view("recommend")
+        row = {"Mandat": name, "Profil": profile_text(own.config), "Stichtag": "–"}
+        if rec is None or not rec.current:
+            text = "Noch keine Empfehlung: bitte neue Daten laden."
+        else:
+            variant = str(own.config.base.outputs["main_variant"])
+            asof = pd.Timestamp(str(rec.values["asof"]))
+            row["Stichtag"] = f"{asof:%d.%m.%Y}"
+            text = orders_blocked(own.config, paths, rec.values["checks"][variant], rec.values)
+            if not text and not paths.portfolio.exists():
+                text = "Kein Portfolio eingetragen."
+            if not text:
+                try:
+                    held = read_portfolio(paths.portfolio, own.config)
+                    text = outdated_values(held, own.config, asof)
+                    plan = None if text else action_plan(own, rec, variant)
+                except ValueError as exc:
+                    text, plan = f"Portfolio nicht lesbar: {exc}", None
+                if plan is not None:
+                    text = plan.message
+                    if plan.violations:
+                        text = "Vorgaben verletzt. " + text
+        rows.append({**row, "Was ist zu tun?": text})
+    return pd.DataFrame(rows)
 
 
 def choose_pace(ctx: Context, rec: View, at_once: bool) -> None:

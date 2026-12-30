@@ -117,6 +117,9 @@ def tilt_core(
 
 
 CAP_TOLERANCE = 0.005
+NEW_POSITION = 0.005
+"""Ab diesem Zielgewicht wird eine Klasse gekauft, die noch ganz fehlt, auch wenn der Abstand unter
+dem No-Trade-Band liegt (E-198)."""
 """So weit darf eine Klasse durch Kursbewegungen über ihrer Obergrenze liegen (E-153)."""
 
 
@@ -132,9 +135,11 @@ def rebalance_core(
     """Neue Gewichte nach No-Trade-Band und Umschlaggrenze.
 
     Liegt keine Klasse mindestens ``band`` vom Ziel entfernt (und keine über ihrer Obergrenze),
-    wird nicht gehandelt. Sonst gehen die betroffenen Klassen auf ihr Ziel. Die Gegenseite
-    kommt aus den übrigen Klassen, die ohnehin in diese Richtung vom Ziel abweichen, anteilig
-    zu ihrem Abstand; keine Klasse entfernt sich dadurch von ihrem Ziel oder überspringt es.
+    wird nicht gehandelt. Eine Klasse, die noch ganz fehlt, zählt schon ab ``NEW_POSITION``; sonst
+    fehlten kleine Zielgewichte auf Dauer (E-198). Die betroffenen Klassen gehen auf ihr Ziel. Die
+    Gegenseite kommt aus den übrigen Klassen, die ohnehin in diese Richtung vom Ziel abweichen,
+    anteilig zu ihrem Abstand; keine Klasse entfernt sich dadurch von ihrem Ziel oder überspringt
+    es.
     Freies Geld (Cash über dem Ziel) geht zuerst und vollständig in die Untergewichte; dafür muss
     nichts verkauft werden (E-136). Noch davor werden Klassen über ihrer Obergrenze vollständig auf
     ihr Ziel gebracht, auch über die Umschlaggrenze hinaus; ausgeschlossene Klassen haben die
@@ -145,7 +150,10 @@ def rebalance_core(
     slack = np.where(caps > 0, CAP_TOLERANCE, 1e-9)
 
     def outside(delta: np.ndarray, weights: np.ndarray) -> np.ndarray:
-        out = (np.abs(delta) >= band - 1e-12) | (weights > caps + slack)
+        missing_class = (weights <= 5e-4) & (target >= NEW_POSITION - 1e-12)
+        if cash is not None:
+            missing_class &= ~cash
+        out = (np.abs(delta) >= band - 1e-12) | (weights > caps + slack) | missing_class
         return np.asarray(out & (np.abs(delta) > 1e-12))
 
     delta = target - current

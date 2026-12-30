@@ -14,6 +14,7 @@ import streamlit as st
 from navigator import jobs
 from navigator.dashboard import ui
 from navigator.dashboard.data import Context
+from navigator.mandates import mandates
 from navigator.monthly import STEPS
 from navigator.reporting.views import snapshot_path
 from navigator.settings import read_commercial, save_commercial
@@ -220,9 +221,10 @@ def _progress(ctx: Context) -> None:
         state = jobs.read_progress(ctx.paths)
         done = {s["name"]: s["status"] for s in state.get("steps", [])}
         current = str(state.get("current", "")) or next(iter(STEPS))
+        total = len(STEPS) - (len(mandates(ctx.paths)) == 1)  # letzter Schritt nur mit Mandaten
         st.progress(
-            min(1.0, (len(done) + float(state.get("share", 0.0))) / len(STEPS)),
-            text=f"{STEPS.get(current, current)} (Schritt {len(done) + 1} von {len(STEPS)})"
+            min(1.0, (len(done) + float(state.get("share", 0.0))) / total),
+            text=f"{STEPS.get(current, current)} (Schritt {len(done) + 1} von {total})"
             + (f": {state['detail']}" if state.get("detail") else ""),
         )
         st.caption(

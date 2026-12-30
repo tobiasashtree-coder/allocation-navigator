@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 from navigator.paths import MANDATE_FOLDER, MANDATE_ID, ProjectPaths, write_atomic
@@ -114,6 +115,19 @@ def create(paths: ProjectPaths, name: str) -> str:
         save_commercial(new, True)
     _write(paths, mandate, known | {mandate: title})
     return mandate
+
+
+def delete(paths: ProjectPaths) -> Path:
+    """Entfernt das aktive Mandat aus der Liste; seine Dateien bleiben umbenannt erhalten."""
+    active, names = _read(paths)
+    if not active:
+        raise MandateError("Das Hauptdepot lässt sich nicht entfernen.")
+    old = paths.root / MANDATE_FOLDER / active
+    new = old.with_name(f"entfernt_{active}_{datetime.now():%Y%m%d_%H%M%S}")
+    if old.exists():
+        old.rename(new)
+    _write(paths, "", {k: n for k, n in names.items() if k != active})
+    return new
 
 
 def rename(paths: ProjectPaths, name: str) -> None:

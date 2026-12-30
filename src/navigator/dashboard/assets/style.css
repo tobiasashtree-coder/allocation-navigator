@@ -101,8 +101,8 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
 @container (max-width:800px){.nv-plain .nv-row{grid-template-columns:minmax(9rem,1fr) 4.4rem}
  .nv-plain.nv-money .nv-row{grid-template-columns:minmax(8rem,1fr) 4.4rem 6.2rem}}
 [data-testid="stFileUploaderDropzoneInstructions"]{display:none}
-[data-testid="stFileUploaderDropzone"] button{font-size:0}
-[data-testid="stFileUploaderDropzone"] button::after{content:"Datei auswählen";font-size:1rem}
+[data-testid="stFileUploaderDropzone"] button,[data-testid="stFileUploaderDropzone"] button *{font-size:0!important}
+[data-testid="stFileUploaderDropzone"] button::after{content:"Datei auswählen";font-size:1rem!important}
 
 .nv-scroll{container-type:inline-size}
 @container (max-width:700px){.nv-cmp thead{display:none}
@@ -120,8 +120,12 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
 .nv-orders .isin{display:block;letter-spacing:.01em}
 .nv-act{font-weight:650}.nv-act.sell{color:#a8480f}.nv-act.buy{color:#1b62b5}
 .nv-orders .slim{display:none}
-@container (max-width:640px){
+@container (max-width:800px){
  .nv-orders .nv-row,.nv-orders.nv-money .nv-row{grid-template-columns:minmax(8rem,1fr) 5.4rem 5.6rem}
  .nv-orders:not(.nv-money) .nv-row{grid-template-columns:minmax(8rem,1fr) 5.4rem}
  .nv-orders .wide{display:none}
  .nv-orders .slim{display:block;grid-column:1/-1;color:#566b7f;font-size:.88rem}}
+
+.nv-cmp.nv-text th,.nv-cmp.nv-text td{text-align:left;vertical-align:top;padding-left:0}
+.nv-cmp.nv-text tbody td{font-size:.95rem;white-space:normal;line-height:1.45}
+.nv-cmp.nv-text tbody th{min-width:8rem}

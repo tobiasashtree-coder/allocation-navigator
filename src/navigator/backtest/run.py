@@ -245,12 +245,11 @@ def run_backtest(
                 other._core = plain._core
             plain = other
             careful = run(profile.label, other.static_base, cfg=without).returns
-            for period, part in (
-                ("gesamt", careful),
-                ("ab 2008", careful[careful.index >= test_start]),
-            ):
-                value = profile_statistics(part, cash)["Vorsprung vor Geldmarkt"]
-                for tilt in (BASE, MAIN):
+            for tilt, fn in ((BASE, other.static_base), (MAIN, other.regime("ab", False))):
+                careful = run(profile.label, fn, cfg=without).returns
+                later = careful[careful.index >= test_start]
+                for period, part in (("gesamt", careful), ("ab 2008", later)):
+                    value = profile_statistics(part, cash)["Vorsprung vor Geldmarkt"]
                     rows_by_profile[(key, tilt, period)][PREMIUM_PLAIN] = value
     if rows_by_profile:
         result.profiles = pd.DataFrame.from_dict(rows_by_profile, orient="index")
@@ -474,7 +473,9 @@ def _profile_lines(config: AppConfig, result: BacktestResult) -> list[str]:
         "",
         "Feste Mischungen aus Basis, Aktien weltweit und Geldmarkt (E-116), nach Kosten, je "
         "Zeitraum ohne und mit Makro-Anpassung (Stufe Zurückhaltend). Alle Renditen sind nominal; "
-        "„nach Inflation“ zieht die Verbraucherpreise der Basiswährung ab, soweit es sie gibt.",
+        "„nach Inflation“ zieht die Verbraucherpreise der Basiswährung ab, soweit es sie gibt. "
+        "Unterschiede von einigen Zehntelpunkten zwischen den Tabellen können allein daran liegen, "
+        "wann das 2-Punkte-Band eine Umschichtung auslöst; sie sind kein Beleg für einen Vorteil.",
         "",
     ]
     for period in ("gesamt", "ab 2008"):

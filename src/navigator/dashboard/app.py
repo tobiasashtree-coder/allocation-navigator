@@ -73,6 +73,7 @@ from navigator.dashboard.data import (
     context_from_env,
     funds_table,
     implementation_facts,
+    mandate_overview,
     needs_recompute,
     parse_amounts,
     parse_quotas,
@@ -100,7 +101,15 @@ from navigator.data.own import (
     template,
 )
 from navigator.formatting import de, pct, pp
-from navigator.mandates import MandateError, active_name, create, mandates, rename, select
+from navigator.mandates import (
+    MandateError,
+    active_name,
+    create,
+    delete,
+    mandates,
+    rename,
+    select,
+)
 from navigator.orders import (
     choices_made,
     open_suspicious,
@@ -129,13 +138,16 @@ from navigator.reporting.views import (
 )
 from navigator.settings import (
     EQUITY_SPLITS,
+    Answers,
     check_exclusions,
     confirm_price,
     implementation_chosen,
     level_labels,
     level_variant,
     profile_chosen,
+    read_answers,
     read_commercial,
+    save_answers,
     save_commercial,
     settings_problem,
     with_choice,
@@ -294,18 +306,25 @@ def mandate_panel(ctx: Context, busy: bool) -> None:
     with st.sidebar.expander("Mandate und Depots"):
         st.caption(
             "Jedes Mandat hat eigenes Profil, Portfolio und eigene Berichte. Die Marktdaten teilen "
-            "sich alle; „Neue Daten laden“ rechnet das gewählte Mandat."
+            "sich alle; „Neue Daten laden“ rechnet alle Mandate."
         )
         name = st.text_input("Name", placeholder="zum Beispiel Stiftung Muster", key="mandate_name")
         left, right = st.columns(2)
         new = left.button("Neu anlegen", disabled=busy, key="mandate_new")
         change = bool(active) and right.button("Umbenennen", disabled=busy, key="mandate_rename")
+        gone = False
+        if active and st.checkbox(f"„{known[active]}“ entfernen", key="mandate_confirm"):
+            st.caption("Die Dateien bleiben umbenannt im Datenordner unter „mandate“ erhalten.")
+            gone = st.button("Endgültig aus der Liste entfernen", disabled=busy, key="mandate_del")
         try:
             if new:
                 create(ctx.paths, name)
                 switched()
             if change:
                 rename(ctx.paths, name)
+                switched()
+            if gone:
+                delete(ctx.paths)
                 switched()
         except MandateError as exc:
             st.error(str(exc))
@@ -332,7 +351,7 @@ def sidebar(ctx: Context) -> dict[str, Any]:
         value=main.endswith("+overlay"),
         help="Verschiebt Gewichte nach der manuellen Einschätzung in config/debt_cycle.yaml.",
     )
-    if show_overlay and "@" in main:
+    if show_overlay and ("@" in main or main == BASE_ONLY):
         box.caption("Mit Schuldenzyklus gilt die Stufe „Zurückhaltend“; deine Stufe pausiert.")
     strength = _percent_slider(
         box, "Stärke des Schuldenzyklus", 0, 100, 5, float(cfg.debt_cycle.overlay_strength)
@@ -370,6 +389,13 @@ def sidebar(ctx: Context) -> dict[str, Any]:
 # ----------------------------------------------------------------- Reiter
 def page_overview(ctx: Context, rec: View | None, variant: str) -> None:
     suspicious_prices(ctx)
+    if len(mandates(ctx.paths)) > 1:
+        with st.expander("Alle Mandate", expanded=True, key="mandate_table"):
+            ui.comparison(
+                [tuple(row) for row in mandate_overview(ctx).itertuples(index=False)],
+                ("Profil", "Stichtag", "Was ist zu tun?"),
+                text=True,
+            )
     if rec is None:
         return
     v = rec.values
@@ -560,18 +586,21 @@ def profile_questions(ctx: Context, rec: View | None) -> Suggestion | None:
     """Drei Fragen zu Verlust, Rendite und Dauer; liefert den Vorschlag."""
     history = profile_statistics_table(ctx.view("backtest"))
     cash = float("nan") if rec is None else float(rec.values.get("cash_rate") or float("nan"))
+    stored = read_answers(ctx.paths)
+    losses, spans = [5, 10, 15, 20, 25, 30, 40, 50, 60], [1, 3, 5, 8, 12, 20]
+    returns = [x / 2 for x in range(21)]
     columns = st.columns(3, gap="large")
     loss = columns[0].select_slider(
         "Welchen Rückgang hältst du aus, ohne zu verkaufen?",
-        [5, 10, 15, 20, 25, 30, 40, 50, 60],
-        value=15,
+        losses,
+        value=stored.loss if stored and stored.loss in losses else 15,
         format_func=lambda x: f"{x} %",
         key="q_loss",
     )
     wanted = columns[1].select_slider(
         "Welche Rendite brauchst du pro Jahr, vor Steuern und Inflation?",
-        [x / 2 for x in range(21)],
-        value=4.0,
+        returns,
+        value=stored.wanted if stored and stored.wanted in returns else 4.0,
         format_func=lambda x: f"{de(x, 1)} %",
         key="q_ret",
         help="Wer die Kaufkraft erhalten will, zählt die Inflation dazu. Eine Stiftung, die jedes "
@@ -579,21 +608,40 @@ def profile_questions(ctx: Context, rec: View | None) -> Suggestion | None:
     )
     years = columns[2].select_slider(
         "Wie viele Jahre kann das Geld liegen bleiben?",
-        [1, 3, 5, 8, 12, 20],
-        value=8,
+        spans,
+        value=stored.years if stored and stored.years in spans else 8,
         key="q_years",
     )
     if history.empty:
         st.info("Kennzahlen je Profil liegen nach dem ersten Backtest vor.")
         return None
     proposal = suggest_profile(ctx.config, history, loss / 100, wanted / 100, years, cash)
+    same = stored is not None and (stored.loss, stored.wanted, stored.years) == (
+        loss,
+        wanted,
+        years,
+    )
+    if not same:  # ein Vorschlag erscheint nur zu Angaben, die der Anleger bestätigt hat
+        label = "Vorschlag zeigen" if stored is None else "Neuen Vorschlag zeigen"
+        if st.button(label, key="q_show"):
+            day = f"{pd.Timestamp.now():%Y-%m-%d}"
+            save_answers(
+                ctx.paths,
+                Answers(int(loss), float(wanted), int(years), day, proposal.profile or ""),
+            )
+            refresh_report(ctx)
+            st.rerun()
+        st.caption("Stell die drei Regler auf deine Lage ein. Deine Angaben werden gespeichert.")
+        return None
     if proposal.profile is None:
         st.warning(proposal.conflict)
     else:
         chosen = ctx.config.base.profiles[proposal.profile]
-        st.success(f"Vorschlag: **{chosen.label}** ({chosen.text}).")
+        text = f"Vorschlag: **{chosen.label}** ({chosen.text})."
         if proposal.conflict:
-            st.warning(proposal.conflict)
+            st.warning(f"{text} {proposal.conflict}")
+        else:
+            st.success(text)
     return proposal
 
 
@@ -1859,9 +1907,9 @@ def page_profile(ctx: Context, rec: View | None) -> None:
     recent = profile_statistics_table(ctx.view("backtest"), "ab 2008")
     cash = float("nan") if rec is None else float(rec.values.get("cash_rate") or float("nan"))
     proposal = profile_questions(ctx, rec)
-    if proposal is not None:
-        for reason in proposal.reasons:
-            st.caption(reason)
+    for reason in [] if proposal is None else proposal.reasons:
+        st.caption(reason)
+    if not history.empty:
         st.markdown("### Die Profile im Vergleich")
         ui.comparison(
             [
@@ -2057,6 +2105,13 @@ def broken_config(exc: Exception) -> None:
         st.code(str(exc)[:2000], language=None)
 
 
+def _mismatch(ctx: Context, rec: View) -> bool:
+    """Gehört das Ergebnis zu einem anderen Profil? Vor den Startentscheidungen zählt das nicht."""
+    if rec.values.get("scenario") or not choices_made(ctx.config, ctx.paths):
+        return False
+    return needs_recompute(ctx, rec)
+
+
 def main() -> None:
     st.set_page_config(page_title="Allokations-Navigator", layout="wide")
     ui.apply_style()
@@ -2127,7 +2182,7 @@ def main() -> None:
     problem = settings_problem(ctx.paths)
     if problem:
         st.error(problem)
-    elif rec is not None and not rec.values.get("scenario") and needs_recompute(ctx, rec):
+    elif rec is not None and _mismatch(ctx, rec):
         st.warning("Das Ergebnis gehört noch zu einem anderen Anlegerprofil.")
         if st.button("Mit meinem Profil neu rechnen", type="primary"):
             try:

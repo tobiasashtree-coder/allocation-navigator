@@ -545,6 +545,12 @@ def trade_plan(
             + " und kaufst fehlende Regionen einzeln nach. Mit weniger Aufträgen "
             "geht es, wenn du unter „Mein Profil“ die Umsetzung „Kompakt“ wählst."
         )
+    if split_world and not needed and abs(orders.fund[0] - orders.fund[1]) >= band:
+        notes.append(
+            "Dein Weltfonds enthält schon alle Regionen. Zusammen mit deinen übrigen Aktienfonds "
+            "liegt jede Region nahe am Ziel; deshalb bleibt er, auch wenn in der Tabelle neben ihm "
+            "ein kleineres Ziel steht."
+        )
     if used > 5e-4 and not portfolio.trades_broken and not at_once:
         notes.append(
             f"In diesem Quartal hast du schon {pct(used)} verkauft; für weitere Verkäufe bleiben "

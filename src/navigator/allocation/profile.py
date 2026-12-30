@@ -159,4 +159,15 @@ def suggest_profile(
             f"grob erwarten lässt ({pct(low)} bis {pct(high)}). Mehr Rendite gäbe es "
             "nur mit größeren Verlusten oder mehr Zeit."
         )
+    else:
+        conflict = (
+            f"Dein Renditewunsch von {pct(wanted_return)} ist mit diesem Profil möglich, aber "
+            f"nicht vorsichtig gerechnet: Grob sind {pct(low)} bis {pct(high)} pro Jahr zu "
+            "erwarten (ohne Bitcoin-Gewinne und nach Fondskosten). "
+            + (
+                "Mehr gäbe es nur mit größeren Verlusten oder mehr Zeit."
+                if reasons
+                else "Vorsichtig gerechnet erreicht ihn keines der Profile."
+            )
+        )
     return Suggestion(best, reasons, conflict)

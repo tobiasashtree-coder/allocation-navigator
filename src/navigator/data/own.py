@@ -212,6 +212,18 @@ def series_notes(name: str, prices: pd.Series, today: pd.Timestamp) -> list[str]
     return notes
 
 
+def _known_series(folder: Path, known: dict[str, str], config: AppConfig) -> list[str]:
+    """Klassen der bisherigen gemeinsamen Datei; Einzeldateien bleiben und zählen nicht."""
+    out = []
+    for name in own_names(config):
+        try:
+            if own_file(folder, name) is None and read_own(folder, name, known) is not None:
+                out.append(name)
+        except OwnFileError:
+            continue
+    return out
+
+
 def save_upload(
     config: AppConfig, folder: Path, name: str, content: bytes
 ) -> tuple[list[str], list[str]]:
@@ -242,6 +254,10 @@ def save_upload(
             "oder "
             "die ISIN der Beispielfonds, zusammen mit der Währung."
         )
+    lost = [n for n in _known_series(folder, known, config) if n not in found]
+    if lost:
+        shown = ", ".join(lost[:8]) + (" …" if len(lost) > 8 else "")
+        notes.insert(0, f"Ersetzt die bisherige Datei; diese Klassen entfallen: {shown}")
     for old in ALL_FILES:
         (own / old).unlink(missing_ok=True)
     (own / target).write_bytes(content)

@@ -125,8 +125,10 @@ def facts(items: Mapping[str, str]) -> None:
     st.html(f'<dl class="nv-facts">{cells}</dl>')
 
 
-def comparison(rows: Iterable[tuple[str, ...]], columns: tuple[str, ...]) -> None:
-    """Kleine Vergleichstabelle mit großen Zahlen: erste Spalte Name, Rest Werte."""
+def comparison(
+    rows: Iterable[tuple[str, ...]], columns: tuple[str, ...], text: bool = False
+) -> None:
+    """Kleine Vergleichstabelle: erste Spalte Name, Rest große Zahlen oder (``text``) Sätze."""
     head = "".join(f'<th scope="col">{escape(c)}</th>' for c in columns)
     body = "".join(
         f'<tr><th scope="row">{escape(row[0])}</th>'
@@ -137,8 +139,9 @@ def comparison(rows: Iterable[tuple[str, ...]], columns: tuple[str, ...]) -> Non
         + "</tr>"
         for row in rows
     )
+    look = "nv-cmp nv-text" if text else "nv-cmp"
     st.html(
-        f'<div class="nv-scroll"><table class="nv-cmp"><thead><tr><td></td>{head}</tr></thead>'
+        f'<div class="nv-scroll"><table class="{look}"><thead><tr><td></td>{head}</tr></thead>'
         f"<tbody>{body}</tbody></table></div>"
     )
 

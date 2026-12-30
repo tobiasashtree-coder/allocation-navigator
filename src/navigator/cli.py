@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 
 from navigator import __version__
 from navigator.config import AppConfig, load_config
+from navigator.mandates import mandates
 from navigator.paths import ProjectNotFoundError, ProjectPaths, project_paths
 from navigator.settings import apply_settings
 
@@ -86,6 +87,8 @@ def _setup_paths(root: Path | None, demo: bool) -> ProjectPaths:
         paths = project_paths(root, demo=demo)
     except ProjectNotFoundError as exc:
         _fail(str(exc))
+    if paths.mandate and paths.mandate not in mandates(paths):
+        _fail(f"Das Mandat {paths.mandate} gibt es nicht. Vorhanden: {', '.join(mandates(paths))}")
     load_dotenv(paths.root / ".env")
     try:
         paths.ensure()

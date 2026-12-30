@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -223,6 +225,49 @@ def without_private_sources(config: AppConfig) -> AppConfig:
 def save_at_once(paths: ProjectPaths, quarter: str) -> None:
     """Merkt sich „Auf einmal“ für das Quartal ``quarter``; leer heißt in Schritten (E-178)."""
     _write(paths, auf_einmal=quarter)
+
+
+@dataclass(frozen=True)
+class Answers:
+    """Antworten auf die drei Profilfragen mit Datum und Vorschlag (E-195)."""
+
+    loss: int  # Rückgang in %, den der Anleger aushält
+    wanted: float  # Renditewunsch in % pro Jahr
+    years: int
+    day: str = ""  # JJJJ-MM-TT
+    proposal: str = ""  # vorgeschlagenes Profil
+
+
+def read_answers(paths: ProjectPaths) -> Answers | None:
+    """Gespeicherte Antworten; ``None``, wenn die Fragen noch offen sind."""
+    data = _read(paths).get("profilfragen")
+    try:
+        assert isinstance(data, dict)
+        out = Answers(
+            int(data["rueckgang"]),
+            float(data["rendite"]),
+            int(data["jahre"]),
+            str(data["datum"]),
+            str(data["vorschlag"]),
+        )
+    except (AssertionError, KeyError, TypeError, ValueError):
+        return None
+    sensible = 0 < out.loss <= 100 and 0 <= out.wanted <= 100 and 0 < out.years <= 100
+    return out if sensible and re.fullmatch(r"\d{4}-\d{2}-\d{2}", out.day) else None
+
+
+def save_answers(paths: ProjectPaths, answers: Answers) -> None:
+    """Speichert die Antworten auf die Profilfragen."""
+    _write(
+        paths,
+        profilfragen={
+            "rueckgang": answers.loss,
+            "rendite": answers.wanted,
+            "jahre": answers.years,
+            "datum": answers.day,
+            "vorschlag": answers.proposal,
+        },
+    )
 
 
 def level_chosen(config: AppConfig, paths: ProjectPaths) -> bool:
