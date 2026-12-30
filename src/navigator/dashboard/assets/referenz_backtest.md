@@ -1,6 +1,6 @@
 # Backtest
 
-Erstellt: 30.12.2026 11:36 UTC · Basiswährung EUR · Konfigurations-Hash `3cc20c1642d5` (Parameter vor dem Lauf festgeschrieben)
+Erstellt: 30.12.2026 16:15 UTC · Basiswährung EUR · Konfigurations-Hash `2ecd257926f6` (Parameter vor dem Lauf festgeschrieben)
 
 Start 31.03.1973 (erste Entscheidung mit 60 Monaten Historie), quartalsweise Umschichtung mit No-Trade-Band, Kosten je Klasse. * = nicht umsetzbar (Obergrenze). „Mehrrendite risikogleich“ ist der Vorsprung bei gleicher Volatilität wie die Basis.
 
