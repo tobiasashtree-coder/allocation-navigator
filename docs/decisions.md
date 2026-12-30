@@ -342,6 +342,17 @@ E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`pri
 | E-198 | Eine Klasse, die noch ganz fehlt, wird ab einem Zielgewicht von 0,5 % gekauft, auch wenn der Abstand unter dem 2-Punkte-Band liegt. Gilt für Backtest und Aufträge. Vor dem Lauf festgelegt; `prior_trials` 228 → 261, `CHAIN_VERSION` 10. | Band relativ zum Zielgewicht. | Kleine Zielgewichte (zum Beispiel Bitcoin bei „Defensiv“) wurden jahrelang nicht gekauft; die Profile waren dadurch nicht vergleichbar. |
 | E-199 | „Vorsprung ohne Bitcoin“ je Tabelle mit und ohne Anpassung gerechnet; ein neuer Upload nennt entfallende Klassen; unbekanntes Mandat ist ein Fehler; Hinweise zum Weltfonds und zum Schuldenzyklus bei „Ohne“. | – | Kleinere Befunde. |
 
+### 30.12.2026: Befunde einer sechzehnten unabhängigen Prüfung
+
+| Nr. | Entscheidung | Alternative | Grund |
+| --- | --- | --- | --- |
+| E-200 | Eine Zahlung bedient zuerst Ausschlüsse und verletzte Quoten, dann freies Geld, dann den Rest anteilig, ohne eine Quote zu verlassen. Danach steht da, ob alle Quoten gelten. Auf Wunsch entsteht mit der fälligen Umschichtung eine gemeinsame Liste. | Anteilig nach Abstand zum Ziel (E-185). | Eine Auszahlung konnte eine schon verletzte Aktienquote leicht erhöhen. |
+| E-201 | Eigene Zeile „Notreserve (bleibt unangetastet)“ im Portfolio. Sie zählt nicht zu Gewichten, Risiko oder Aufträgen. | Nur ein Hinweis. | Außer bei „Defensiv“ ist das Cash-Ziel 0 %; ein unerfahrener Anleger hätte seine Reserve angelegt. |
+| E-202 | Neuer Vergleich im Backtest: „Basis, doppelte Klassen hälftig“. Klassen in zwei Körben bekommen je Korb das halbe Risikobudget. Vor dem Lauf festgelegt, nur Vergleich; `prior_trials` 261 → 294. | Zuschnitt ändern. | Grundlage für die Entscheidung von Tobias; der Standard bleibt. |
+| E-203 | Tageswerte des S&P 500 lassen sich unter „Daten“ hochladen; Monatswerte lehnt das Tool ab. | Datei von Hand ablegen. | Gewerbliche Nutzung soll ohne Dateimanager gehen. |
+| E-204 | Absichern: Zuerst genannt werden Klassen, für die währungsgesicherte Anteilsklassen verbreitet sind (`hedge_common`); bei den übrigen steht, dass sie selten sind. Einordnung aus allgemeiner Marktkenntnis, nicht je Fonds geprüft. | Nur nach Größe. | Schwellenländeraktien standen zuerst, dafür gibt es kaum gesicherte Anteilsklassen. |
+| E-205 | Kleineres: Datenstände behalten die neuesten 12 und den letzten jedes Jahres; Meldung bei verletzter Quote und hohem Risiko zugleich; richtiger Text bei beschädigter Umschichtungsdatei; Fußnote zum Ziel der Regionen neben einem Weltfonds; Seitenleiste klappt in schmalen Fenstern nach der Wahl ein. | – | Kleinere Befunde. |
+
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
 (0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt

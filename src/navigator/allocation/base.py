@@ -87,18 +87,19 @@ def observed_volatility(cov: pd.DataFrame, delta: float) -> pd.Series:
     return pd.Series(np.sqrt(np.maximum(raw, 0.0)), index=cov.index)
 
 
-def erc_weights(cov: np.ndarray) -> np.ndarray:
-    """Gewichte mit gleichem Risikobeitrag (long only, Summe 1)."""
+def erc_weights(cov: np.ndarray, budget: np.ndarray | None = None) -> np.ndarray:
+    """Gewichte mit gleichem Risikobeitrag oder nach ``budget`` (long only, Summe 1)."""
     n = cov.shape[0]
+    share = np.full(n, 1.0 / n) if budget is None else budget / budget.sum()
     if n == 1:
         return np.ones(1)
 
     def objective(y: np.ndarray) -> float:
         # Spinu (2013): min ½ y'Σy − Σ log y / n, danach normieren
-        return float(0.5 * y @ cov @ y - np.sum(np.log(y)) / n)
+        return float(0.5 * y @ cov @ y - share @ np.log(y))
 
     def gradient(y: np.ndarray) -> np.ndarray:
-        return np.asarray(cov @ y - 1.0 / (n * y))
+        return np.asarray(cov @ y - share / y)
 
     start = 1.0 / np.sqrt(np.diag(cov))
     start = start / np.sqrt(start @ cov @ start)
@@ -150,7 +151,11 @@ def base_allocation(returns: pd.DataFrame, config: AppConfig) -> BaseAllocation:
         if not names:
             continue
         sub = cov.loc[names, names].to_numpy()
-        members[name] = pd.Series(erc_weights(sub), index=names)
+        budget = None
+        if config.base.split_doubles:  # nur Vergleich im Backtest (E-202)
+            baskets = config.base.baskets.values()
+            budget = np.array([1.0 / sum(a in other for other in baskets) for a in names])
+        members[name] = pd.Series(erc_weights(sub, budget), index=names)
     basket_names = list(members)
     loadings = np.zeros((len(basket_names), len(cov)))
     for i, name in enumerate(basket_names):

@@ -39,6 +39,7 @@ BASE = "Basis (statisch)"
 BASE_NO_BITCOIN = "Basis ohne Bitcoin"
 PLAIN_PARITY = "Risikoparität ohne Körbe"
 SHRUNK_CORRELATIONS = "Basis, nur Korrelationen geschrumpft"
+SPLIT_DOUBLES = "Basis, doppelte Klassen hälftig"
 BASE_SPLITS = {
     "markt": "Basis, Aktienregionen nach Marktgröße",
     "einfach": "Basis, einfache Umsetzung",
@@ -176,6 +177,10 @@ def run_backtest(
         custom = config.model_copy(deep=True)
         custom.base.covariance["shrinkage"] = "ledoit_wolf_correlation"
         add(SHRUNK_CORRELATIONS, Decider(custom, inputs).static_base)
+    if b.get("split_doubles", True):
+        custom = config.model_copy(deep=True)
+        custom.base.split_doubles = True
+        add(SPLIT_DOUBLES, Decider(custom, inputs).static_base)
     if b.get("equal_weight", True):
         add("Gleichgewichtung", decider.equal_weight)
     if b.get("minimum_variance", True):

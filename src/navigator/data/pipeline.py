@@ -384,8 +384,33 @@ def update_data(
     }
     if snapshot and not only:
         summary["snapshot"] = str(write_snapshot(paths, config.config_hash, now, results))
+        prune_snapshots(paths.snapshots)
     write_run(paths.runs, "data update", config.config_hash, summary)
     return results
+
+
+KEEP_SNAPSHOTS = 12
+
+
+def prune_snapshots(folder: Path, keep: int = KEEP_SNAPSHOTS) -> list[str]:
+    """Löscht alte Datenstände: Es bleiben die neuesten ``keep`` und der letzte jedes Jahres.
+
+    Angefasst werden nur Ordner, die dieses Programm angelegt hat (Zeitstempel und Manifest).
+    """
+    if not folder.exists():
+        return []
+    mine = sorted(
+        p
+        for p in folder.iterdir()
+        if p.is_dir()
+        and re.fullmatch(r"\d{8}T\d{6}Z_[0-9a-f]{8}", p.name)
+        and (p / "manifest.json").exists()
+    )
+    last_of_year = {p.name[:4]: p for p in mine}
+    old = [p for p in mine[:-keep] if last_of_year[p.name[:4]] != p]
+    for path in old:
+        shutil.rmtree(path, ignore_errors=True)
+    return [p.name for p in old]
 
 
 def write_snapshot(

@@ -166,6 +166,7 @@ class AssetClass(StrictModel):
     max_weight: float | None = None
     in_regime_features: bool = True
     fx_exposure: dict[str, float] = Field(default_factory=dict)
+    hedge_common: bool = False  # währungsgesicherte Anteilsklassen sind verbreitet (E-204)
     segments: list[Segment]
     example: FundExample | None = None
 
@@ -404,6 +405,7 @@ class BaseAllocationConfig(StrictModel):
 
     method: Literal["risk_parity_baskets"] = "risk_parity_baskets"
     baskets: dict[str, list[str]]
+    split_doubles: bool = False  # Klassen in zwei Körben je Korb hälftig (E-202)
     covariance: dict[str, Any]
     black_litterman: dict[str, Any]
     outputs: dict[str, Any]

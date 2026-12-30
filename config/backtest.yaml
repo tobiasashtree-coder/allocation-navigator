@@ -48,6 +48,7 @@ benchmarks:
   sixty_forty: {equity: msci_world, bonds: bond_eur_long, weights: [0.6, 0.4]}
   risk_parity_plain: true            # Risikoparität ohne Umfeldkörbe (E-159)
   shrink_correlations: true          # Varianzen ungeschrumpft (E-174), nur Vergleich
+  split_doubles: true                # Klassen in zwei Körben je Korb hälftig (E-202), nur Vergleich
   equal_weight: true
   minimum_variance: true
   perfect_foresight: true            # Obergrenze, klar als nicht umsetzbar markiert
@@ -60,5 +61,5 @@ placebo:
 robustness:
   sensitivity_range: 0.5             # zentrale Parameter jeweils ±50 %
   deflated_sharpe: true
-  prior_trials: 261                   # Varianten aller früheren Läufe (18.11. bis 30.12.2026)
+  prior_trials: 294                   # Varianten aller früheren Läufe (18.11. bis 30.12.2026)
   lookahead_test: true

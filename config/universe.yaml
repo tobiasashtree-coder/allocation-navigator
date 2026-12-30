@@ -26,6 +26,7 @@ assets:
     group: Aktien
     role: Wachstum steigend
     fx_exposure: {USD: 1.0}
+    hedge_common: true
     example: {name: "iShares Core S&P 500 UCITS ETF USD (Acc)", isin: IE00B5BMR087, ter: 0.07}
     segments:
       - id: vfinx
@@ -48,6 +49,7 @@ assets:
     group: Aktien
     role: Wachstum steigend
     fx_exposure: {EUR: 0.50, GBP: 0.23, CHF: 0.15, OTHER: 0.12}
+    hedge_common: true
     example: {name: "Xtrackers STOXX Europe 600 UCITS ETF 1C", isin: LU0328475792, ter: 0.2}
     segments:
       - id: vgk
@@ -85,6 +87,7 @@ assets:
     group: Aktien
     role: Wachstum steigend
     fx_exposure: {JPY: 1.0}
+    hedge_common: true
     example: {name: "iShares Core MSCI Japan IMI UCITS ETF USD (Acc)", isin: IE00B4L5YX21, ter: 0.12}
     segments:
       - id: ewj
@@ -330,6 +333,7 @@ assets:
     group: Sachwerte
     role: Inflation steigend, Währungsabwertung
     fx_exposure: {USD: 1.0}
+    hedge_common: true
     example: {name: "Xetra-Gold", isin: DE000A0S9GB0, note: "Schuldverschreibung mit Goldhinterlegung; statt laufender Kosten fällt meist eine Verwahrgebühr an"}
     segments:
       - id: gld
@@ -359,6 +363,7 @@ assets:
     group: Sachwerte
     role: Inflation steigend, Wachstum steigend
     fx_exposure: {USD: 1.0}
+    hedge_common: true
     example: {name: "iShares Diversified Commodity Swap UCITS ETF", isin: IE00BDFL4P12, ter: 0.19}
     segments:
       - id: pcrix
@@ -384,6 +389,7 @@ assets:
     group: Sachwerte
     role: Wachstum steigend, Inflation moderat
     fx_exposure: {USD: 1.0}
+    hedge_common: true
     example: {name: "HSBC FTSE EPRA NAREIT Developed UCITS ETF USD (Acc)", isin: IE000G6GSP88, ter: 0.24, note: "weltweit, nicht nur USA"}
     segments:
       - id: vgsix

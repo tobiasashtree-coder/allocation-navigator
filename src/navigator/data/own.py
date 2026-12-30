@@ -264,6 +264,28 @@ def save_upload(
     return found, notes
 
 
+def save_daily(config: AppConfig, folder: Path, content: bytes) -> str:
+    """Prüft die Tageswerte des S&P 500 und legt sie ab; liefert eine Bestätigung (E-203)."""
+    known = aliases(config)
+    with tempfile.TemporaryDirectory() as temp:
+        trial = Path(temp) / FOLDER
+        trial.mkdir()
+        (trial / f"{US_EQUITY}.csv").write_bytes(content)
+        item = read_own(Path(temp), US_EQUITY, known)
+    if item is None:
+        raise OwnFileError("Die Datei enthält keine Werte.")
+    days = pd.DatetimeIndex(item[0].index)
+    per_month = len(days) / max(1, len(days.to_period("M").unique()))
+    if per_month < 15:
+        raise OwnFileError(
+            f"Gebraucht werden Tageswerte; die Datei enthält im Schnitt {per_month:.0f} je Monat."
+        )
+    own = folder / FOLDER
+    own.mkdir(parents=True, exist_ok=True)
+    (own / f"{US_EQUITY}.csv").write_bytes(content)
+    return f"Übernommen: {len(days)} Tageswerte bis {days[-1]:%d.%m.%Y}."
+
+
 def missing_own(config: AppConfig, folder: Path) -> list[str]:
     """Dateien, die ohne private Quellen noch fehlen; ausgeschlossene Klassen brauchen keine."""
     names = [n for n in own_names(config) if n not in config.base.exclude]

@@ -302,7 +302,10 @@ def foreign_share(weights: pd.Series, config: AppConfig) -> float:
 
 
 def hedge_plan(weights: pd.Series, excess: float, config: AppConfig) -> str:
-    """Welche Positionen abzusichern sind, größter Fremdwährungsanteil zuerst (E-168)."""
+    """Welche Positionen abzusichern sind (E-168).
+
+    Zuerst Klassen, für die gesicherte Anteilsklassen verbreitet sind, darin die größte zuerst.
+    """
     from navigator.allocation.base import WORLD, WORLD_NAME, world_members  # base braucht quotas
 
     open_parts = {}
@@ -320,15 +323,19 @@ def hedge_plan(weights: pd.Series, excess: float, config: AppConfig) -> str:
         open_parts[WORLD] = sum(open_parts.pop(a) for a in members)
         held[WORLD] = sum(float(held.get(a, 0.0)) for a in world_members(config))
         names[WORLD] = WORLD_NAME.split(" (")[0]
-    texts, missing = [], excess
-    for asset, part in sorted(open_parts.items(), key=lambda x: -x[1]):
+    common = {a: s.hedge_common for a, s in config.universe.assets.items()} | {WORLD: True}
+    texts, missing, rare = [], excess, []
+    for asset, part in sorted(open_parts.items(), key=lambda x: (not common[x[0]], -x[1])):
         if missing <= 5e-4:
             break
         done = min(part, missing)
         missing -= done
         share = done / part * float(held[asset])
         texts.append(f"{names[asset]} {share * 100:.1f} %".replace(".", ","))
-    return ", ".join(texts)
+        if not common[asset]:
+            rare.append(names[asset])
+    note = " (" + ", ".join(rare) + ": gesicherte Anteilsklassen sind selten)" if rare else ""
+    return ", ".join(texts) + note
 
 
 def quota_table(weights: pd.Series, config: AppConfig) -> pd.DataFrame:

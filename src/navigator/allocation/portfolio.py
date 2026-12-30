@@ -35,6 +35,9 @@ from navigator.paths import write_atomic
 FILE_NAME = "portfolio.csv"
 CLASS_COLUMNS = ("asset", "klasse", "kürzel", "kuerzel", "assetklasse", "name")
 AMOUNT_COLUMNS = ("betrag", "wert", "amount", "marktwert")
+RESERVE = "reserve"
+RESERVE_NAME = "Notreserve (bleibt unangetastet)"
+"""Zeile im Portfolio, die nirgends in Gewichte oder Aufträge eingeht (E-201)."""
 UNLIMITED = 1e6
 """Keine Umschlaggrenze."""
 WEIGHT_COLUMNS = ("weight", "gewicht", "gewicht %", "anteil", "anteil %")
@@ -63,6 +66,12 @@ class Portfolio:
     stamp: Stamp | None = None  # Stand und Währung der Beträge
     trades_broken: str = ""  # Name der Datei, wenn die Umschichtungen nicht lesbar sind
     world: float = 0.0  # Anteil eines Weltfonds; in ``weights`` auf die Regionen verteilt
+    reserve: float = 0.0  # Notreserve wie eingetragen (Betrag oder Prozent); zählt nirgends mit
+
+    @property
+    def scale(self) -> float:
+        """Summe der angelegten Werte in der Einheit der Datei (Beträge oder Prozent)."""
+        return self.total or 100.0 - self.reserve
 
 
 def stamp_file(path: Path) -> Path:
@@ -126,6 +135,8 @@ def asset_key(text: str, config: AppConfig) -> str | None:
     wanted = text.strip().casefold()
     if wanted in (WORLD, WORLD_NAME.casefold(), "aktien weltweit", "weltfonds"):
         return WORLD
+    if wanted in (RESERVE, RESERVE_NAME.casefold(), "notreserve", "notgroschen"):
+        return RESERVE
     for key, spec in config.universe.assets.items():
         if wanted in (key.casefold(), spec.name.casefold()):
             return key
@@ -196,12 +207,14 @@ def read_portfolio(path: Path, config: AppConfig) -> Portfolio:
         raise PortfolioError(
             f"{path.name}: unbekannte Klasse(n): {', '.join(unknown)}. Erlaubt sind: {names}."
         )
-    split = unbundle_world(pd.Series(values, dtype="float64"), config)
-    out = portfolio_from_values(
-        {str(k): float(v) for k, v in split.items()}, is_amount=col_amount is not None
-    )
-    out.world = float(values.get(WORLD, 0.0)) / sum(values.values())
     total = sum(values.values())
+    reserve = values.pop(RESERVE, 0.0)
+    split = unbundle_world(pd.Series(values, dtype="float64"), config)
+    out = portfolio_from_values({str(k): float(v) for k, v in split.items()}, is_amount=False)
+    if col_amount is not None and not abs(total - 100) < 0.5:  # sonst Prozentwerte
+        out.total = total - reserve
+    out.world = float(values.get(WORLD, 0.0)) / sum(values.values())
+    out.reserve = reserve
     if col_amount is None and min(abs(total - 100.0), abs(total - 1.0) * 100.0) > 0.5:
         out.notes.append(
             f"Die Gewichte in {path.name} ergeben {de(total, 1)} statt 100. Gerechnet ist, als "
@@ -236,6 +249,8 @@ def write_portfolio(path: Path, values: dict[str, float], config: AppConfig) -> 
             names = {WORLD: WORLD_NAME} | names
         for key, name in names.items():
             writer.writerow([name, f"{values.get(key, 0.0):.2f}".replace(".", ",")])
+        if values.get(RESERVE, 0.0) > 0:
+            writer.writerow([RESERVE_NAME, f"{values[RESERVE]:.2f}".replace(".", ",")])
     return path
 
 
@@ -534,6 +549,11 @@ def trade_plan(
             f"{pct(allowed)}. Das gilt, soweit du keine abgesicherten Anteilsklassen hältst; sonst "
             f"sichere {pct(held_foreign - allowed)} des Vermögens ab."
         )
+    if split_world:
+        notes.append(
+            "Bei den Aktienregionen zählt hier nur, was du neben dem Weltfonds einzeln hältst. "
+            "Zusammen mit ihrem Anteil am Weltfonds ergibt das Ziel die empfohlene Gewichtung."
+        )
     if split_world and abs(orders.fund[2]) > 5e-5:
         notes.append(
             "Aus deinem Weltfonds lässt sich keine einzelne Region verkaufen. Deshalb verkaufst du "
@@ -598,10 +618,16 @@ def trade_plan(
     else:
         count = int((np.abs(delta) > 5e-5).sum())
         when = (
-            "Der Stichtag ist ein Quartalsende, also ein regulärer Umschichtungstermin."
+            "Das sind nur Pflichtverkäufe und die Anlage von freiem Geld, weil unklar ist, wie "
+            "viel du in diesem Quartal schon verkauft hast."
+            if portfolio.trades_broken
+            else "Der Stichtag ist ein Quartalsende, also ein regulärer Umschichtungstermin."
             if asof == due and not at_once
             else "Diese Aufträge bringen dich auf einmal ans Ziel."
             if at_once
+            else "Dein Portfolio verletzt eine Vorgabe und ist deutlich riskanter als dein Ziel; "
+            "erledige deshalb alle Aufträge bald, nicht erst zum Quartalsende."
+            if risky and (forced.any() or quota_texts)
             else "Dein Portfolio verletzt eine Vorgabe; das zu beheben kommt zuerst. Alles Übrige "
             f"hat bis zum Quartalsende Zeit ({due:%d.%m.%Y})."
             if urgent and (forced.any() or quota_texts)

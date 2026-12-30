@@ -30,7 +30,7 @@ from navigator import jobs
 from navigator.allocation.base import WORLD, WORLD_NAME, world_members
 from navigator.allocation.chain import QUADRANT_LABELS
 from navigator.allocation.influence import levels, split_level
-from navigator.allocation.portfolio import TradePlan, read_stamp
+from navigator.allocation.portfolio import RESERVE, TradePlan, read_stamp
 from navigator.allocation.profile import (
     FUND_COSTS,
     REAL,
@@ -97,6 +97,7 @@ from navigator.data.own import (
     missing_own,
     own_names,
     read_own,
+    save_daily,
     save_upload,
     template,
 )
@@ -309,9 +310,8 @@ def mandate_panel(ctx: Context, busy: bool) -> None:
             "sich alle; „Neue Daten laden“ rechnet alle Mandate."
         )
         name = st.text_input("Name", placeholder="zum Beispiel Stiftung Muster", key="mandate_name")
-        left, right = st.columns(2)
-        new = left.button("Neu anlegen", disabled=busy, key="mandate_new")
-        change = bool(active) and right.button("Umbenennen", disabled=busy, key="mandate_rename")
+        new = st.button("Neu anlegen", disabled=busy, key="mandate_new")
+        change = bool(active) and st.button("Umbenennen", disabled=busy, key="mandate_rename")
         gone = False
         if active and st.checkbox(f"„{known[active]}“ entfernen", key="mandate_confirm"):
             st.caption("Die Dateien bleiben umbenannt im Datenordner unter „mandate“ erhalten.")
@@ -874,7 +874,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             st.error(
                 text
                 + (
-                    " Der Verkauf steht ganz oben und wird nicht durch die Umschlaggrenze gekürzt."
+                    " Der Verkauf dafür steht in der Liste; die Umschlaggrenze kürzt ihn nicht."
                     if first
                     else " Die Käufe dafür stehen in der Liste."
                 )
@@ -953,7 +953,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
         else:
             with st.expander("Vergleich Ist und Ziel"):
                 show(trades, {f"Betrag {currency}": 0}, key="trades_table")
-        section_flow(ctx, rec, variant, currency)
+        section_flow(ctx, rec, variant, currency, plan.needed)
     # Eigener Zustand: Sonst klappt das Feld nach jeder Eingabe wieder zu.
     with st.expander(
         "Mein Portfolio", expanded=error is not None, key="portfolio_box", on_change="rerun"
@@ -976,6 +976,11 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             "Versicherungen lässt du weg: Das Tool steuert nur den Teil, den du jederzeit "
             "umschichten kannst."
         )
+        st.caption(
+            "**Notreserve:** Ein paar Monatsausgaben auf dem Tagesgeld gehören nicht in die "
+            "Anlage. Trag sie in der letzten Zeile ein oder lass sie weg; das Tool rührt sie nicht "
+            "an. Was bei „Cash“ steht, kann es dagegen anlegen."
+        )
         shown = frame.assign(Betrag=[ui.thousands(x, 2) if x else "" for x in frame["Betrag"]])
         edited = st.data_editor(
             shown,
@@ -996,7 +1001,9 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
         else:
             total = float(amounts.sum())
             unit = "% (als Prozentwerte)" if abs(total - 100) < 0.5 else currency
-            st.markdown(f"**Summe: {ui.thousands(total, 2)} {unit}**")
+            kept = float(amounts.get(RESERVE, 0.0))
+            rest = f", davon Notreserve {ui.thousands(kept, 2)}" if kept > 0 else ""
+            st.markdown(f"**Summe: {ui.thousands(total, 2)} {unit}{rest}**")
             if unit == currency and 0 < total < 1000:
                 st.warning("Die Summe ist sehr klein. Stimmen die Beträge?")
         if st.button("Portfolio speichern", type="primary", disabled=amounts is None):
@@ -1009,13 +1016,14 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
                 st.rerun()
 
 
-def section_flow(ctx: Context, rec: View, variant: str, currency: str) -> None:
+def section_flow(ctx: Context, rec: View, variant: str, currency: str, due: bool) -> None:
     """Geplante Ein- oder Auszahlung: Was dafür kaufen oder verkaufen? (E-185)"""
     with st.expander("Ein- oder Auszahlung planen", key="flow_box", on_change="rerun"):
         st.caption(
             "Für neues Geld, eine Entnahme oder die Ausschüttung einer Stiftung. Eine Auszahlung "
             "kommt aus dem, was über dem Ziel liegt, eine Einzahlung geht in das, was darunter "
-            "liegt. So brauchst du weniger Umschichtungen."
+            "liegt; ausgeschlossene Anlagen und verletzte Quoten kommen zuerst. So brauchst du "
+            "weniger Umschichtungen."
         )
         left, right = st.columns([1, 1.4], vertical_alignment="bottom")
         kind = left.segmented_control(
@@ -1033,17 +1041,27 @@ def section_flow(ctx: Context, rec: View, variant: str, currency: str) -> None:
             if amount <= 0:
                 raise ValueError("Bitte einen Betrag über null eingeben.")
             amount = amount if kind == "Einzahlung" else -amount
-            orders = plan_flow(ctx, rec, variant, amount)
+            together = due and st.toggle(
+                "Fällige Umschichtung in derselben Liste erledigen",
+                key="flow_together",
+                help="Zahlung und Umschichtung ergeben zusammen einen Auftrag je Fonds. Die "
+                "Verkäufe der Umschichtung zählen auf die Grenze dieses Quartals.",
+            )
+            plan = plan_flow(ctx, rec, variant, amount, together)
         except ValueError as exc:
             st.error(str(exc))
             return
-        st.html(ui.order_table(orders[orders["Aktion"] != "–"], currency))
+        st.html(ui.order_table(plan.table[plan.table["Aktion"] != "–"], currency))
+        for text in plan.breaches:
+            st.warning(f"Danach noch offen. {text}")
+        for note in plan.notes:
+            st.caption(note)
         st.caption(
             "„Danach“ und „Ziel“ beziehen sich auf das Vermögen nach der Zahlung. Bei Verkäufen "
             "können Steuern anfallen."
         )
         if st.button("Zahlung ausgeführt: Portfolio aktualisieren", key="flow_done"):
-            confirm_flow(ctx, orders, amount)
+            confirm_flow(ctx, rec, plan, amount)
             fresh_editor()
             st.rerun()
 
@@ -1778,6 +1796,18 @@ def commercial_use(ctx: Context) -> None:
                 st.success(f"Übernommen: {len(found)} Reihen ({', '.join(found)}).")
                 if notes:
                     st.warning("Bitte prüfen:\n\n" + "\n".join(f"- {x}." for x in notes))
+        daily = st.file_uploader(
+            "S&P 500, Tageswerte (CSV)",
+            type=["csv"],
+            key="equity_upload",
+            help="Erste Zeile „Datum;USD“, danach je Handelstag Datum und Indexstand. Methode B "
+            "leitet daraus Trend und Schwankung ab.",
+        )
+        if daily is not None and st.button("Tageswerte prüfen und übernehmen", type="primary"):
+            try:
+                st.success(save_daily(ctx.config, ctx.paths.static, daily.getvalue()))
+            except OwnFileError as exc:
+                st.error(f"Nicht übernommen. {exc}")
         last = month_end(None)
         st.download_button(
             "Vorlage für alle Klassen (alle.csv)",
@@ -1789,8 +1819,8 @@ def commercial_use(ctx: Context) -> None:
             "Gebraucht werden Monatsendstände des Gesamtertragsindex. Als Überschrift geht auch "
             "der "
             "Klassenname oder die ISIN des Beispielfonds, jeweils mit Währung. "
-            f"`{US_EQUITY}.csv` (S&P 500) braucht Tageswerte und kommt als eigene Datei nach "
-            f"`{ctx.paths.static / FOLDER}`."
+            "Nur der S&P 500 braucht Tageswerte und deshalb das zweite Feld. Abgelegt wird alles "
+            f"unter `{ctx.paths.static / FOLDER}`."
         )
         if not now:
             return
@@ -2136,10 +2166,17 @@ def main() -> None:
         key="page",
         label_visibility="collapsed",
     )
-    if st.session_state.get("last_page") != page:  # neue Seite immer von oben zeigen
+    if (before := st.session_state.get("last_page")) != page:  # neue Seite immer von oben zeigen
         st.session_state["last_page"] = page
+        # In schmalen Fenstern liegt die Seitenleiste über der Seite: nach der Auswahl einklappen.
+        fold = (
+            "if (innerWidth <= 768) document.querySelector('[data-testid="
+            "stSidebarCollapseButton] button')?.click();"
+            if before is not None
+            else ""
+        )
         st.html(
-            f"<script>/* {page} */ for (const wait of [0, 100, 300, 600]) setTimeout(() => "
+            f"<script>/* {page} */ {fold} for (const wait of [0, 100, 300, 600]) setTimeout(() => "
             "document.querySelector('[data-testid=stMain]')?.scrollTo(0, 0), wait)</script>",
             unsafe_allow_javascript=True,
         )
