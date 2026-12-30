@@ -452,13 +452,13 @@ def blocked_orders(ctx: Context, chosen: bool, broken: bool) -> str:
         return "Keine Auftragsliste, solange eine Prüfung verletzt ist."
     if settings_problem(ctx.paths):
         return "Keine Auftragsliste, bis dein Profil unter „Mein Profil“ neu festgelegt ist."
-    rec = ctx.view("recommend")
-    if rec is not None and needs_recompute(ctx, rec):
-        return "Keine Auftragsliste, bis mit deinem Profil neu gerechnet ist (Knopf oben)."
     if any(x.blocking for x in open_suspicious(ctx.config, ctx.paths)):
         return "Keine Auftragsliste, solange ein auffälliger Kurs nicht geklärt ist."
     if not chosen:
         return "Triff zuerst oben die drei Entscheidungen. Danach steht hier deine Auftragsliste."
+    rec = ctx.view("recommend")
+    if rec is not None and needs_recompute(ctx, rec):
+        return "Keine Auftragsliste, bis mit deinem Profil neu gerechnet ist (Knopf oben)."
     return ""
 
 
