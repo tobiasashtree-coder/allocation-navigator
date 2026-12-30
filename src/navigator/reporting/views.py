@@ -45,29 +45,29 @@ DEFAULT_PROFILE = "ausgeglichen"
 REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
     "gesamt": {
         "defensiv": {
-            "Rendite p. a.": 0.059,
-            "Vorsprung vor Geldmarkt": 0.019,
-            "Volatilität": 0.035,
-            "Größter Verlust": -0.054,
-            "Schlechteste 12 M.": -0.052,
+            "Rendite p. a.": 0.062,
+            "Vorsprung vor Geldmarkt": 0.022,
+            "Volatilität": 0.036,
+            "Größter Verlust": -0.057,
+            "Schlechteste 12 M.": -0.057,
             "Längste Durststrecke (Monate)": 26.0,
             "Vorsprung ohne Bitcoin": 0.019,
         },
         "ausgeglichen": {
-            "Rendite p. a.": 0.073,
+            "Rendite p. a.": 0.074,
             "Vorsprung vor Geldmarkt": 0.034,
             "Volatilität": 0.057,
-            "Größter Verlust": -0.1,
-            "Schlechteste 12 M.": -0.094,
+            "Größter Verlust": -0.099,
+            "Schlechteste 12 M.": -0.093,
             "Längste Durststrecke (Monate)": 26.0,
             "Vorsprung ohne Bitcoin": 0.031,
         },
         "wachstum": {
-            "Rendite p. a.": 0.08,
-            "Vorsprung vor Geldmarkt": 0.04,
+            "Rendite p. a.": 0.081,
+            "Vorsprung vor Geldmarkt": 0.041,
             "Volatilität": 0.085,
-            "Größter Verlust": -0.228,
-            "Schlechteste 12 M.": -0.189,
+            "Größter Verlust": -0.23,
+            "Schlechteste 12 M.": -0.19,
             "Längste Durststrecke (Monate)": 55.0,
             "Vorsprung ohne Bitcoin": 0.038,
         },
@@ -75,49 +75,49 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
             "Rendite p. a.": 0.084,
             "Vorsprung vor Geldmarkt": 0.045,
             "Volatilität": 0.118,
-            "Größter Verlust": -0.379,
-            "Schlechteste 12 M.": -0.273,
+            "Größter Verlust": -0.376,
+            "Schlechteste 12 M.": -0.276,
             "Längste Durststrecke (Monate)": 73.0,
             "Vorsprung ohne Bitcoin": 0.043,
         },
     },
     "ab 2008": {
         "defensiv": {
-            "Rendite p. a.": 0.033,
-            "Vorsprung vor Geldmarkt": 0.025,
-            "Volatilität": 0.032,
-            "Größter Verlust": -0.054,
-            "Schlechteste 12 M.": -0.052,
+            "Rendite p. a.": 0.04,
+            "Vorsprung vor Geldmarkt": 0.033,
+            "Volatilität": 0.035,
+            "Größter Verlust": -0.057,
+            "Schlechteste 12 M.": -0.057,
             "Längste Durststrecke (Monate)": 26.0,
-            "Rendite nach Inflation": 0.011,
-            "Vorsprung ohne Bitcoin": 0.024,
+            "Rendite nach Inflation": 0.019,
+            "Vorsprung ohne Bitcoin": 0.025,
         },
         "ausgeglichen": {
             "Rendite p. a.": 0.058,
             "Vorsprung vor Geldmarkt": 0.05,
             "Volatilität": 0.055,
-            "Größter Verlust": -0.1,
-            "Schlechteste 12 M.": -0.085,
+            "Größter Verlust": -0.099,
+            "Schlechteste 12 M.": -0.082,
             "Längste Durststrecke (Monate)": 26.0,
             "Rendite nach Inflation": 0.036,
             "Vorsprung ohne Bitcoin": 0.041,
         },
         "wachstum": {
-            "Rendite p. a.": 0.072,
-            "Vorsprung vor Geldmarkt": 0.064,
-            "Volatilität": 0.075,
-            "Größter Verlust": -0.202,
-            "Schlechteste 12 M.": -0.18,
+            "Rendite p. a.": 0.075,
+            "Vorsprung vor Geldmarkt": 0.068,
+            "Volatilität": 0.076,
+            "Größter Verlust": -0.205,
+            "Schlechteste 12 M.": -0.182,
             "Längste Durststrecke (Monate)": 26.0,
-            "Rendite nach Inflation": 0.05,
+            "Rendite nach Inflation": 0.053,
             "Vorsprung ohne Bitcoin": 0.059,
         },
         "offensiv": {
             "Rendite p. a.": 0.086,
             "Vorsprung vor Geldmarkt": 0.078,
             "Volatilität": 0.102,
-            "Größter Verlust": -0.32,
-            "Schlechteste 12 M.": -0.273,
+            "Größter Verlust": -0.324,
+            "Schlechteste 12 M.": -0.276,
             "Längste Durststrecke (Monate)": 34.0,
             "Rendite nach Inflation": 0.063,
             "Vorsprung ohne Bitcoin": 0.073,
@@ -126,18 +126,18 @@ REFERENCE_PROFILES: dict[str, dict[str, dict[str, float]]] = {
 }
 START_YEAR = 1973
 """Beginn von Backtest und Zufallstest."""
-REFERENCE_P = {"zurueckhaltend": 0.53, "ausgewogen": 0.51, "stark": 0.36}
-REFERENCE_GAP = {"zurueckhaltend": -0.0026, "ausgewogen": -0.0040, "stark": -0.0047}
+REFERENCE_P = {"zurueckhaltend": 0.54, "ausgewogen": 0.54, "stark": 0.38}
+REFERENCE_GAP = {"zurueckhaltend": -0.0022, "ausgewogen": -0.0040, "stark": -0.0047}
 """Rendite seit 2008 gegenüber der Basis und p-Werte mit echten Daten,
 siehe ``docs/checkpoints/Signale-2026-12-29.md``."""
-REFERENCE_SPLITS = {"risiko": 0.058, "markt": 0.061, "einfach": 0.059, "kompakt": 0.052}
+REFERENCE_SPLITS = {"risiko": 0.058, "markt": 0.061, "einfach": 0.053, "kompakt": 0.052}
 """Rendite pro Jahr der Basis seit 2008 je Umsetzung, Profil Ausgeglichen."""
 REFERENCE_BITCOIN = (0.058, 0.048)
 """Rendite der Basis seit 2008 mit und ohne Bitcoin."""
 REFERENCE_BACKTEST = {
-    "Basis ohne Anpassung": (0.058, -0.100, 0.055),
-    "Basis ohne Bitcoin": (0.048, -0.100, 0.051),
-    "Mit Makro-Anpassung": (0.055, -0.096, 0.055),
+    "Basis ohne Anpassung": (0.058, -0.099, 0.055),
+    "Basis ohne Bitcoin": (0.048, -0.099, 0.052),
+    "Mit Makro-Anpassung": (0.056, -0.096, 0.055),
     "60/40 (EUR)": (0.070, -0.261, 0.087),
 }
 """Rendite, größter Rückgang und Schwankung seit 2008 aus demselben Lauf."""

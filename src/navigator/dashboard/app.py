@@ -883,7 +883,7 @@ def section_portfolio(ctx: Context, rec: View, variant: str, currency: str, stop
             st.error(f"**Dein Bestand ist deutlich riskanter als dein Ziel.** {plan.risk.text}")
         choose_transition(ctx, rec, plan)
         box = st.warning if plan.urgent else st.info if plan.needed else st.success
-        box(plan.message)
+        box(ui.nbsp(plan.message))
         if plan.risk is not None and not plan.risk.too_high:
             st.caption(plan.risk.text)
         for note in plan.notes:

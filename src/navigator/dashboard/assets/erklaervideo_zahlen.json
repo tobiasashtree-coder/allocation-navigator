@@ -1,9 +1,9 @@
 {
  "quelle": "Zahlen im Erklärvideo; tests/test_review9.py vergleicht sie mit dem Referenzlauf",
- "groesster_rueckgang_seit_1973": {"defensiv": 5.4, "ausgeglichen": 10.0, "wachstum": 22.8, "offensiv": 37.9},
- "rendite_seit_2008": {"Basis ohne Anpassung": 5.8, "Basis ohne Bitcoin": 4.8, "Mit Makro-Anpassung": 5.5, "60/40 (EUR)": 7.0},
+ "groesster_rueckgang_seit_1973": {"defensiv": 5.7, "ausgeglichen": 9.9, "wachstum": 23.0, "offensiv": 37.6},
+ "rendite_seit_2008": {"Basis ohne Anpassung": 5.8, "Basis ohne Bitcoin": 4.8, "Mit Makro-Anpassung": 5.6, "60/40 (EUR)": 7.0},
  "rueckgang_seit_2008": {"Basis ohne Anpassung": 10, "Mit Makro-Anpassung": 10, "60/40 (EUR)": 26},
- "zufallstest_seit_1973": 53,
+ "zufallstest_seit_1973": 54,
  "rendite_je_stufe": {"ausgewogen": 5.4, "stark": 5.3},
  "gewichte_30_11_2026": {"Gold": [8.3, 8.4], "EUR-Staatsanleihen kurz (1–3 J.)": [13.3, 13.3], "Aktien Schwellenländer": [7.2, 7.2], "Aktien USA": [2.3, 2.2], "Immobilien (REITs)": [1.9, 1.9]}
 }

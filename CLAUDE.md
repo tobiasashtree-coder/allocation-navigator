@@ -57,6 +57,8 @@ Asset-Allocation-Tool nach Ray Dalios Zyklenlogik. Die vollständige Spezifikati
   Auftragssperren überall, Ein- und Auszahlungen, Angaben im Bericht aus den Daten.
 - Fertig: **Befunde der vierzehnten Prüfung** (30.12.2026, E-189 bis E-193): Rückgang ab
   Startkapital, Weltfonds mit Ausschluss, vorsichtige Erwartung, Mandate in der Anwendung.
+- Fertig: **Befunde der fünfzehnten Prüfung** (30.12.2026, E-194 bis E-199): ehrlicher
+  Profilvorschlag mit gespeicherten Antworten, alle Mandate in einem Lauf, kleine Zielgewichte.
 - Echte Daten erreicht nur der GitHub-Workflow „Live-Daten (manuell)" oder ein lokaler Lauf;
   die Cloud-Entwicklungsumgebung erreicht die Datenquellen nicht. Berichte stehen im Log des
   Laufs (`gh run view <id> --log`), Artefakte sind von dort nicht ladbar.

@@ -20,7 +20,7 @@ Mit den voreingestellten Kursquellen ist es für private Nutzung gedacht. Family
 Stiftungen brauchen eigene Datenrechte und können dafür
 [eigene Kursdateien](#dateien-die-du-von-hand-ablegen-kannst) verwenden.
 **Im Backtest brachte die Regime-Steuerung auf keiner Stufe einen belegten Mehrwert gegenüber der
-Basis** (Placebo-p-Wert 0,36 bis 0,53, siehe
+Basis** (Placebo-p-Wert 0,38 bis 0,54, siehe
 [`docs/checkpoints/Signale-2026-12-29.md`](docs/checkpoints/Signale-2026-12-29.md)).
 
 ## Windows-Anwendung (empfohlen)
@@ -40,7 +40,8 @@ Basis** (Placebo-p-Wert 0,36 bis 0,53, siehe
    die Übersicht nach Profil, Umsetzung und Makro-Einfluss.
    Mindest- und Höchstquoten aus einer Anlagerichtlinie gehören ebenfalls dorthin.
    Für die Auftragsliste jeden Monat die aktuellen Werte aus dem Depot eintragen.
-   Ausgeführte Aufträge kreuzt du in der Übersicht einzeln an oder übernimmst alle auf einmal.
+   Ausgeführte Aufträge tippst du in der Übersicht einzeln an oder übernimmst alle auf einmal.
+   Mehrere Vermögen führst du links unter **Mandate und Depots**; ein Lauf rechnet alle.
 5. Unter **So funktioniert es** erklärt ein Video Methode, Zielgewichte und Ergebnis.
 
 Terminal, Python und uv sind dafür nicht nötig. Daten, Portfolio, Berichte und Schlüssel liegen

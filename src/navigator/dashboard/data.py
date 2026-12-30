@@ -405,7 +405,7 @@ def mandate_overview(ctx: Context) -> pd.DataFrame:
                     text = plan.message
                     if plan.violations:
                         text = "Vorgaben verletzt. " + text
-        rows.append({**row, "Was ist zu tun?": text})
+        rows.append({**row, "Was ist zu tun?": text.replace(" %", "\u00a0%")})
     return pd.DataFrame(rows)
 
 

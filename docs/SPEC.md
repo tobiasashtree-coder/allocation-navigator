@@ -275,7 +275,7 @@ Alle drei Empfehlungsformen entstehen aus derselben Kette: Regime-Wahrscheinlich
 | --- | --- | --- |
 | (i) Regime-Ampel | je Klasse grün / gelb / rot plus kurze Begründung | nach der tatsächlichen Abweichung des Ziels von der Basis: grün ab +1 Pp., rot ab −1 Pp.; Pfeil für Veränderung zum Vormonat |
 | (ii) Über-/Untergewichtung | Abweichung je Klasse in Prozentpunkten zur Basis | nach 7.2 |
-| (iii) Zielgewichte | konkrete Gewichte je Klasse und, falls ein eigenes Portfolio hinterlegt ist, Umschichtungsliste mit „Handlungsbedarf ja/nein“ | Umschichtung erst ab 2 Pp. Abstand zum Ziel, dann bis zum Ziel; freies Geld sofort (E-136), Verkäufe höchstens 20 % je Quartal, auf Wunsch einmalig ohne Grenze (E-178); Aufträge unter 0,5 Pp. entfallen (E-117); je Klasse ein Beispielfonds (E-118) |
+| (iii) Zielgewichte | konkrete Gewichte je Klasse und, falls ein eigenes Portfolio hinterlegt ist, Umschichtungsliste mit „Handlungsbedarf ja/nein“ | Umschichtung erst ab 2 Pp. Abstand zum Ziel, dann bis zum Ziel; fehlende Klassen ab 0,5 % Zielgewicht (E-198); freies Geld sofort (E-136), Verkäufe höchstens 20 % je Quartal, auf Wunsch einmalig ohne Grenze (E-178); Aufträge unter 0,5 Pp. entfallen (E-117); je Klasse ein Beispielfonds (E-118) |
 
 ### 7.4 Nachvollziehbarkeit
 

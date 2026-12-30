@@ -129,3 +129,5 @@ h1,h2,h3{letter-spacing:-.012em;text-wrap:balance}
 .nv-cmp.nv-text th,.nv-cmp.nv-text td{text-align:left;vertical-align:top;padding-left:0}
 .nv-cmp.nv-text tbody td{font-size:.95rem;white-space:normal;line-height:1.45}
 .nv-cmp.nv-text tbody th{min-width:8rem}
+@container (max-width:700px){.nv-cmp.nv-text tbody td{justify-content:flex-start}
+ .nv-cmp.nv-text tbody td::before{flex:0 0 6.5rem}}

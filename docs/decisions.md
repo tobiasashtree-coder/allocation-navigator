@@ -331,6 +331,17 @@ E-152 folgt aus der Konstruktion und stand **vor** dem neuen Backtest fest (`pri
 | E-192 | Mehrere Mandate in der Anwendung: eigene Einstellungen, eigenes Portfolio und eigene Berichte je Mandat, gemeinsame Marktdaten. Ohne weitere Mandate ändert sich nichts am Datenordner. | Getrennte Datenordner über die Kommandozeile (bisher). | Ein Family Office führt mehrere Vermögen und arbeitet ohne Terminal. |
 | E-193 | Gewichte, die nicht 100 ergeben, werden gemeldet; Texte zu Datenstand, fehlenden Quellen und Umschlaggrenze berichtigt; Prüfsumme in der README. | – | Kleinere Befunde. |
 
+### 30.12.2026: Befunde einer fünfzehnten unabhängigen Prüfung
+
+| Nr. | Entscheidung | Alternative | Grund |
+| --- | --- | --- | --- |
+| E-194 | Erreicht das vorgeschlagene Profil den Renditewunsch nur im günstigen Fall, steht das gelb am Vorschlag, mit der Spanne. | Nur melden, wenn auch das obere Ende verfehlt wird (bisher). | Der Vorschlag wirkte sicherer, als er war. |
+| E-195 | Die Antworten auf die Profilfragen werden je Mandat mit Datum und Vorschlag gespeichert und stehen im Monatsbericht. Ohne Antworten gibt es keinen Vorschlag. | Regler ohne Speicher (bisher). | Der Vorschlag beruhte sonst auf Voreinstellungen; Gremien brauchen einen Nachweis. |
+| E-196 | Ein Wechsel der Stufe rechnet die Empfehlung neu, damit alle Berichte dieselbe Stufe nennen. | Nur den Monatsbericht schreiben (bisher). | `recommend_latest.md` nannte die alte Stufe. |
+| E-197 | „Neue Daten laden“ rechnet alle Mandate; Daten, Regime und Schuldenzyklus nur einmal. Die Übersicht zeigt je Mandat Profil, Stichtag und Handlungsbedarf. Mandate lassen sich entfernen, ihre Dateien bleiben. Mandate mit anderer Nutzungsart (privat, gewerblich) werden einzeln geladen. | Jedes Mandat einzeln (E-192). | Aufwand und fehlende Gesamtsicht. |
+| E-198 | Eine Klasse, die noch ganz fehlt, wird ab einem Zielgewicht von 0,5 % gekauft, auch wenn der Abstand unter dem 2-Punkte-Band liegt. Gilt für Backtest und Aufträge. Vor dem Lauf festgelegt; `prior_trials` 228 → 261, `CHAIN_VERSION` 10. | Band relativ zum Zielgewicht. | Kleine Zielgewichte (zum Beispiel Bitcoin bei „Defensiv“) wurden jahrelang nicht gekauft; die Profile waren dadurch nicht vergleichbar. |
+| E-199 | „Vorsprung ohne Bitcoin“ je Tabelle mit und ohne Anpassung gerechnet; ein neuer Upload nennt entfallende Klassen; unbekanntes Mandat ist ein Fehler; Hinweise zum Weltfonds und zum Schuldenzyklus bei „Ohne“. | – | Kleinere Befunde. |
+
 **Abweichung von Spezifikation 9.5:** Berechnete Anleiherenditen sollen mit einem echten Fonds über 0,95
 korrelieren. Erreicht wird das nur bei langen US-Staatsanleihen (0,98) und inflationsindexierten Anleihen
 (0,96), nicht bei EUR kurz (0,73), EUR lang (0,85) und Unternehmensanleihen (0,64 bis 0,93). Grund: Es gibt
